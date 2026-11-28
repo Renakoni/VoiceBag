@@ -41,7 +41,7 @@ class BridgePackageSpec(internal val json: JSONObject) {
         id == base.id && contract == base.contract && abi == hostAbi && minSdk <= sdk && minAppVersionCode <= appVersion
 
     init {
-        require(json.getInt("format") == 2 && contract > 0 && version > 0)
+        require(json.getInt("format") == 2 && contract > 0 && version > 0 && minAppVersionCode > 0)
         require(id.matches(Regex("[a-z][a-z0-9-]{0,63}")) && safeSegment(revision))
         require(abi in setOf("arm64-v8a", "x86_64"))
         require(entry.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")))
@@ -58,7 +58,8 @@ class BridgePackageSpec(internal val json: JSONObject) {
     fun verifyManifest(manifest: JSONObject) {
         require(manifest.getString("id") == id && manifest.getInt("contract") == contract &&
             manifest.getString("entry") == entry && manifest.getString("abi") == abi &&
-            manifest.getString("code") == code) {
+            manifest.getString("code") == code &&
+            (contract < 2 || manifest.getLong("minAppVersionCode") == minAppVersionCode)) {
             "Bridge manifest differs from the application catalog"
         }
     }

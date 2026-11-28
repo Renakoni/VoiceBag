@@ -41,6 +41,7 @@ import dev.renakoni.voicebox.MingModelPackage
 import dev.renakoni.voicebox.QwenModelPackage
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.VoiceBoxBackendService
+import dev.renakoni.voicebox.bridge.ResourcePack
 import dev.renakoni.voicebox.core.BridgeInstallState
 import dev.renakoni.voicebox.core.BridgePackage
 import dev.renakoni.voicebox.core.DeviceFacts
@@ -49,6 +50,7 @@ import dev.renakoni.voicebox.core.i18n.UiText
 private val Tabular = "tnum"
 private val PartMarkSize = 28.dp
 private val PartActionWidth = 40.dp
+private const val GPT_VOCODERS = "v4-v5-vocoder"
 
 @Composable
 internal fun ModelsPage(vm: StudioViewModel, modifier: Modifier) {
@@ -85,7 +87,8 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val qwen = spec.id == QwenModelPackage.BACKEND
     val unsupported = states != null && !vm.modelPreview && !canDownload
     val storedBridge = bridgeState?.usable == true || bridgeState == BridgeInstallState.INCOMPATIBLE
-    val packs = (vm.resourcePacks[spec.id] ?: spec.initialResourcePacks) +
+    val individualPacks = vm.resourcePacks[spec.id] ?: spec.initialResourcePacks
+    val packs = (if (spec.id == "gptsovits") groupGptVocoders(individualPacks) else individualPacks) +
         listOfNotNull(vm.qwenVoiceWeights?.takeIf { qwen && !bridgeReady && unsupported && it.installed })
     val partsInstalled = listOf(storedBridge) + packs.map { it.installed }
     val ready = partsInstalled.count { it }
@@ -169,8 +172,11 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                         install = { vm.installModelParts(spec.id, VoiceBoxBackendService.BRIDGE_PART) })
                     packs.filter { !unsupported || it.installed }.forEach { pack ->
                         key(pack.id) {
-                            val title = if (ming) stringResource(MingModelPackage.partTitle(pack.id))
-                                else UiText(pack.titleKey).resolve(resources)
+                            val title = when {
+                                ming -> stringResource(MingModelPackage.partTitle(pack.id))
+                                pack.id == GPT_VOCODERS -> stringResource(R.string.pack_gpt_v45_vocoder)
+                                else -> UiText(pack.titleKey).resolve(resources)
+                            }
                             ModelPart(title, pack.downloadBytes, pack.installed, enabled && (offersReady || pack.installed),
                                 remove = { vm.removeModelPart(spec.id, pack.id) },
                                 install = { vm.installModelParts(spec.id, pack.id) })
@@ -202,6 +208,14 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
             }
         }
     }
+}
+
+private fun groupGptVocoders(packs: List<ResourcePack>): List<ResourcePack> {
+    val vocoders = packs.filter { it.id == "v4-vocoder" || it.id == "v5-vocoder" }
+    if (vocoders.size != 2) return packs
+    return (packs - vocoders.toSet()) + ResourcePack(GPT_VOCODERS, "",
+        vocoders.sumOf { it.downloadBytes }, vocoders.sumOf { it.remainingBytes },
+        vocoders.all { it.installed }, vocoders.flatMap { it.variants }.toSet())
 }
 
 @Composable

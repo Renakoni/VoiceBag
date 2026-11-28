@@ -34,7 +34,7 @@
     <string name="download_checksum_failed">Download verification failed. Download the file again.</string>
     <string name="download_selecting_source">Selecting a download source</string>
     <string name="download_resources">Downloading resources %1$d/%2$d</string>
-    <string name="vocoder_converting">Converting the V5 vocoder</string>
+    <string name="vocoder_converting">Converting the vocoder</string>
     <string name="download_verified">Verification complete. Converting model</string>
     <string name="model_incomplete">The model files are incomplete. Download the model again.</string>
     <string name="reference_size_limit">Select a reference audio file no larger than 32 MB.</string>
@@ -67,7 +67,7 @@
     <string name="checkpoint_zip_required">Select a .ckpt or .pth weight file in PyTorch ZIP format.</string>
     <string name="checkpoint_format_unsupported">This weight file format is not supported.</string>
     <string name="checkpoint_config_missing">The model configuration is missing. Select complete weights exported by GPT-SoVITS.</string>
-    <string name="v5_variant_unsupported">Only complete V5 Turbo weights are supported. Other diffusion variants and LoRA weights are not supported.</string>
+    <string name="v5_variant_unsupported">Supported diffusion checkpoints are V4 and V5 Turbo full weights.</string>
     <string name="v5_variant_ambiguous">These V5 weights lack a Dev/Turbo identifier. Use standard V5 Turbo weights.</string>
     <string name="v2_variant_unsupported">Select complete V2 Pro or V2 ProPlus weights. Standard V2, diffusion models, and LoRA weights are not supported.</string>
     <string name="checkpoint_truncated">The weight file is truncated.</string>
@@ -75,8 +75,8 @@
     <string name="checkpoint_fp16_range">The weights exceed the FP16 range supported by this deployment format.</string>
     <string name="checkpoint_read_failed">Could not read the weight file.</string>
     <string name="checkpoint_complete_required">Select a complete PyTorch weight file.</string>
-    <string name="vocoder_shape_mismatch">The V5 vocoder weight dimensions do not match.</string>
-    <string name="vocoder_checksum_failed">V5 vocoder conversion verification failed.</string>
+    <string name="vocoder_shape_mismatch">The vocoder weight dimensions do not match.</string>
+    <string name="vocoder_checksum_failed">Vocoder conversion verification failed.</string>
     <string name="checkpoint_precision_unsupported">Unsupported weight precision: %1$s</string>
     <string name="tensor_shape_invalid">The weight tensor has invalid dimensions.</string>
     <string name="tensor_noncontiguous">Non-contiguous weights are not supported. Use a complete model exported by GPT-SoVITS.</string>
@@ -478,7 +478,7 @@
     <string name="ming_htp_resources">Inference acceleration pack</string>
     <string name="ming_official_weights">Official voice weights</string>
     <string name="ming_official_weights_download">Official voice weights · %1$s</string>
-    <string name="pack_gpt_common">V2 / V5 shared resources</string>
+    <string name="pack_gpt_common">V 2/4/5 shared resources</string>
     <string name="pack_gpt_vocoder">V5 Turbo vocoder</string>
     <string name="back_settings">Back to Settings</string>
     <string name="ming_name">Ming-TTS 0.5B</string>
@@ -499,4 +499,11 @@
     <string name="reference_audio_optional">Reference audio (optional)</string>
     <string name="transcript_needs_audio">Add the audio that matches the transcript, or leave the transcript blank.</string>
     <string name="device_acceleration_runtime">Uses NPU acceleration when supported by the model. Falls back to GPU or CPU when unavailable.</string>
+    <string name="engine_v4_resources">Install the shared resources and V4 vocoder in Models, or import a runtime package.</string>
+    <string name="settings_acoustic">Acoustic synthesis</string>
+    <string name="sampling_steps">Sampling steps</string>
+    <string name="model_v4">V4</string>
+    <string name="model_v4_lora">V4 LoRA (unsupported)</string>
+    <string name="pack_gpt_v4_vocoder">V4 vocoder</string>
+    <string name="pack_gpt_v45_vocoder">V 4/5 vocoders</string>
 </resources>

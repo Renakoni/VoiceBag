@@ -87,7 +87,7 @@ class CheckpointImporter(
                             val checkpoint = checkpoints.getValue(entry.getString("checkpoint"))
                             val tensor = checkpoint.tensor(entry.getString("key"))
                             val expected = entry.getJSONArray("shape").let { array -> List(array.length()) { array.getLong(it) } }
-                            requireUi(tensor.shape == expected && tensor.elements == entry.getLong("elements")) {
+                            requireUi(tensor.shape == expected) {
                                 UiText("checkpoint_structure_mismatch", architecture, entry.getString("key"))
                             }
                             finalWeightBytes += tensor.elements * Float.SIZE_BYTES
@@ -118,7 +118,8 @@ class CheckpointImporter(
             val templates = manifest.getJSONObject("files")
             for (filename in templates.keys()) {
                 checkCancelled()
-                openAsset("${assetDirectory(architecture)}/$filename").use { input ->
+                val template = if (architecture == "v4" && !filename.startsWith("v4-")) "v5turbo" else architecture
+                openAsset("${assetDirectory(template)}/$filename").use { input ->
                     File(models, filename).outputStream().use { output -> input.copyTo(output, 64 * 1024) }
                 }
             }
@@ -175,11 +176,14 @@ class CheckpointImporter(
         val expectedG = mapOf("vocab_size" to 1025L, "phoneme_vocab_size" to 732L, "embedding_dim" to 512L,
             "hidden_dim" to 512L, "head" to 16L, "linear_units" to 2048L, "n_layer" to 24L, "EOS" to 1024L)
         if (sovits.weights.containsKey("cfm.estimator.proj_out.weight")) {
+            val v4 = sovits.isV4Checkpoint(s)
             requireUi(expectedG.all { (k, v) -> g[k] == v } && s["semantic_frame_rate"] == "25hz" &&
                 d["sampling_rate"] == 32000L && d["filter_length"] == 2048L && d["hop_length"] == 640L &&
-                !sovits.weights.containsKey("cfm.estimator.d_embed.time_mlp.0.weight") && !sovits.root.containsKey("lora_rank")) {
+                !sovits.root.containsKey("lora_rank") &&
+                (v4 || (!sovits.hasCfmStepEmbedding() && s["version"] !in setOf("v3", "v4", "v5dev")))) {
                 UiText("v5_variant_unsupported")
             }
+            if (v4) return "v4"
             if (s["version"] != "v5turbo" && architectureHint != "v5turbo") {
                 val digest = MessageDigest.getInstance("SHA-256")
                 sovitsFile.inputStream().use { input ->

@@ -5,6 +5,8 @@ internal fun modelArchitectureLabel(architecture: String): String = when (archit
     "v2ProPlus" -> "model_v2_pro_plus"
     "v2Pro" -> "model_v2_pro"
     "v2" -> "model_v2"
+    "v4" -> "model_v4"
+    "v4-lora" -> "model_v4_lora"
     "v5turbo" -> "model_v5_turbo"
     "v5dev" -> "model_v5_dev_unsupported"
     "v5" -> "model_v5_pending"

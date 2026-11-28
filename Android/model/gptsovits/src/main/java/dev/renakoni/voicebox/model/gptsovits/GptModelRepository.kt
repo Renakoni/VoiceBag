@@ -24,7 +24,7 @@ class GptModelRepository(private val filesRoot: File, private val openAsset: (St
     fun modelRootDirectory(): File = modelRoot
 
     fun discoverCharacterModels(): List<CharacterModel> {
-        val result = listOf("v2ProPlus", "v2Pro", "v2", "v5turbo").flatMap { variant ->
+        val result = listOf("v2ProPlus", "v2Pro", "v2", "v4", "v5turbo").flatMap { variant ->
             val ids = File(modelRoot, variant).listFiles().orEmpty()
                 .filter { File(it, "tts_models").isDirectory }.map { it.name }
             CharacterModelCatalog.characters(variant, ids)
@@ -35,7 +35,7 @@ class GptModelRepository(private val filesRoot: File, private val openAsset: (St
             val imported = runCatching { JSONObject(File(character, "checkpoint-import.json").readText()) }.getOrNull()
             val displayName = runCatching { JSONObject(File(character, "prompt_wav.json").readText()).optString("display_name") }
                 .getOrNull()?.takeIf { it.isNotBlank() } ?: imported?.optString("display_name")
-            val webGpu = model.ref.variant == "v5turbo" ||
+            val webGpu = CfmVariant.forModel(model.ref.variant) != null ||
                 listOf("split-vits.json", SplitVocoderAssets.ENCODER, SplitVocoderAssets.HIFIGAN).all { File(directory, it).isFile }
             model.copy(executionModes = if (webGpu) ExecutionBackend.entries.toSet() else setOf(ExecutionBackend.CPU),
                 displayName = displayName?.takeIf { it.isNotBlank() } ?: model.displayName,

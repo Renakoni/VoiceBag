@@ -17,6 +17,8 @@
     "language_frontends/japanese/sys.dic": [{"bytes": 103073776, "sha256": "ca57d9029691a70a5dfb99afc2844180256161d7130da65b1a867510e129b9a6"}],
     "language_frontends/japanese/unk.dic": [{"bytes": 5690, "sha256": "ce97851ecda075914fa3ffe7294a1ab34ee4f6d56ba6bf9197d74143b5dffbfe"}],
     "v5-vocoder/v5-vocoder-subpixel.onnx": [{"bytes": 124152, "sha256": "a5bc4379a5e4a50eb87c0993b4c35feae4e68108b6ffc4698f1556d30eb153f4"}],
-    "v5-vocoder/v5_vocoder_fp32.bin": [{"bytes": 57701636, "sha256": "4212575af86c72ceacf06ca0d78659dfd40821102a25c2bece444da5879e3742"}]
+    "v5-vocoder/v5_vocoder_fp32.bin": [{"bytes": 57701636, "sha256": "4212575af86c72ceacf06ca0d78659dfd40821102a25c2bece444da5879e3742"}],
+    "v4-vocoder/v4-vocoder-subpixel.onnx": [{"bytes": 124152, "sha256": "39c41395ac349af7ae928af9ce221eadda6313c4f88488ebcd7e2892ddb4f108"}],
+    "v4-vocoder/v4_vocoder_fp32.bin": [{"bytes": 57701636, "sha256": "19fd48e573a730327ac9372ddf59cd2e27d762275f22b2fcef1053d30d227a22"}]
   }
 }

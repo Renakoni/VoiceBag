@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.renakoni.voicebox.R
+import dev.renakoni.voicebox.bridge.OptionControl
 import dev.renakoni.voicebox.studio.creation.AdvancedSettingsPanel
 import dev.renakoni.voicebox.studio.creation.CreationModel
 import dev.renakoni.voicebox.studio.creation.CreationSettings
@@ -15,6 +16,9 @@ import dev.renakoni.voicebox.studio.languageName
 
 internal object GptSovitsCreation : CreationModel {
     override val automaticOutputLanguage = "auto"
+
+    override fun hiddenOptions(variant: String?, controls: List<OptionControl>): Set<String> =
+        if (variant == "v4" && controls.any { it.name == SAMPLING_STEPS }) emptySet() else setOf(SAMPLING_STEPS)
 
     @Composable
     override fun Panels(settings: CreationSettings, enabled: Boolean) {
@@ -30,14 +34,22 @@ internal object GptSovitsCreation : CreationModel {
             resources.getString(R.string.settings_adjusted, tuned).takeIf { tuned > 0 },
         ).joinToString(" · ").ifEmpty { null }
         AdvancedSettingsPanel(summary, enabled, onReset = settings::resetOptionsAndLanguage) {
+            controls.firstOrNull { it.name == SAMPLING_STEPS }?.let { steps ->
+                SheetSection(stringResource(R.string.settings_acoustic)) {
+                    NumericSynthesisSettings(listOf(steps), settings.options, settings::changeOptions)
+                }
+            }
             SheetSection(stringResource(R.string.output_language)) {
                 val choices = listOf(automaticOutputLanguage to stringResource(R.string.output_language_auto)) +
                     languages.map { it to languageName(resources, it) }
                 SegmentedChoice(choices, language, onSelect = settings::changeLanguage)
             }
-            if (controls.isNotEmpty()) SheetSection(stringResource(R.string.settings_synthesis)) {
-                NumericSynthesisSettings(controls, settings.options, settings::changeOptions)
+            val shared = controls.filterNot { it.name == SAMPLING_STEPS }
+            if (shared.isNotEmpty()) SheetSection(stringResource(R.string.settings_synthesis)) {
+                NumericSynthesisSettings(shared, settings.options, settings::changeOptions)
             }
         }
     }
+
+    private const val SAMPLING_STEPS = "samplingSteps"
 }

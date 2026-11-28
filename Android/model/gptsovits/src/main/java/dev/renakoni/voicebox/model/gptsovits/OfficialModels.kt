@@ -22,6 +22,7 @@ data class OfficialModel(val id: String, val name: String, val architecture: Str
     val requiredFiles get() = when (architecture) {
         "v2ProPlus" -> RequiredModelFiles.v2ProPlusCharacter(id)
         "v5turbo" -> RequiredModelFiles.v5TurboCharacter(id)
+        "v4" -> RequiredModelFiles.v4Character(id)
         else -> error("Unsupported official model: $architecture")
     }
 }
@@ -32,6 +33,7 @@ class OfficialModelCatalog(json: JSONObject) {
     })
     val gpt = json.getJSONObject("gpt").download()
     val vocoder = json.getJSONObject("vocoder").download()
+    val v4Vocoder = json.getJSONObject("v4Vocoder").download()
     val runtime = json.getJSONArray("runtime").let { list -> List(list.length()) { index ->
         val item = list.getJSONObject(index)
         item.getString("path") to item.download()
@@ -82,7 +84,11 @@ internal class OfficialModelInstaller(private val root: File, private val catalo
                 stageGpt = { gpt.target }, stageSovits = { sovits.target },
                 progress = { progress(it, null) }, checkCancelled = cancel,
                 newCharacterId = model.id,
-                gptFilename = "s1v3.ckpt", sovitsFilename = if (model.architecture == "v5turbo") "s2Gv5turbo.pth" else "s2Gv2ProPlus.pth",
+                gptFilename = "s1v3.ckpt", sovitsFilename = when (model.architecture) {
+                    "v4" -> "s2Gv4.pth"
+                    "v5turbo" -> "s2Gv5turbo.pth"
+                    else -> "s2Gv2ProPlus.pth"
+                },
                 architectureHint = model.architecture)
             deleteFileTree(stage)
         }

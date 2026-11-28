@@ -27,8 +27,15 @@ internal class GptLibrary(private val context: Context) : VoiceLibrary {
     override fun officialVoices() = catalog.models.map { OfficialVoice(it.ref, it.name, variantLabel(it.architecture)) }
     override fun variantLabel(variant: String) = modelArchitectureLabel(variant)
     override fun resourcePacks(cancel: () -> Unit) = shared.packs(cancel)
-    override fun resourceHint(variant: String) = if (variant == "v5turbo") "engine_v5_resources" else "engine_resources"
+    override fun resourceHint(variant: String) = when (variant) {
+        "v4" -> "engine_v4_resources"
+        "v5turbo" -> "engine_v5_resources"
+        else -> "engine_resources"
+    }
     override val controls = listOf(
+        OptionControl(SynthesisOptions.SAMPLING_STEPS, "sampling_steps", CfmVariant.V4.defaultSteps.toString(),
+            SynthesisOptions.V4_SAMPLING_STEPS.first.toFloat(), SynthesisOptions.V4_SAMPLING_STEPS.last.toFloat(),
+            SynthesisOptions.V4_SAMPLING_STEPS.count() - 1, integral = true),
         OptionControl("speed", "speech_speed", "1.0", 0.6f, 1.65f, 21, unit = "×"),
         OptionControl("temperature", "temperature", "1.0", 0f, 1f, 100),
         OptionControl("topK", "top_k", "15", 1f, 100f, 99, integral = true),

@@ -49,6 +49,7 @@ import dev.renakoni.voicebox.studio.creation.ming.MingPresetBrowser
 private val previewOfficialVoices = listOf(
     OfficialVoice(ModelRef("gptsovits", "v2ProPlus", "official-v2proplus"), "V2 ProPlus", "model_v2_pro_plus"),
     OfficialVoice(ModelRef("gptsovits", "v5turbo", "official-v5turbo"), "V5 Turbo", "model_v5_turbo"),
+    OfficialVoice(ModelRef("gptsovits", "v4", "official-v4"), "V4", "model_v4"),
     OfficialVoice(ModelRef("qwen3", "Q4_K_M", "qwen3-tts-0.6b-base"), "Qwen3-TTS-0.6B Q4", ""),
 )
 

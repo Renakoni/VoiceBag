@@ -12,7 +12,7 @@ import java.util.UUID
 /** Edits a voice while the service owns and has closed its model sessions. */
 class CharacterVoiceEditor(private val filesRoot: File) {
     fun character(id: String, version: String = "v2ProPlus"): File {
-        requireUi(version in setOf("v2", "v2Pro", "v2ProPlus", "v5turbo")) { UiText("voice_version_unsupported") }
+        requireUi(version in setOf("v2", "v2Pro", "v2ProPlus", "v4", "v5turbo")) { UiText("voice_version_unsupported") }
         val root = File(filesRoot, "CharacterModels/$version").canonicalFile
         val target = File(root, id).canonicalFile
         requireUi(target.parentFile == root && id == target.name && !id.startsWith('.')) { UiText("voice_directory_invalid") }

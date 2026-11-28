@@ -17,6 +17,15 @@
     "bytes": 57761163,
     "sha256": "b7543c83222aa2105bb4efb56845086bc5f2eeba61243d723ffa062052b3221f"
   },
+  "v4Vocoder": {
+    "urls": [
+      "https://huggingface.co/lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5/gsv-v4-pretrained/vocoder.pth",
+      "https://hf-mirror.com/lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5/gsv-v4-pretrained/vocoder.pth",
+      "https://www.modelscope.cn/models/AI-ModelScope/GPT-SoVITS/resolve/master/gsv-v4-pretrained/vocoder.pth"
+    ],
+    "bytes": 57781109,
+    "sha256": "4d611913df7b12d49e8976c944558d2d096816365edfc6c35a9e85b67dd14ed9"
+  },
   "runtime": [
     {
       "path": "speaker_encoder.onnx",
@@ -65,6 +74,20 @@
     }
   ],
   "models": [
+    {
+      "id": "official-v4",
+      "name": "官方 V4",
+      "architecture": "v4",
+      "sovits": {
+        "urls": [
+          "https://huggingface.co/lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5/gsv-v4-pretrained/s2Gv4.pth",
+          "https://hf-mirror.com/lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5/gsv-v4-pretrained/s2Gv4.pth",
+          "https://www.modelscope.cn/models/AI-ModelScope/GPT-SoVITS/resolve/master/gsv-v4-pretrained/s2Gv4.pth"
+        ],
+        "bytes": 769025545,
+        "sha256": "906fe22f48c3e037a389df291d4d32a9414e15dbb8f9628643e83aaced109ea4"
+      }
+    },
     {
       "id": "official-v2proplus",
       "name": "官方 V2 Pro Plus",

@@ -63,12 +63,15 @@ data class RequiredModelFiles(
             ),
         )
 
-        fun v5TurboCharacter(characterId: String): RequiredModelFiles = RequiredModelFiles(
-            variantName = "$characterId (V5 Turbo)",
-            assetSubdirectory = "v5turbo/$characterId/tts_models",
-            files = listOf("t2s_encoder_fp32.bin", "t2s_shared_fp32.bin", "v5_sovits_fp32.bin"),
+        fun v5TurboCharacter(characterId: String) = cfmCharacter(characterId, "v5turbo", "V5 Turbo", "v5")
+        fun v4Character(characterId: String) = cfmCharacter(characterId, "v4", "V4", "v4")
+
+        private fun cfmCharacter(characterId: String, variant: String, label: String, prefix: String) = RequiredModelFiles(
+            variantName = "$characterId ($label)",
+            assetSubdirectory = "$variant/$characterId/tts_models",
+            files = listOf("t2s_encoder_fp32.bin", "t2s_shared_fp32.bin", "${prefix}_sovits_fp32.bin"),
             sessionModels = listOf("t2s_encoder_fp32.onnx", "t2s_first_stage_decoder_fp32.onnx", "t2s_stage_decoder_fp32.onnx",
-                "v5-reference-audio.onnx", "v5-condition.onnx", "v5-static.onnx", "v5-dit.onnx"),
+                "$prefix-reference-audio.onnx", "$prefix-condition.onnx", "$prefix-static.onnx", "$prefix-dit.onnx"),
         )
     }
 }

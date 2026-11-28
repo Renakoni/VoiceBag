@@ -8,10 +8,12 @@ GPT-SoVITS
 Copyright (c) 2024 RVC-Boss
 https://github.com/RVC-Boss/GPT-SoVITS
 MIT License; see GPT-SoVITS-MIT.txt.
-V5 acoustic graph templates and inference scheduling derive from commit
+V4 and V5 acoustic graph templates and inference scheduling derive from commit
 6d51ffceafbf240145619af4c92408a6e54b7924.
+Official V4 weights and its vocoder are provided by
+https://huggingface.co/lj1995/GPT-SoVITS/tree/main/gsv-v4-pretrained
 
 F5-TTS
 https://github.com/SWivid/F5-TTS
 MIT License; see F5-TTS-MIT.txt.
-The V5 DiT backbone is adapted upstream from F5-TTS.
+The V4 and V5 DiT backbones are adapted upstream from F5-TTS.

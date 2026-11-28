@@ -11,8 +11,9 @@ import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.util.Random
 
-/** V5 Turbo's four Euler steps, with upstream reference anchoring and 48 kHz HiFiGAN. */
+/** V4 and V5 Turbo acoustic generation with their own reference and step schedules. */
 internal class V5AcousticRuntime(
+    val variant: CfmVariant,
     private val environment: OrtEnvironment,
     private val session: (String) -> OrtSession,
     traceLogger: InferenceTraceLogger,
@@ -31,18 +32,22 @@ internal class V5AcousticRuntime(
 
     private var reference: Reference? = null
 
-    fun generate(input: TtsPreparedInput, semantic: OnnxTensor, promptCodes: LongArray, speed: Double): TtsGenerationResult {
+    fun generate(input: TtsPreparedInput, semantic: OnnxTensor, promptCodes: LongArray,
+        options: SynthesisOptions): TtsGenerationResult {
+        val steps = variant.steps(options)
+        val dt = 1f / steps
         val audio = requireNotNull(input.refAudio32k)
         val ref = reference?.takeIf { it.audio === audio.values && it.phones === input.refSeq.values }
-            ?: timer.measure("v5_reference_ms") { prepareReference(input, promptCodes) }.also { reference = it }
-        val target = timer.measure("v5_condition_ms") { condition(semantic, input.textSeq, ref.ge, speed) }
-        val dit = if (accelerated == null) timer.measure("v5_dit_session_ms") { session("v5-dit.onnx") } else null
+            ?: timer.measure("${variant.prefix}_reference_ms") { prepareReference(input, promptCodes) }.also { reference = it }
+        val target = timer.measure("${variant.prefix}_condition_ms") { condition(semantic, input.textSeq, ref.ge, options.speed) }
+        val dit = if (accelerated == null) timer.measure("${variant.prefix}_dit_session_ms") { session(variant.graph("dit")) } else null
         val referenceFrames = ref.mel.shape[2].toInt()
         val targetFrames = target.shape[2].toInt()
-        val chunkFrames = minOf(1000 - referenceFrames, 640)
+        val chunkFrames = variant.chunkFrames(referenceFrames)
         val chunkCount = (targetFrames + chunkFrames - 1) / chunkFrames
-        accelerated?.prepareNpu(V5DiTRuntime.requiredBuckets(referenceFrames, targetFrames), accelerationProgress)
-        progress(0, chunkCount * 4)
+        accelerated?.prepareNpu(accelerated.requiredBuckets(referenceFrames, targetFrames), accelerationProgress)
+        val totalSteps = chunkCount * steps
+        progress(0, totalSteps)
         val results = mutableListOf<FloatTensorData>()
         var rollingMel = ref.mel
         var rollingFeatures = ref.features
@@ -54,43 +59,47 @@ internal class V5AcousticRuntime(
                 GenerationContext.checkCurrent()
                 val chunk = target.slice(start, minOf(start + chunkFrames, targetFrames))
                 val tail = minOf(32, referenceFrames, rollingMel.shape[2].toInt(), rollingFeatures.shape[2].toInt())
-                val prompt = if (start == 0) ref.mel else concat(ref.mel.slice(0, referenceFrames - tail), rollingMel.last(tail))
-                val refFeatures = if (start == 0) ref.features else concat(ref.features.slice(0, referenceFrames - tail), rollingFeatures.last(tail))
+                val prompt = if (start == 0 || variant == CfmVariant.V4) rollingMel
+                    else concat(ref.mel.slice(0, referenceFrames - tail), rollingMel.last(tail))
+                val refFeatures = if (start == 0 || variant == CfmVariant.V4) rollingFeatures
+                    else concat(ref.features.slice(0, referenceFrames - tail), rollingFeatures.last(tail))
                 val features = concat(refFeatures, chunk)
                 val length = features.shape[2].toInt()
                 val paddedPrompt = concat(prompt, FloatTensorData(FloatArray(100 * (length - referenceFrames)),
                     longArrayOf(1, 100, (length - referenceFrames).toLong())))
                 floatTensor(paddedPrompt).use { promptTensor ->
                     floatTensor(features).use { featuresTensor ->
-                        timer.measure("v5_static_ms") {
-                            session("v5-static.onnx").runCancellable(mapOf("prompt" to promptTensor, "features" to featuresTensor))
+                        timer.measure("${variant.prefix}_static_ms") {
+                            session(variant.graph("static")).runCancellable(mapOf("prompt" to promptTensor, "features" to featuresTensor))
                         }.use { static ->
-                            // The same direct input buffer and static OrtValues serve all four steps.
+                            // The same direct input buffer and static OrtValues serve all steps.
                             val state = ByteBuffer.allocateDirect(100 * length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
                             for (channel in 0 until 100) for (frame in referenceFrames until length) {
-                                state.put(channel * length + frame, (random.nextGaussian() * 0.875).toFloat())
+                                state.put(channel * length + frame, (random.nextGaussian() * variant.noiseScale).toFloat())
                             }
                             if (accelerated != null) {
                                 accelerated.solve(state, static.get(0) as OnnxTensor, static.get(1) as OnnxTensor,
-                                    length, referenceFrames) { step -> progress(results.size * 4 + step, chunkCount * 4) }
+                                    length, referenceFrames, steps) { step -> progress(results.size * steps + step, totalSteps) }
                             } else OnnxTensor.createTensor(environment, state, longArrayOf(1, 100, length.toLong())).use { x ->
                                 val time = ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder()).asFloatBuffer()
                                 OnnxTensor.createTensor(environment, time, longArrayOf(1)).use { timeTensor ->
-                                    for (step in 0 until 4) {
-                                        GenerationContext.checkCurrent()
-                                        time.put(0, step / 4f)
-                                        timer.measure("v5_dit_ms") {
-                                            dit!!.runCancellable(mapOf("x" to x,
-                                                "condition" to (static.get(0) as OnnxTensor), "rope" to (static.get(1) as OnnxTensor),
-                                                "time" to timeTensor))
-                                        }.use { result ->
-                                            val velocity = (result.get(0) as OnnxTensor).floatBuffer
-                                            for (channel in 0 until 100) for (frame in referenceFrames until length) {
-                                                val index = channel * length + frame
-                                                state.put(index, state.get(index) + .25f * velocity.get(index))
+                                    variant.withStepSize(environment, dt) { stepSize ->
+                                        for (step in 0 until steps) {
+                                            GenerationContext.checkCurrent()
+                                            time.put(0, step * dt)
+                                            timer.measure("${variant.prefix}_dit_ms") {
+                                                dit!!.runCancellable(stepSize + mapOf("x" to x,
+                                                    "condition" to (static.get(0) as OnnxTensor), "rope" to (static.get(1) as OnnxTensor),
+                                                    "time" to timeTensor))
+                                            }.use { result ->
+                                                val velocity = (result.get(0) as OnnxTensor).floatBuffer
+                                                for (channel in 0 until 100) for (frame in referenceFrames until length) {
+                                                    val index = channel * length + frame
+                                                    state.put(index, state.get(index) + dt * velocity.get(index))
+                                                }
                                             }
+                                            progress(results.size * steps + step + 1, totalSteps)
                                         }
-                                        progress(results.size * 4 + step + 1, chunkCount * 4)
                                     }
                                 }
                             }
@@ -101,7 +110,7 @@ internal class V5AcousticRuntime(
                             val mel = FloatTensorData(generated, longArrayOf(1, 100, (length - referenceFrames).toLong()))
                             results += mel
                             if (streaming == null && results.size == 1 && chunkCount > 1 && accelerated?.lastUsedNpu == true) {
-                                val vocoder = timer.measure("v5_vocoder_session_ms") { session(VOCODER) }
+                                val vocoder = timer.measure("${variant.prefix}_vocoder_session_ms") { session(variant.vocoder) }
                                 streaming = V5StreamingVocoder(environment, vocoder, timer, accelerated.gpuLock)
                             }
                             streaming?.submit(mel, last = start + chunkFrames >= targetFrames)
@@ -117,9 +126,9 @@ internal class V5AcousticRuntime(
                 return TtsGenerationResult(samples, longArrayOf(samples.size.toLong()), sampleRate = 48000)
             }
             val mel = concat(*results.toTypedArray())
-            val vocoder = timer.measure("v5_vocoder_session_ms") { session(VOCODER) }
+            val vocoder = timer.measure("${variant.prefix}_vocoder_session_ms") { session(variant.vocoder) }
             return floatTensor(mel).use { tensor ->
-                timer.measure("v5_hifigan_ms") { vocoder.runCancellable(mapOf("mel" to tensor)) }.use { result ->
+                timer.measure("${variant.prefix}_hifigan_ms") { vocoder.runCancellable(mapOf("mel" to tensor)) }.use { result ->
                     val output = result.get(0) as OnnxTensor
                     val samples = FloatArray(output.info.numElements.toInt())
                     output.floatBuffer.get(samples)
@@ -132,7 +141,7 @@ internal class V5AcousticRuntime(
     private fun prepareReference(input: TtsPreparedInput, codes: LongArray): Reference {
         val audio = requireNotNull(input.refAudio32k)
         return floatTensor(audio).use { waveform ->
-            session("v5-reference-audio.onnx").runCancellable(mapOf("audio" to waveform)).use { result ->
+            session(variant.graph("reference-audio")).runCancellable(mapOf("audio" to waveform)).use { result ->
                 val ge = copy(result.get(0) as OnnxTensor)
                 val mel = copy(result.get(1) as OnnxTensor)
                 OnnxTensor.createTensor(environment, LongBuffer.wrap(codes), longArrayOf(1, 1, codes.size.toLong())).use { semantic ->
@@ -149,7 +158,7 @@ internal class V5AcousticRuntime(
         OnnxTensor.createTensor(environment, LongBuffer.wrap(phones.values), phones.shape).use { text ->
             floatTensor(ge).use { embedding ->
                 OnnxTensor.createTensor(environment, java.nio.DoubleBuffer.wrap(doubleArrayOf(speed)), longArrayOf(1)).use { speedTensor ->
-                    session("v5-condition.onnx").runCancellable(mapOf(
+                    session(variant.graph("condition")).runCancellable(mapOf(
                         "codes" to codes, "phones" to text, "ge" to embedding, "speed" to speedTensor,
                     )).use { copy(it.get(0) as OnnxTensor) }
                 }
@@ -186,7 +195,4 @@ internal class V5AcousticRuntime(
         return FloatTensorData(values, longArrayOf(1, channels.toLong(), frames.toLong()))
     }
 
-    companion object {
-        const val VOCODER = "v5-vocoder-subpixel.onnx"
-    }
 }

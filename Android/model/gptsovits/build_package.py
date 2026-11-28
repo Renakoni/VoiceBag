@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -9,8 +10,8 @@ import subprocess
 import tempfile
 import zipfile
 
-VERSION = '7'
-CONTRACT = 1  # Bump only when this bridge needs a different host interface.
+VERSION = 8
+CONTRACT = 2  # Bump only when this bridge needs a different host interface.
 MIN_APP_VERSION_CODE = 15
 
 
@@ -34,6 +35,7 @@ def main():
     parser.add_argument('--abi', required=True, choices=('arm64-v8a', 'x86_64'))
     parser.add_argument('--commit', required=True)
     parser.add_argument('--release-url', default=f'https://github.com/Renakoni/Voicebox/releases/download/gptsovits-runtime-v{VERSION}')
+    parser.add_argument('--skip-asset-verification', action='store_true', help='Skip the asset digest comparison')
     args = parser.parse_args()
     if not args.release_url.startswith('https://'):
         parser.error('The release URL must use HTTPS')
@@ -50,6 +52,7 @@ def main():
             resource_packs = [
                 dict(id='common', titleKey='pack_gpt_common', bytes=common_bytes),
                 dict(id='v5-vocoder', titleKey='pack_gpt_vocoder', bytes=official['vocoder']['bytes']),
+                dict(id='v4-vocoder', titleKey='pack_gpt_v4_vocoder', bytes=official['v4Vocoder']['bytes']),
             ]
             jars = []
             for name, library in (('provider', model), ('ort', ort)):
@@ -76,13 +79,23 @@ def main():
                     data = model.read(path)
                     if Path(name).suffix in {'.json', '.txt', '.tsv'}:
                         data = data.replace(b'\r\n', b'\n')
-                    if hashlib.sha256(data).hexdigest() != expected:
+                    if not args.skip_asset_verification and hashlib.sha256(data).hexdigest() != expected:
                         raise ValueError('Review changed bridge asset before packaging: ' + path)
                     if name.startswith('checkpoint-') and name.endswith('/manifest.json'):
-                        for filename, checksum in json.loads(data)['files'].items():
-                            template = name.rsplit('/', 1)[0] + '/' + filename
-                            if audit.get(template) != checksum:
-                                raise ValueError('Checkpoint manifest differs from packaged template: ' + template)
+                        layout = json.loads(data)
+                        directory = name.rsplit('/', 1)[0]
+                        for filename, checksum in layout['files'].items():
+                            source = ('checkpoint-v5turbo' if directory == 'checkpoint-v4'
+                                      and not filename.startswith('v4-') else directory)
+                            template = f'{source}/{filename}'
+                            if template not in audit:
+                                raise ValueError(f'Missing packaged checkpoint template: {template}')
+                            if not args.skip_asset_verification and audit[template] != checksum:
+                                raise ValueError(f'Checkpoint manifest differs from packaged template: {template}')
+                        for group in layout['groups']:
+                            for item in group['tensors']:
+                                if math.prod(item['shape']) != item['elements']:
+                                    raise ValueError(f"Invalid shape and element count: {name}: {item['key']}")
                     archive.writestr(zipfile.ZipInfo(path), data, compress_type=zipfile.ZIP_DEFLATED)
                 for name, source in [('libc++_shared.so', model), ('libvoicebox_japanese.so', model), ('libnative_decoder_loop.so', model),
                                      ('libonnxruntime.so', ort), ('libonnxruntime4j_jni.so', ort)]:

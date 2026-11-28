@@ -38,11 +38,13 @@ internal class CreationSettings(
     }
     val usesOutputLanguage get() = provider?.usesOutputLanguage(options) ?: true
     val sampleLanguage get() = if (usesOutputLanguage) outputLanguage.ifBlank { preset?.language.orEmpty() } else ""
-    val optionControls get() = provider?.controls.orEmpty()
+    private val allControls get() = provider?.controls.orEmpty()
+    private val hiddenOptions get() = model.hiddenOptions(selectedModel()?.variant, allControls)
+    val optionControls get() = hiddenOptions.let { hidden -> allControls.filterNot { it.name in hidden } }
     val presets get() = presetsFor(selectedModel())
     fun presetsFor(ref: ModelRef?) = presetsByModel[ref].orEmpty()
     val preset get() = presets.firstOrNull { it.id == presetSelections[selectedModel()] }
-    val options get() = model.editableOptions(optionsByBackend[selectedModel()?.backendId].orEmpty(), preset)
+    val options get() = model.editableOptions(optionsByBackend[selectedModel()?.backendId].orEmpty() - hiddenOptions, preset)
     val supportsStreaming get() = provider?.supportsStreaming == true
     val streaming get() = supportsStreaming && preferStreaming
 
@@ -107,7 +109,8 @@ internal class CreationSettings(
     private fun saveOptions(value: Map<String, String>): Boolean {
         val backend = provider ?: return false
         val previous = optionsByBackend[backend.id].orEmpty()
-        val saved = model.saveOptions(previous, value, preset)
+        val hidden = hiddenOptions
+        val saved = model.saveOptions(previous - hidden, value - hidden, preset) + previous.filterKeys { it in hidden }
         if (saved == previous) return false
         store.saveOptions(backend.id, saved)
         optionsByBackend = optionsByBackend + (backend.id to saved)

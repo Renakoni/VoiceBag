@@ -32,7 +32,8 @@ object CheckpointPreview {
                     val config = (checkpoint.root["config"] as? Map<*, *>)?.get("model") as? Map<*, *>
                     when {
                         checkpoint.root.containsKey("lora_rank") -> "lora"
-                        checkpoint.weights.containsKey("cfm.estimator.d_embed.time_mlp.0.weight") -> "v5dev"
+                        config != null && checkpoint.isV4Checkpoint(config) -> "v4"
+                        checkpoint.hasCfmStepEmbedding() -> "v5dev"
                         checkpoint.weights.containsKey("cfm.estimator.proj_out.weight") ->
                             if (config?.get("version") == "v5turbo") "v5turbo" else "v5"
                         config?.get("gin_channels") == 1024L && config["upsample_initial_channel"] == 512L -> "v2Pro"
@@ -57,6 +58,7 @@ object CheckpointPreview {
             "6bc5cb2a195cc8ec22b2e723cd4d6f47" to "v5turbo",
         )
         return official[hash] ?: when (prefix.copyOfRange(0, 2).toString(Charsets.US_ASCII)) {
+            "04" -> "v4-lora"
             "05" -> "v2Pro"
             "06" -> "v2ProPlus"
             "07", "08" -> "lora"

@@ -99,22 +99,23 @@ class OrtCpuBackend(
             require(modelFile.isFile) { "Model file not found: ${modelFile.absolutePath}" }
             resolvedFiles[modelName] = modelFile
         }
-        if ("v5-dit.onnx" in sessionModelNames) {
-            val shared = File(modelRoot.parentFile, "RuntimeAssets/v5-vocoder")
-            require(File(shared, V5AcousticRuntime.VOCODER).isFile && File(shared, "v5_vocoder_fp32.bin").isFile) {
-                "缺少 V5 公共声码器资源：${shared.absolutePath}"
+        val cfm = CfmVariant.forModel(characterModel.ref.variant)
+        if (cfm != null) {
+            val shared = File(modelRoot.parentFile, "RuntimeAssets/${cfm.prefix}-vocoder")
+            require(File(shared, cfm.vocoder).isFile && File(shared, "${cfm.prefix}_vocoder_fp32.bin").isFile) {
+                "Missing ${cfm.prefix} vocoder：${shared.absolutePath}"
             }
-            resolvedFiles[V5AcousticRuntime.VOCODER] = File(shared, V5AcousticRuntime.VOCODER)
+            resolvedFiles[cfm.vocoder] = File(shared, cfm.vocoder)
             if (backend == ExecutionBackend.WEBGPU &&
-                listOf(V5DiTRuntime.GRAPH, V5DiTRuntime.TIME).all { File(modelDirectory, it).isFile }) {
-                for (name in listOf(V5DiTRuntime.GRAPH, V5DiTRuntime.TIME)) resolvedFiles[name] = File(modelDirectory, name)
-                for (name in V5DiTRuntime.SPLIT_GRAPHS) {
+                listOf(cfm.graph("dit-compact"), cfm.graph("time")).all { File(modelDirectory, it).isFile }) {
+                for (name in listOf(cfm.graph("dit-compact"), cfm.graph("time"))) resolvedFiles[name] = File(modelDirectory, name)
+                for (name in cfm.splitGraphs) {
                     File(modelDirectory, name).takeIf { it.isFile }?.let { resolvedFiles[name] = it }
                 }
-                v5DiT = V5DiTRuntime(environment, ::session, { name -> closeSessions { it == name } },
+                v5DiT = V5DiTRuntime(cfm, environment, ::session, { name -> closeSessions { it == name } },
                     modelDirectory, { modelQnnRuntime }, qnnPerformance, traceLogger) { modelQnnRuntime = null }
             }
-            v5Acoustic = V5AcousticRuntime(environment, ::session, traceLogger, v5DiT,
+            v5Acoustic = V5AcousticRuntime(cfm, environment, ::session, traceLogger, v5DiT,
                 accelerationProgress = { done, total, compiling ->
                     reportProgress(GenerationStage.INITIALIZING_BACKEND, "initializing_backend", null,
                         "NPU ${if (compiling) "compiling" else "loading"} $done/$total")
@@ -389,7 +390,7 @@ class OrtCpuBackend(
 
             v5Acoustic?.let { acoustic ->
                 return timer.measure("vocoder_ms") {
-                    acoustic.generate(input, predSemantic, requireNotNull(promptCodes), options.speed)
+                    acoustic.generate(input, predSemantic, requireNotNull(promptCodes), options)
                 }.also { generationSucceeded = true }
             }
 
@@ -534,9 +535,10 @@ class OrtCpuBackend(
     /** Shift VITS graph construction into background warmup for lower latency. */
     fun preloadVocoderSession() {
         if (!memoryHeadroomProvider()) return
-        if (v5Acoustic != null) {
-            if (v5DiT == null) session("v5-dit.onnx")
-            session(V5AcousticRuntime.VOCODER)
+        val cfm = v5Acoustic?.variant
+        if (cfm != null) {
+            if (v5DiT == null) session(cfm.graph("dit"))
+            session(cfm.vocoder)
         } else if (backend == ExecutionBackend.WEBGPU) {
             session(SplitVocoderAssets.ENCODER)
             if (v2Htp != null && modelQnnRuntime != null) {
@@ -678,15 +680,16 @@ class OrtCpuBackend(
     }
 
     private fun roleForSession(modelName: String): InferenceModelRole =
-        if (modelName.startsWith("v5-") || modelName in V2HtpVocoder.GRAPHS || modelName == SplitVocoderAssets.ENCODER || modelName == SplitVocoderAssets.HIFIGAN) InferenceModelRole.VOCODER
+        if ((modelName.startsWith("v5-") || modelName.startsWith("v4-")) || modelName in V2HtpVocoder.GRAPHS || modelName == SplitVocoderAssets.ENCODER || modelName == SplitVocoderAssets.HIFIGAN) InferenceModelRole.VOCODER
         else ModelRoles.roleForModelFile(modelName)
 
     private fun isReusableT2SSession(modelName: String): Boolean =
         modelName == T2S_ENCODER || modelName == T2S_FIRST_STAGE_DECODER || modelName == T2S_STAGE_DECODER
 
     private fun usesWebGpu(modelName: String): Boolean =
-        modelName == SplitVocoderAssets.HIFIGAN || modelName == V5AcousticRuntime.VOCODER ||
-            modelName == V5DiTRuntime.GRAPH || modelName == V5DiTRuntime.BODY
+        modelName == SplitVocoderAssets.HIFIGAN || CfmVariant.entries.any {
+            modelName == it.vocoder || modelName == it.graph("dit-compact") || modelName == it.graph("dit-body")
+        }
 
     private fun createLongTensor(data: LongTensorData): OnnxTensor =
         OnnxTensor.createTensor(environment, LongBuffer.wrap(data.values), data.shape)

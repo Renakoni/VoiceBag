@@ -12,8 +12,9 @@ import java.nio.FloatBuffer
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Cache timestep-only projections once; keep the four-step solver unchanged. */
+/** Shared CFM single-step runtime. Time projections follow the request's sampling schedule. */
 internal class V5DiTRuntime(
+    private val variant: CfmVariant,
     private val environment: OrtEnvironment,
     private val session: (String) -> OrtSession,
     private val releaseSession: (String) -> Unit,
@@ -26,6 +27,7 @@ internal class V5DiTRuntime(
     private val timer = InferenceTimer(trace)
     // ORT's WebGPU command encoder is shared across sessions. CPU edges and HTP stay outside this lock.
     val gpuLock = Any()
+    private var timeSteps = 0
     private var timeConditions: List<Pair<FloatBuffer, FloatBuffer>>? = null
     private var timeTensors: List<Pair<OnnxTensor, OnnxTensor>>? = null
     // Keep one HTP-sized workspace and one unpadded GPU tail; never cache every sentence length.
@@ -33,10 +35,10 @@ internal class V5DiTRuntime(
     private var tailWorkspace: Workspace? = null
     private val qnn = mutableMapOf<Int, QnnSession?>()
     private val preparedBuckets = mutableSetOf<Int>()
-    private val hasHtpGraphs = hasHtpGraphs(directory)
+    private val hasHtpGraphs = (variant.splitGraphs + listOf(variant.graph("dit-htp"), variant.graph("dit-compact"), variant.graph("time"))).all { File(directory, it).isFile }
     private val qnnModel by lazy(LazyThreadSafetyMode.NONE) {
-        QnnSession.Model(requireNotNull(qnnRuntime()), File(directory, HTP_BODY),
-            File(directory, "v5_sovits_fp32.bin"), "v5")
+        QnnSession.Model(requireNotNull(qnnRuntime()), File(directory, variant.graph("dit-htp")),
+            File(directory, variant.weights), variant.prefix)
     }
     var lastUsedNpu = false
         private set
@@ -50,7 +52,7 @@ internal class V5DiTRuntime(
             for ((index, bucket) in pending.withIndex()) {
                 GenerationContext.checkCurrent()
                 progress(index, pending.size, false)
-                qnn[bucket] = timer.measure("v5_qnn_session_ms") {
+                qnn[bucket] = timer.measure("${variant.prefix}_qnn_session_ms") {
                     QnnSession(qnnModel, qnnPerformance, bucket, allowCompilation = true,
                         onCompile = { progress(index, pending.size, true) })
                 }
@@ -67,24 +69,32 @@ internal class V5DiTRuntime(
     }
 
     fun solve(state: FloatBuffer, condition: OnnxTensor, rope: OnnxTensor, frames: Int, referenceFrames: Int,
-              progress: (Int) -> Unit) {
-        val temporal = timeConditions ?: timer.measure("v5_time_cache_ms") {
+              steps: Int, progress: (Int) -> Unit) {
+        val dt = 1f / steps
+        if (timeSteps != steps) {
+            closeTimeTensors()
+            timeConditions = null
+            timeSteps = steps
+        }
+        val temporal = timeConditions ?: timer.measure("${variant.prefix}_time_cache_ms") {
             try {
-                val model = session(TIME)
-                (0 until 4).map { step ->
-                    OnnxTensor.createTensor(environment, FloatBuffer.wrap(floatArrayOf(step / 4f)), longArrayOf(1)).use { time ->
-                        model.runCancellable(mapOf("time" to time)).use { result ->
-                            copy((result.get(0) as OnnxTensor).floatBuffer) to copy((result.get(1) as OnnxTensor).floatBuffer)
+                val model = session(variant.graph("time"))
+                variant.withStepSize(environment, dt) { stepSize ->
+                    (0 until steps).map { step ->
+                        OnnxTensor.createTensor(environment, floatArrayOf(step * dt)).use { time ->
+                            model.runCancellable(stepSize + ("time" to time)).use { result ->
+                                copy((result.get(0) as OnnxTensor).floatBuffer) to copy((result.get(1) as OnnxTensor).floatBuffer)
+                            }
                         }
                     }
                 }
-            } finally { releaseSession(TIME) }
+            } finally { releaseSession(variant.graph("time")) }
         }.also { timeConditions = it }
-        val bucket = bucketFor(frames)
+        val bucket = variant.bucket(frames)
         if (bucket in preparedBuckets && qnnRuntime() != null && !qnn.containsKey(bucket)) {
             // Feature preparation and memory trimming can evict live sessions.
             // Reload their prepared contexts; source compilation is forbidden here.
-            qnn[bucket] = timer.measure("v5_qnn_context_reload_ms") {
+            qnn[bucket] = timer.measure("${variant.prefix}_qnn_context_reload_ms") {
                 try { QnnSession(qnnModel, qnnPerformance, bucket) }
                 catch (error: Exception) {
                     GenerationContext.checkCurrent()
@@ -121,9 +131,9 @@ internal class V5DiTRuntime(
         for (i in 0 until length) mask.put(i, if (i < frames) 1f else 0f)
         trace.event(InferenceTraceEvent.Model(InferenceTraceRecord(InferenceModelRole.VOCODER,
             if (htp == null) InferenceProvider.WEBGPU else InferenceProvider.QNN)))
-        val gpu = timer.measure("v5_dit_session_ms") { session(if (refine) BODY else GRAPH) }
-        val stem = if (refine) session(STEM) else null
-        val head = if (refine) session(HEAD) else null
+        val gpu = timer.measure("${variant.prefix}_dit_session_ms") { session(variant.graph(if (refine) "dit-body" else "dit-compact")) }
+        val stem = if (refine) session(variant.graph("dit-stem")) else null
+        val head = if (refine) session(variant.graph("dit-head")) else null
         val finalWork = if (refine && frames != length) {
             tailWorkspace?.takeIf { it.frames == frames }
                 ?: Workspace(frames, true).also { tailWorkspace?.close(); tailWorkspace = it }
@@ -137,30 +147,30 @@ internal class V5DiTRuntime(
                 }
             } catch (error: Throwable) { owned.forEach { it.close() }; throw error }
         }.also { timeTensors = it }
-        for (step in 0 until 4) {
+        for (step in 0 until steps) {
             GenerationContext.checkCurrent()
             buffers["modulation"] = temporal[step].first
             buffers["final"] = temporal[step].second
-            val current = if (refine && step == 3) finalWork else work
+            val current = if (refine && step == steps - 1) finalWork else work
             var npuFailure: Exception? = null
-            timer.measure("v5_dit_ms") inference@{
+            timer.measure("${variant.prefix}_dit_ms") inference@{
                 val (modulation, final) = times[step]
                 val inputs = current.tensors + mapOf("modulation" to modulation, "final" to final)
-                if (refine && step < 3) {
-                    timer.measure("v5_dit_edges_ms") { runModel(stem!!, inputs) }
+                if (refine && step < steps - 1) {
+                    timer.measure("${variant.prefix}_dit_edges_ms") { runModel(stem!!, inputs) }
                     try {
-                        timer.measure("v5_dit_htp_ms") { htp.step(buffers, buffers.getValue("body_hidden")) }
+                        timer.measure("${variant.prefix}_dit_htp_ms") { htp.step(buffers, buffers.getValue("body_hidden")) }
                     } catch (error: Exception) {
                         GenerationContext.checkCurrent()
                         npuFailure = error
                         return@inference
                     }
-                    timer.measure("v5_dit_edges_ms") { runModel(head!!, inputs) }
-                } else timer.measure("v5_dit_fp32_ms") {
+                    timer.measure("${variant.prefix}_dit_edges_ms") { runModel(head!!, inputs) }
+                } else timer.measure("${variant.prefix}_dit_fp32_ms") {
                     if (refine) {
                         if (current !== work) current.copyInputsFrom(work)
                         runModel(stem!!, inputs)
-                        timer.measure("v5_dit_gpu_body_ms") {
+                        timer.measure("${variant.prefix}_dit_gpu_body_ms") {
                             synchronized(gpuLock) { runModel(gpu, inputs) }
                         }
                         runModel(head!!, inputs)
@@ -172,13 +182,13 @@ internal class V5DiTRuntime(
                 qnn.remove(bucket)?.close()
                 qnn[bucket] = null
                 onNpuUnavailable()
-                // The caller's state is only updated after all four steps succeed.
-                solve(state, condition, rope, frames, referenceFrames, progress)
+                // The caller's state is only updated after all steps succeed.
+                solve(state, condition, rope, frames, referenceFrames, steps, progress)
                 return
             }
             for (c in 0 until 100) for (f in referenceFrames until frames) {
                 val index = c * length + f
-                x.put(index, x.get(index) + .25f * current.output.get(c * current.frames + f))
+                x.put(index, x.get(index) + dt * current.output.get(c * current.frames + f))
             }
             progress(step + 1)
         }
@@ -225,24 +235,21 @@ internal class V5DiTRuntime(
         qnn.values.forEach { it?.close() }; qnn.clear()
         workspace?.close(); workspace = null
         tailWorkspace?.close(); tailWorkspace = null
-        timeTensors?.forEach { (modulation, final) -> modulation.close(); final.close() }; timeTensors = null
+        closeTimeTensors()
+    }
+
+    private fun closeTimeTensors() {
+        timeTensors?.forEach { (modulation, final) -> modulation.close(); final.close() }
+        timeTensors = null
+    }
+
+    fun requiredBuckets(referenceFrames: Int, targetFrames: Int): List<Int> {
+        val chunkFrames = variant.chunkFrames(referenceFrames)
+        return listOf(minOf(chunkFrames, targetFrames), targetFrames % chunkFrames)
+            .filter { it > 0 }.map { variant.bucket(referenceFrames + it) }.distinct()
     }
 
     companion object {
-        internal fun requiredBuckets(referenceFrames: Int, targetFrames: Int): List<Int> {
-            val chunkFrames = minOf(1000 - referenceFrames, 640)
-            return listOf(minOf(chunkFrames, targetFrames), targetFrames % chunkFrames)
-                .filter { it > 0 }.map { bucketFor(referenceFrames + it) }.distinct()
-        }
-        private fun bucketFor(frames: Int) = when { frames <= 512 -> 512; frames <= 768 -> 768; else -> 1000 }
-        const val GRAPH = "v5-dit-compact.onnx"
-        const val TIME = "v5-time.onnx"
-        const val STEM = "v5-dit-stem.onnx"
-        const val BODY = "v5-dit-body.onnx"
-        const val HTP_BODY = "v5-dit-htp.onnx"
-        const val HEAD = "v5-dit-head.onnx"
-        val SPLIT_GRAPHS = listOf(STEM, BODY, HEAD)
-        fun hasHtpGraphs(directory: File) = (SPLIT_GRAPHS + listOf(HTP_BODY, GRAPH, TIME)).all { File(directory, it).isFile }
         private fun direct(count: Int): FloatBuffer = ByteBuffer.allocateDirect(count * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         private fun copy(source: FloatBuffer) = direct(source.remaining()).apply { put(source); rewind() }
     }

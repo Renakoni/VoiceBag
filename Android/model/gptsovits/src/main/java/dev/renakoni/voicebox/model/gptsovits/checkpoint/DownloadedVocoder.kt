@@ -10,18 +10,17 @@ import java.nio.file.Files
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 
-/** Converts the official flat V5 vocoder checkpoint into the existing mobile runtime layout. */
+/** Converts a flat vocoder checkpoint into its variant's mobile runtime layout. */
 class DownloadedVocoder(private val root: File, private val openAsset: (String) -> InputStream) {
-    fun install(source: File, checkCancelled: () -> Unit) {
-        val target = File(root, "RuntimeAssets/v5-vocoder")
-        val work = File(root, ".gpt-packages/vocoder")
+    fun install(source: File, resource: String, work: File, checkCancelled: () -> Unit) {
+        val target = File(root, "RuntimeAssets/$resource")
         val stage = File(work, "output").apply { mkdirs() }
         try {
-            val manifest = openAsset("official-runtime/v5-vocoder.json").use { JSONObject(it.bufferedReader().readText()) }
+            val manifest = openAsset("official-runtime/$resource.json").use { JSONObject(it.bufferedReader().readText()) }
             val digest = MessageDigest.getInstance("SHA-256")
             val writer = TensorWriter()
             TorchCheckpoint(source, weightsKey = null).use { checkpoint ->
-                DigestOutputStream(File(stage, "v5_vocoder_fp32.bin").outputStream().buffered(), digest).use { output ->
+                DigestOutputStream(File(stage, manifest.getString("file")).outputStream().buffered(), digest).use { output ->
                     val tensors = manifest.getJSONArray("tensors")
                     for (index in 0 until tensors.length()) {
                         checkCancelled()
@@ -34,8 +33,8 @@ class DownloadedVocoder(private val root: File, private val openAsset: (String) 
                 }
             }
             requireUi(CheckpointImporter.hex(digest.digest()) == manifest.getString("weights_sha256")) { UiText("vocoder_checksum_failed") }
-            openAsset("official-runtime/v5-vocoder-subpixel.onnx").use { input ->
-                File(stage, "v5-vocoder-subpixel.onnx").outputStream().use(input::copyTo)
+            openAsset("official-runtime/$resource-subpixel.onnx").use { input ->
+                File(stage, "$resource-subpixel.onnx").outputStream().use(input::copyTo)
             }
             checkCancelled()
             target.parentFile!!.mkdirs()

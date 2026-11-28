@@ -16,6 +16,7 @@ private fun requiredFiles(ref: ModelRef): RequiredModelFiles = when (ref.variant
     "v2" -> RequiredModelFiles.v2Character(ref.modelId)
     "v2Pro" -> RequiredModelFiles.v2ProCharacter(ref.modelId)
     "v2ProPlus" -> RequiredModelFiles.v2ProPlusCharacter(ref.modelId)
+    "v4" -> RequiredModelFiles.v4Character(ref.modelId)
     "v5turbo" -> RequiredModelFiles.v5TurboCharacter(ref.modelId)
     else -> error("Unknown GPT-SoVITS variant: ${ref.variant}")
 }

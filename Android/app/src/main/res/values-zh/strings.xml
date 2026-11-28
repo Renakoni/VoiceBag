@@ -34,7 +34,7 @@
     <string name="download_checksum_failed">下载校验未通过，请重新下载。</string>
     <string name="download_selecting_source">正在选择下载线路</string>
     <string name="download_resources">下载资源 %1$d/%2$d</string>
-    <string name="vocoder_converting">正在转换 V5 声码器</string>
+    <string name="vocoder_converting">正在转换声码器</string>
     <string name="download_verified">校验完成，正在转换</string>
     <string name="model_incomplete">模型文件不完整，请重新下载。</string>
     <string name="reference_size_limit">请选择不超过 32 MB 的参考音频。</string>
@@ -67,7 +67,7 @@
     <string name="checkpoint_zip_required">请选择 PyTorch ZIP 格式的 .ckpt / .pth 权重。</string>
     <string name="checkpoint_format_unsupported">不支持此权重文件格式。</string>
     <string name="checkpoint_config_missing">模型缺少结构配置，请选择 GPT-SoVITS 导出的完整权重。</string>
-    <string name="v5_variant_unsupported">当前只支持 V5 Turbo 完整权重，不支持其他扩散版本或 LoRA。</string>
+    <string name="v5_variant_unsupported">当前支持 V4 和 V5 Turbo 完整权重。</string>
     <string name="v5_variant_ambiguous">此权重属于 V5 结构，但无法确认是 Dev 还是 Turbo 版本；请使用标准 V5 Turbo 模型。</string>
     <string name="v2_variant_unsupported">当前支持标准 V2Pro / V2ProPlus 完整模型；普通 V2、扩散模型和 LoRA 暂不支持。</string>
     <string name="checkpoint_truncated">权重文件已截断。</string>
@@ -75,8 +75,8 @@
     <string name="checkpoint_fp16_range">权重超出 FP16 范围，无法使用当前部署格式。</string>
     <string name="checkpoint_read_failed">无法读取权重文件。</string>
     <string name="checkpoint_complete_required">请选择完整的 PyTorch 权重文件。</string>
-    <string name="vocoder_shape_mismatch">V5 声码器权重形状不匹配。</string>
-    <string name="vocoder_checksum_failed">V5 声码器转换校验失败。</string>
+    <string name="vocoder_shape_mismatch">声码器权重形状不匹配。</string>
+    <string name="vocoder_checksum_failed">声码器转换校验失败。</string>
     <string name="checkpoint_precision_unsupported">不支持的权重精度：%1$s</string>
     <string name="tensor_shape_invalid">权重张量形状无效。</string>
     <string name="tensor_noncontiguous">暂不支持非连续存储的权重，请使用 GPT-SoVITS 导出的完整模型。</string>
@@ -467,7 +467,7 @@
     <string name="ming_htp_resources">推理加速包</string>
     <string name="ming_official_weights">官方音色权重</string>
     <string name="ming_official_weights_download">官方音色权重 · %1$s</string>
-    <string name="pack_gpt_common">V2 / V5 通用资源</string>
+    <string name="pack_gpt_common">V 2/4/5 通用资源</string>
     <string name="pack_gpt_vocoder">V5 Turbo 声码器</string>
     <string name="back_settings">返回设置</string>
     <string name="ming_name">Ming-TTS 0.5B</string>
@@ -494,4 +494,11 @@
     <string name="qwen_max_new_tokens">最大生成 Token 数</string>
     <string name="qwen_context_limit">输入提示和生成音频共用 4096 个 Token 的上下文。</string>
     <string name="device_acceleration_runtime">模型支持时使用 NPU 加速，不可用时回退至 GPU 或 CPU。</string>
+    <string name="engine_v4_resources">请在「模型」中安装通用资源和 V4 声码器，或导入资源包。</string>
+    <string name="settings_acoustic">声学合成</string>
+    <string name="sampling_steps">采样步数</string>
+    <string name="model_v4">V4</string>
+    <string name="model_v4_lora">V4 LoRA（暂不支持）</string>
+    <string name="pack_gpt_v4_vocoder">V4 声码器</string>
+    <string name="pack_gpt_v45_vocoder">V 4/5 声码器</string>
 </resources>

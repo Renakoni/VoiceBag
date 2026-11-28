@@ -23,9 +23,12 @@ class GptSharedResourcesRemovalTest {
         "language_frontends/english/names.tsv", "language_frontends/english/dictionary.tsv",
         "language_frontends/japanese/sys.dic")
     private val commonDownload = "speaker_encoder.onnx"
+    private val v4VocoderOutput = "${GptSharedResources.V4_VOCODER}/v4_vocoder_fp32.bin"
     private val vocoderOutput = "$vocoder/v5_vocoder_fp32.bin"
+    private val v5Output = listOf(vocoderOutput, "$vocoder/$vocoder-subpixel.onnx")
+    private val v4Output = listOf(v4VocoderOutput, "v4-vocoder/v4-vocoder-subpixel.onnx")
     private val pin = FilePin(1, "a".repeat(64))
-    private val allAssets = commonOutput + commonDownload + vocoderOutput
+    private val allAssets = commonOutput + commonDownload + v5Output + v4Output
 
     @Test fun removingCommonClearsItsFilesAndPreservesTheVocoderAndVoices() {
         val shared = installed()
@@ -44,12 +47,12 @@ class GptSharedResourcesRemovalTest {
         shared.remove(common)
 
         assertPacks(shared, commonInstalled = false, vocoderInstalled = true)
-        assertEquals(setOf(vocoderOutput), ResourcePackageImporter.readPins(runtime).keys)
+        assertEquals((v5Output + v4Output).toSet(), ResourcePackageImporter.readPins(runtime).keys)
         (commonOutput + commonDownload).forEach { assertFalse(File(runtime, it).exists()) }
         listOf(derived, download, languageSource, languageReceipt, referenceCache, commonReceipt).forEach { assertFalse(it.exists()) }
         listOf(voice, voiceSource, unknown, vocoderReceipt).forEach { assertTrue(it.isFile) }
 
-        shared.remove(vocoder)
+        shared.remove(GptSharedResources.VOCODERS)
         assertFalse(File(runtime, ".imported-runtime.json").exists())
     }
 
@@ -62,23 +65,22 @@ class GptSharedResourcesRemovalTest {
         val receipt = File(root, ".gpt-packages/receipts/RuntimeAssets/$vocoderOutput.lock")
 
         shared.remove(vocoder)
-        shared.recoverRuntime()
 
         assertPacks(shared, commonInstalled = true, vocoderInstalled = false)
-        assertEquals((commonOutput + commonDownload).toSet(), ResourcePackageImporter.readPins(runtime).keys)
+        assertEquals((commonOutput + commonDownload + v4Output).toSet(), ResourcePackageImporter.readPins(runtime).keys)
         listOf(File(runtime, vocoderOutput), previous, source, download, receipt).forEach { assertFalse(it.exists()) }
     }
 
     private fun installed(): GptSharedResources {
         fun filePin() = JSONObject().put("bytes", pin.bytes).put("sha256", pin.sha256)
         fun source(path: String) = filePin().put("path", path).put("urls", JSONArray().put("https://example.test/$path"))
-        val catalog = OfficialModelCatalog(JSONObject().put("gpt", source("gpt.ckpt")).put("vocoder", source("vocoder.pth"))
+        val catalog = OfficialModelCatalog(JSONObject().put("gpt", source("gpt.ckpt")).put("vocoder", source("vocoder.pth")).put("v4Vocoder", source("v4-vocoder.pth"))
             .put("runtime", JSONArray().put(source(commonDownload)))
             .put("languageFrontends", JSONArray().put(source("checkpoint20.npz")).put(source("open_jtalk_dic_utf_8-1.11.tar.gz")))
             .put("models", JSONArray()))
         val inventory = JSONObject()
         val outputs = JSONObject()
-        (commonOutput + vocoderOutput).forEach { outputs.put(it, JSONArray().put(filePin())) }
+        (commonOutput + v5Output + v4Output).forEach { outputs.put(it, JSONArray().put(filePin())) }
         val shared = GptSharedResources(root, catalog) { name ->
             check(name == "official-runtime/resources.lock.json")
             JSONObject().put("outputs", outputs).toString().byteInputStream()
@@ -97,7 +99,7 @@ class GptSharedResourcesRemovalTest {
     }
 
     private fun assertPacks(shared: GptSharedResources, commonInstalled: Boolean, vocoderInstalled: Boolean) {
-        assertEquals(mapOf(common to commonInstalled, vocoder to vocoderInstalled),
+        assertEquals(mapOf(common to commonInstalled, vocoder to vocoderInstalled, GptSharedResources.V4_VOCODER to true),
             shared.packs { }.associate { it.id to it.installed })
     }
 }

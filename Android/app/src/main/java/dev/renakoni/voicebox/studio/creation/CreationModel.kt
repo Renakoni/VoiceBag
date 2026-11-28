@@ -3,6 +3,7 @@ package dev.renakoni.voicebox.studio.creation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import dev.renakoni.voicebox.R
+import dev.renakoni.voicebox.bridge.OptionControl
 import dev.renakoni.voicebox.bridge.SynthesisSettingsLayout
 import dev.renakoni.voicebox.bridge.SynthesisVoicePreset
 import dev.renakoni.voicebox.core.InstalledBackend
@@ -25,6 +26,8 @@ internal interface CreationModel {
     fun Panels(settings: CreationSettings, enabled: Boolean)
 
     fun editableOptions(saved: Map<String, String>, preset: SynthesisVoicePreset?) = saved
+
+    fun hiddenOptions(variant: String?, controls: List<OptionControl>): Set<String> = emptySet()
 
     fun requestOptions(editable: Map<String, String>, preset: SynthesisVoicePreset?) = editable
 

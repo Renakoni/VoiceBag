@@ -68,6 +68,7 @@ abstract class BundleGptBridge @Inject constructor(private val exec: ExecOperati
     @get:Input abstract val buildTools: Property<String>
     @get:Input abstract val abi: Property<String>
     @get:Input abstract val commit: Property<String>
+    @get:Input abstract val skipAssetVerification: Property<Boolean>
     @get:Internal abstract val sdk: DirectoryProperty
     @get:OutputDirectory abstract val output: DirectoryProperty
 
@@ -76,6 +77,7 @@ abstract class BundleGptBridge @Inject constructor(private val exec: ExecOperati
             commandLine("python", packer.get().asFile, "--aar", component.get().asFile, "--runtime", ort.singleFile,
                 "--zip4j", zip.singleFile, "--sdk", sdk.get().asFile, "--build-tools", buildTools.get(), "--output", output.get().asFile,
                 "--platform", platform.get().asFile, "--audit", audit.get().asFile, "--abi", abi.get(), "--commit", commit.get())
+            if (skipAssetVerification.get()) args("--skip-asset-verification")
         }
     }
 }
@@ -92,6 +94,7 @@ androidComponents.onVariants { variant ->
         buildTools.set(android.buildToolsVersion)
         abi.set(if (variant.name == "debug") providers.gradleProperty("voiceboxAbi").getOrElse("arm64-v8a") else "arm64-v8a")
         commit.set(providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.map { it.trim() })
+        skipAssetVerification.set(providers.gradleProperty("voiceboxSkipAssetVerification").map(String::toBoolean).orElse(false))
         output.set(layout.buildDirectory.dir("outputs/bridge/${variant.name}"))
     }
 }
@@ -209,6 +212,9 @@ val syncRuntimeAssets = tasks.register<Sync>("syncRuntimeAssets") {
     }
     from(File(sourceRoot, "v5-vocoder")) {
         into("RuntimeAssets/v5-vocoder")
+    }
+    from(File(sourceRoot, "v4-vocoder")) {
+        into("RuntimeAssets/v4-vocoder")
     }
     from(File(sourceRoot, "RoBERTa/RoBERTa.onnx")) {
         into("RuntimeAssets/roberta-wwm-ext-large-onnx")

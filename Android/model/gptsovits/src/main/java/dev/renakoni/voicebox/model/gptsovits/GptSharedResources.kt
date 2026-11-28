@@ -40,24 +40,38 @@ internal class GptSharedResources(private val root: File, private val catalog: O
     private val english = archive("checkpoint20.npz")
     private val japanese = archive("open_jtalk_dic_utf_8-1.11.tar.gz")
     private val commonDownloads = raw + listOf(english, japanese)
-    private val vocoder = ModelDownloadFile(catalog.vocoder, File(cache, "vocoder.pth"))
+    private val vocoders = mapOf(
+        V4_VOCODER to ModelDownloadFile(catalog.v4Vocoder, File(cache, "v4-vocoder.pth")),
+        VOCODER to ModelDownloadFile(catalog.vocoder, File(cache, "vocoder.pth")),
+    )
     private val englishExternal = "$language/english/external"
     private val japaneseDir = "$language/japanese"
     private val englishOutputs = outputs.keys.filter { it.startsWith("$englishExternal/") }
     private val japaneseOutputs = outputs.keys.filter { it.startsWith("$japaneseDir/") }
-    private val vocoderOutputs = outputs.keys.filter { it.startsWith("$VOCODER/") }
+    private val vocoderOutputs = vocoders.keys.associateWith { id ->
+        val prefix = id.substringBefore('-')
+        listOf("$id/$id-subpixel.onnx", "$id/${prefix}_vocoder_fp32.bin").also { names ->
+            require(names.all(outputs::containsKey)) { "Missing runtime manifest entries for $id" }
+        }
+    }
+    private fun vocoderWork(id: String) = File(cache, if (id == VOCODER) "vocoder" else id)
+    private fun vocoderTitle(id: String) = if (id == V4_VOCODER) "pack_gpt_v4_vocoder" else "pack_gpt_vocoder"
 
     fun importRuntime(input: InputStream, cancel: () -> Unit) {
         recoverRuntime()
         ResourcePackageImporter(root, managed, files).importRuntime(input, cancel)
     }
 
-    fun recoverRuntime(id: String? = null) {
+    fun recoverRuntime() = recoverPacks(setOf(COMMON) + vocoders.keys)
+
+    private fun recoverPacks(ids: Set<String>) {
         ResourcePackageImporter.recover(root)
-        if (id != VOCODER) for (path in listOf(englishExternal, japaneseDir)) {
+        if (COMMON in ids) for (path in listOf(englishExternal, japaneseDir)) {
             CharacterVoiceEditor.recoverReplacement(File(cache, "prepare/$path"), File(runtime, path))
         }
-        if (id != COMMON) CharacterVoiceEditor.recoverReplacement(File(cache, "vocoder"), File(runtime, VOCODER))
+        for (pack in ids - COMMON) {
+            CharacterVoiceEditor.recoverReplacement(vocoderWork(pack), File(runtime, pack))
+        }
     }
 
     private fun matchesRuntime(name: String, local: Map<String, FilePin>, cancel: () -> Unit,
@@ -86,12 +100,13 @@ internal class GptSharedResources(private val root: File, private val catalog: O
         val local = ResourcePackageImporter.readPins(runtime)
         val commonReady = commonInstalled(local, cancel)
         val commonBytes = commonDownloads.sumOf { it.source.bytes }
-        val vocoderReady = vocoderOutputs.all { matchesRuntime(it, local, cancel) }
         return listOf(
             ResourcePack(COMMON, "pack_gpt_common", commonBytes, if (commonReady) 0L else commonBytes, commonReady, emptySet()),
-            ResourcePack(VOCODER, "pack_gpt_vocoder", vocoder.source.bytes,
-                if (vocoderReady) 0L else vocoder.source.bytes, vocoderReady, setOf("v5turbo")),
-        )
+        ) + vocoders.map { (id, file) ->
+            val ready = vocoderOutputs.getValue(id).all { matchesRuntime(it, local, cancel) }
+            ResourcePack(id, vocoderTitle(id), file.source.bytes,
+                if (ready) 0L else file.source.bytes, ready, setOf(if (id == V4_VOCODER) "v4" else "v5turbo"))
+        }
     }
 
     private fun buildDirectory(path: String, names: List<String>, cancel: () -> Unit, build: (File) -> Unit) {
@@ -110,37 +125,45 @@ internal class GptSharedResources(private val root: File, private val catalog: O
         } finally { stage.deleteRecursively() }
     }
 
-    fun forVoice(variant: String, cancel: () -> Unit, progress: (UiText, Int?) -> Unit) =
-        install(if (variant == "v5turbo") null else COMMON, cancel, progress)
+    fun forVoice(variant: String, cancel: () -> Unit, progress: (UiText, Int?) -> Unit) {
+        val vocoder = CfmVariant.forModel(variant)?.let { "${it.prefix}-vocoder" }
+        installPacks(setOfNotNull(COMMON, vocoder), cancel, progress)
+    }
 
-    fun install(id: String?, cancel: () -> Unit, progress: (UiText, Int?) -> Unit) {
-        require(id == null || id == COMMON || id == VOCODER)
+    fun install(id: String?, cancel: () -> Unit, progress: (UiText, Int?) -> Unit) =
+        installPacks(if (id == null) setOf(COMMON) + vocoders.keys else packIds(id), cancel, progress)
+
+    private fun installPacks(ids: Set<String>, cancel: () -> Unit, progress: (UiText, Int?) -> Unit) {
         cancel()
-        recoverRuntime(id)
+        recoverPacks(ids)
         val local = ResourcePackageImporter.readPins(runtime)
-        if (id != VOCODER && !commonInstalled(local, cancel)) {
+        for (id in ids) {
+            val ready = if (id == COMMON) commonInstalled(local, cancel)
+                else vocoderOutputs.getValue(id).all { matchesRuntime(it, local, cancel) }
+            if (ready) continue
             cancel()
-            clearPack(COMMON)
-            installCommon(cancel, progress)
-        }
-        if (id != COMMON && !vocoderOutputs.all { matchesRuntime(it, local, cancel) }) {
-            cancel()
-            clearPack(VOCODER)
-            installVocoder(cancel, progress)
+            clearPack(id)
+            if (id == COMMON) installCommon(cancel, progress) else installVocoder(id, cancel, progress)
         }
     }
 
     fun remove(id: String) {
-        require(id == COMMON || id == VOCODER)
-        recoverRuntime(id)
-        clearPack(id)
+        val ids = packIds(id)
+        recoverPacks(ids)
+        ids.forEach(::clearPack)
         if (id == COMMON) deleteFileTree(RuntimeAssetRepository(root).referenceAudioCacheDirectory())
+    }
+
+    private fun packIds(id: String): Set<String> {
+        require(id == COMMON || id == VOCODERS || id in vocoders)
+        return if (id == VOCODERS) vocoders.keys else setOf(id)
     }
 
     private fun clearPack(id: String) {
         val common = id == COMMON
-        val names = managed.filterTo(mutableSetOf()) { it.startsWith("$VOCODER/") != common }
-        val downloads = if (common) commonDownloads.map { it.target } else listOf(vocoder.target)
+        val names = if (common) managed.filterNot { it.substringBefore('/') in vocoders }.toSet()
+            else vocoderOutputs.getValue(id).toSet()
+        val downloads = if (common) commonDownloads.map { it.target } else listOf(vocoders.getValue(id).target)
         val managedFiles = names.mapTo(mutableSetOf()) { File(runtime, it) } + downloads
         val expandedWeights = File(runtime, RuntimeAssetRepository.HUBERT_FP32)
         val targets = managedFiles.flatMap { listOf(it, files.receipt(it)) } +
@@ -148,7 +171,7 @@ internal class GptSharedResources(private val root: File, private val catalog: O
             if (common) listOf(expandedWeights, File(expandedWeights.parentFile, ".${expandedWeights.name}.tmp"),
                 File(cache, "derived/${expandedWeights.relativeTo(root).path}.stamp")) else emptyList()
         val trees = if (common) listOf(File(cache, "prepare/$englishExternal"), File(cache, "prepare/$japaneseDir"))
-            else listOf(File(cache, "vocoder"))
+            else listOf(vocoderWork(id))
 
         val parents = (targets + trees).asSequence().flatMap { target ->
             generateSequence(target.parentFile) { it.parentFile }.takeWhile { it != root }
@@ -185,18 +208,21 @@ internal class GptSharedResources(private val root: File, private val catalog: O
         japanese.target.delete()
     }
 
-    private fun installVocoder(cancel: () -> Unit, progress: (UiText, Int?) -> Unit) {
-        val title = UiText("pack_gpt_vocoder")
+    private fun installVocoder(id: String, cancel: () -> Unit, progress: (UiText, Int?) -> Unit) {
+        val vocoder = vocoders.getValue(id)
+        val title = UiText(vocoderTitle(id))
         progress(title, null)
         files.downloadMissing(listOf(vocoder), cancel) { _, _, percent -> progress(title, percent) }
         progress(UiText("vocoder_converting"), null)
-        DownloadedVocoder(root, openAsset).install(vocoder.target, cancel)
-        vocoderOutputs.forEach(::recordOutput)
+        DownloadedVocoder(root, openAsset).install(vocoder.target, id, vocoderWork(id), cancel)
+        vocoderOutputs.getValue(id).forEach(::recordOutput)
         vocoder.target.delete()
     }
 
     companion object {
         const val COMMON = "common"
         const val VOCODER = "v5-vocoder"
+        const val V4_VOCODER = "v4-vocoder"
+        const val VOCODERS = "v4-v5-vocoder"
     }
 }
