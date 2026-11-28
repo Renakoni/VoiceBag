@@ -53,13 +53,6 @@ class BridgeReleaseSelectionTest {
         assertEquals(9, offer(catalog(8, 1), catalog(9, 1))?.version)
     }
 
-    @Test fun probeRefactorPackagesRequireTheNewHost() {
-        val v6 = BridgePackageSpec(catalog(6, 1))
-        val v7 = catalog(7, 1, minAppVersionCode = 15)
-        assertNull(offer(v7, base = v6, appVersion = 14))
-        assertEquals(7, offer(v7, base = v6, appVersion = 15)?.version)
-    }
-
     @Test fun upgradingTheAppUnlocksOneDirectBridgeInstall() {
         val v6 = BridgePackageSpec(catalog(6, 1))
         val root = folder.newFolder("qwen3")

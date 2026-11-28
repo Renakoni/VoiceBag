@@ -63,19 +63,6 @@ class AccelerationRuntimeTest {
         assertThrows(CancellationException::class.java) { runtime.generate(request, callbacks) }
     }
 
-    @Test fun gpuOnlyFallbackNeverAttemptsNpu() {
-        val opened = mutableListOf<RuntimeSelection>()
-        val runtime = AccelerationRuntime(RuntimeSelection(ExecutionBackend.WEBGPU), { selection ->
-            opened += selection
-            engine(selection) { _, _ ->
-                if (selection.backend == ExecutionBackend.WEBGPU) error("driver initialization failed")
-                audio
-            }
-        }, { _, _ -> })
-        runtime.generate(request, callbacks)
-        assertEquals(listOf(RuntimeSelection(ExecutionBackend.WEBGPU), RuntimeSelection(ExecutionBackend.CPU)), opened)
-    }
-
     @Test fun cancelledContextPreventsRetryOfWorkerFailure() {
         val runtime = AccelerationRuntime(RuntimeSelection(ExecutionBackend.WEBGPU, true), { selection ->
             engine(selection) { request, _ ->

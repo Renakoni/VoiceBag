@@ -91,8 +91,9 @@ class VoiceBoxBackendService : Service() {
 
     // Mutated only on the serial inference worker.
     private var workerRuntime: BackendRuntime? = null
-    private var runtimeOwner: String? = null
-    private var runtimeAccelerationMode: AppSettingsRepository.AccelerationMode? = null
+    private data class RuntimeKey(val owner: String, val requested: ExecutionBackend,
+        val acceleration: AppSettingsRepository.AccelerationMode)
+    private var runtimeKey: RuntimeKey? = null
     private val enabledBackends = MutableStateFlow<Map<String, Set<ExecutionBackend>>>(emptyMap())
     internal val backendCapabilities = enabledBackends.asStateFlow()
 
@@ -769,18 +770,17 @@ class VoiceBoxBackendService : Service() {
     private fun selectWorkerRuntime(provider: InstalledBackend, backend: ExecutionBackend,
         accelerationMode: AppSettingsRepository.AccelerationMode = settingsRepository.accelerationMode,
         create: () -> BackendRuntime): BackendRuntime {
-        workerRuntime?.let {
-            if (runtimeOwner == provider.id && it.backend == backend && runtimeAccelerationMode == accelerationMode) return it
-        }
+        val key = RuntimeKey(provider.id, backend, accelerationMode)
+        // Reuse a successful CPU/GPU fallback until the request policy or resources change.
+        workerRuntime?.let { if (runtimeKey == key) return it }
         closeWorkerRuntime()
-        return create().also { workerRuntime = it; runtimeOwner = provider.id; runtimeAccelerationMode = accelerationMode }
+        return create().also { workerRuntime = it; runtimeKey = key }
     }
 
     private fun closeWorkerRuntime() {
         val previous = workerRuntime
         workerRuntime = null
-        runtimeOwner = null
-        runtimeAccelerationMode = null
+        runtimeKey = null
         synchronized(warmupLock) { completedWarmupKey = null }
         previous?.close()
     }
