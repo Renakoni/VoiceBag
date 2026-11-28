@@ -12,18 +12,15 @@ internal class BridgeReleases(private val packages: List<BridgePackage>,
     private var releases = emptyList<JSONObject>()
     private val catalogs = mutableMapOf<Long, BridgePackageSpec>()
 
-    @Synchronized fun refresh(gpuChanged: Boolean) {
+    @Synchronized fun refresh() {
         val now = clock()
-        if (lastCheck?.let { now - it < 5 * 60_000 } == true) {
-            if (!gpuChanged) return
-        } else {
-            try {
-                releases = listPublished()
-                lastCheck = now
-            } catch (error: Exception) {
-                Log.w("BridgeReleases", "Could not read published releases", error)
-                if (!gpuChanged) return
-            }
+        if (lastCheck?.let { now - it < 5 * 60_000 } == true) return
+        try {
+            releases = listPublished()
+            lastCheck = now
+        } catch (error: Exception) {
+            Log.w("BridgeReleases", "Could not read published releases", error)
+            return
         }
         for (archive in packages) {
             archive.spec = latestCompatibleBridge(archive.bundled, releases, archive::accepts) { assetId, url ->

@@ -1,6 +1,7 @@
 package dev.renakoni.voicebox.model.qwen3
 
 import android.content.Context
+import android.os.Build
 import android.system.Os
 import dev.renakoni.voicebox.core.DeviceFacts
 import java.io.File
@@ -17,6 +18,7 @@ internal object QwenDevices {
     }
 
     fun hasGpu(context: Context, directory: File): Boolean {
+        if (Build.VERSION.SDK_INT < 31) return false
         configure(context, directory, false)
         System.load(acceleratedLibrary(directory).absolutePath)
         return probe(false)

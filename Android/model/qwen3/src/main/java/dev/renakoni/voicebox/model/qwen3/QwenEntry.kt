@@ -46,7 +46,7 @@ private class QwenProvider(private val context: Context, private val directory: 
         if (model.ref == this.model.ref || imported.find(model).speaker == null) ReferenceInput.OPTIONAL else ReferenceInput.NONE
     override fun findReferenceExample(model: CharacterModel): ReferenceExample? = null
     override fun supportsAuxiliaryReferences(model: CharacterModel) = false
-    override fun executionModes() = if (QwenDevices.hasGpu(context, directory)) ExecutionBackend.entries.toSet() else emptySet()
+    override fun executionModes() = if (QwenDevices.hasGpu(context, directory)) ExecutionBackend.entries.toSet() else setOf(ExecutionBackend.CPU)
     override fun accelerationInfo() = AccelerationInfo(available = QwenDevices.hasHtp(directory))
     override fun createRuntime(execution: ExecutionBackend) =
         QwenRuntime(context, directory, work, resources, model.ref, imported, execution, allowNpu)

@@ -1,6 +1,5 @@
 package dev.renakoni.voicebox
 
-import dev.renakoni.voicebox.core.DeviceFacts
 import dev.renakoni.voicebox.core.InstalledBackend
 import dev.renakoni.voicebox.core.GenerationRequestGate
 
@@ -10,7 +9,6 @@ import dev.renakoni.voicebox.bridge.LibraryAction
 import dev.renakoni.voicebox.bridge.ReferenceExample
 import dev.renakoni.voicebox.bridge.OfficialVoice
 
-import dev.renakoni.voicebox.core.i18n.LocalizedFailure
 import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.UiLanguageContext
 import dev.renakoni.voicebox.core.i18n.checkUi
@@ -55,7 +53,6 @@ import dev.renakoni.voicebox.bridge.BackendFailure
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -95,6 +92,7 @@ class VoiceBoxBackendService : Service() {
     // Mutated only on the serial inference worker.
     private var workerRuntime: BackendRuntime? = null
     private var runtimeOwner: String? = null
+    private var runtimeAccelerationMode: AppSettingsRepository.AccelerationMode? = null
     private val enabledBackends = MutableStateFlow<Map<String, Set<ExecutionBackend>>>(emptyMap())
     internal val backendCapabilities = enabledBackends.asStateFlow()
 
@@ -287,24 +285,6 @@ class VoiceBoxBackendService : Service() {
     }
 
     fun cancelGeneration(requestId: String): Boolean = generationGate.cancel(requestId, "CANCELLED")
-
-    private var pendingGpuCheck: CompletableDeferred<DeviceFacts.GpuRecheck>? = null
-
-    @Synchronized internal fun recheckDeviceGpu(): Deferred<DeviceFacts.GpuRecheck> {
-        pendingGpuCheck?.takeIf { it.isActive }?.let { return it }
-        val result = CompletableDeferred<DeviceFacts.GpuRecheck>()
-        pendingGpuCheck = result
-        worker.execute {
-            try {
-                val check = DeviceFacts.recheckVulkan()
-                if (check.changed && !destroyed) modelRepository.providers.forEach(::refreshBackendModes)
-                result.complete(check)
-            } catch (error: Exception) {
-                result.completeExceptionally(error)
-            }
-        }
-        return result
-    }
 
     private fun refreshBackendModes(provider: InstalledBackend) {
         enabledBackends.value += provider.id to provider.candidateModes
@@ -516,17 +496,12 @@ class VoiceBoxBackendService : Service() {
         return true
     }
 
-    private class UnsupportedBackend : BackendFailure("BACKEND_UNAVAILABLE", "Backend unavailable"), LocalizedFailure {
-        override val text = UiText(R.string.model_device_unsupported)
-    }
-
     private fun runSynthesis(
         backend: ExecutionBackend,
         request: GenerationRequest,
         onComplete: ((InferResult) -> Unit)? = null,
     ) {
         var runtime: BackendRuntime? = null
-        var measuredModes: Set<ExecutionBackend>? = null
         val startedAtMs = SystemClock.elapsedRealtime()
         val context = request.context
         Log.i(TIMING_LOG_TAG, "request_id: ${context.requestId}")
@@ -535,9 +510,6 @@ class VoiceBoxBackendService : Service() {
             val provider = modelRepository.provider(request.characterModel)
             val activeRuntime = context.run {
                 selectWorkerRuntime(provider, backend) {
-                    val modes = provider.executionModes()
-                    measuredModes = modes
-                    if (backend !in modes) throw UnsupportedBackend()
                     provider.createRuntime(backend)
                 }
             }
@@ -630,10 +602,8 @@ class VoiceBoxBackendService : Service() {
                 message = if (cancelled) getString(R.string.generation_cancelled)
                     else error.userMessage(resources) ?: getString(R.string.generation_failed),
             )
-            onComplete?.invoke(if (!cancelled && error is UnsupportedBackend) InferResult.BackendUnavailable
-                else InferResult.Error(error.userMessage(resources) ?: error.message ?: error.javaClass.simpleName, errorCode))
+            onComplete?.invoke(InferResult.Error(error.userMessage(resources) ?: error.message ?: error.javaClass.simpleName, errorCode))
         } finally {
-            measuredModes?.let { enabledBackends.value += request.characterModel.ref.backendId to it }
             Log.i(TIMING_LOG_TAG, "request_total_ms=${SystemClock.elapsedRealtime() - startedAtMs} ms")
         }
     }
@@ -759,6 +729,7 @@ class VoiceBoxBackendService : Service() {
             worker.execute {
                 try {
                     if (destroyed || activeDefaults?.warmupKey != key) return@execute
+                    val accelerationMode = settingsRepository.accelerationMode
                     val prepared = provider.createWarmupRuntime(key.backend) ?: return@execute
                     val model = modelRepository.discoverCharacterModels()
                         .firstOrNull { it.ref == key.model }
@@ -769,7 +740,7 @@ class VoiceBoxBackendService : Service() {
                     if (destroyed || activeDefaults?.warmupKey != key) return@execute
                     withActiveGenerationResources {
                         request.context.run {
-                            selectWorkerRuntime(provider, key.backend) { prepared }.warmup(request)
+                            selectWorkerRuntime(provider, key.backend, accelerationMode) { prepared }.warmup(request)
                         }
                     }
                     synchronized(warmupLock) {
@@ -795,16 +766,21 @@ class VoiceBoxBackendService : Service() {
         }
     }
 
-    private fun selectWorkerRuntime(provider: InstalledBackend, backend: ExecutionBackend, create: () -> BackendRuntime): BackendRuntime {
-        workerRuntime?.let { if (runtimeOwner == provider.id && it.backend == backend) return it }
+    private fun selectWorkerRuntime(provider: InstalledBackend, backend: ExecutionBackend,
+        accelerationMode: AppSettingsRepository.AccelerationMode = settingsRepository.accelerationMode,
+        create: () -> BackendRuntime): BackendRuntime {
+        workerRuntime?.let {
+            if (runtimeOwner == provider.id && it.backend == backend && runtimeAccelerationMode == accelerationMode) return it
+        }
         closeWorkerRuntime()
-        return create().also { workerRuntime = it; runtimeOwner = provider.id }
+        return create().also { workerRuntime = it; runtimeOwner = provider.id; runtimeAccelerationMode = accelerationMode }
     }
 
     private fun closeWorkerRuntime() {
         val previous = workerRuntime
         workerRuntime = null
         runtimeOwner = null
+        runtimeAccelerationMode = null
         synchronized(warmupLock) { completedWarmupKey = null }
         previous?.close()
     }

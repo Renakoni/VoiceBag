@@ -55,7 +55,6 @@ import dev.renakoni.voicebox.bridge.GenerationStage
 import dev.renakoni.voicebox.bridge.SynthesisVoicePreset
 import dev.renakoni.voicebox.core.ReferenceLanguage
 import dev.renakoni.voicebox.studio.creation.CreationSettings
-import dev.renakoni.voicebox.core.DeviceFacts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -170,14 +169,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val availableBackends get() = selectedVoice?.let(::modelFor)?.let { model ->
         model.executionModes intersect backendModes[model.ref.backendId].orEmpty()
     }.orEmpty()
-    var gpuAvailable by mutableStateOf(false); private set
     private var accelerationMode by mutableStateOf(settings.accelerationMode)
     val gpuEnabled get() = accelerationMode != AccelerationMode.OFF
-    val canUseDeviceAcceleration get() = gpuEnabled && gpuAvailable && deviceNpuSupport == DeviceFacts.NpuSupport.AVAILABLE
-    val deviceAccelerationEnabled get() = canUseDeviceAcceleration && accelerationMode == AccelerationMode.GPU_NPU
-    var recheckingModel by mutableStateOf<String?>(null); private set
-    val deviceFacts = DeviceFacts.read(app)
-    var deviceNpuSupport by mutableStateOf<DeviceFacts.NpuSupport?>(null); private set
+    val canUseDeviceAcceleration get() = gpuEnabled
+    val deviceAccelerationEnabled get() = accelerationMode == AccelerationMode.GPU_NPU
     private var auxiliaryLimits by mutableStateOf(emptyMap<ModelRef, Int>())
     private var auxiliarySelection by mutableStateOf(emptyMap<String, List<String>>())
     val auxiliaryLimit get() = auxiliaryLimits[selectedVoice?.model] ?: 0
@@ -285,14 +280,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         checkBridgeOffers()
-        viewModelScope.launch {
-            val (gpu, npu) = withContext(Dispatchers.IO) { DeviceFacts.hasVulkanCompute to DeviceFacts.npuSupport }
-            gpuAvailable = gpu
-            deviceNpuSupport = npu
-            if (npu == DeviceFacts.NpuSupport.UNAVAILABLE && accelerationMode == AccelerationMode.GPU_NPU) {
-                updateAccelerationMode(AccelerationMode.GPU)
-            }
-        }
         runCatching {
             val intent = VoiceBoxBackendService.serviceIntent(app)
             ContextCompat.startForegroundService(app, intent)
@@ -309,15 +296,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val presets: Map<ModelRef, List<SynthesisVoicePreset>>, val referenceInputs: Map<ModelRef, ReferenceInput>,
         val mingVoiceWeights: ResourcePack?, val qwenVoiceWeights: ResourcePack?)
 
-    internal fun checkBridgeOffers(gpuChanged: Boolean = false): Job {
+    internal fun checkBridgeOffers(): Job {
         val previous = bridgeOfferCheck
-        if (!gpuChanged && previous?.isActive == true) return previous
+        if (previous?.isActive == true) return previous
         return viewModelScope.launch {
-            if (gpuChanged) previous?.join()
             bridgeOffersReady = false
-            withContext(Dispatchers.IO) { app.bridgePackages.refreshOffers(gpuChanged) }
+            withContext(Dispatchers.IO) { app.bridgePackages.refreshOffers() }
             val offers = backendPackages.associate { it.spec.id to it.spec }
-            if (gpuChanged || offers != bridgeOffers) {
+            if (offers != bridgeOffers) {
                 bridgeOffers = offers
                 // The first service snapshot picks up offers that arrived during startup.
                 if (connected && resourceUpdates != null) {
@@ -435,33 +421,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (busy || fileBusy) return
         if (service?.downloadOfficialModel(official) != true) notify(UiText(R.string.engine_busy))
     }
-    internal fun recheckDownloadSupport(archive: BridgePackage) {
-        val backendService = service ?: return
-        if (recheckingModel != null || loading || busy || fileBusy) return
-        recheckingModel = archive.spec.id
-        viewModelScope.launch {
-            try {
-                val check = backendService.recheckDeviceGpu().await()
-                gpuAvailable = DeviceFacts.hasVulkanCompute
-                if (check.changed) checkBridgeOffers(gpuChanged = true).join()
-                val spec = archive.spec
-                if (!archive.supported && !archive.installed) notify(when {
-                    deviceFacts.abi != spec.abi -> UiText(R.string.model_requires_abi, spec.abi)
-                    !archive.compatiblePlatform -> UiText(R.string.model_requires_sdk, spec.minSdk, android.os.Build.VERSION.RELEASE)
-                    !check.conclusive -> UiText(R.string.model_gpu_recheck_failed)
-                    spec.requiresVulkan12Storage16 -> UiText(R.string.model_requires_vulkan_storage16)
-                    else -> UiText(R.string.model_requires_vulkan)
-                })
-            } catch (error: Exception) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                Log.w("VoiceStudio", "Could not recheck GPU capability", error)
-                notify(UiText(R.string.model_gpu_recheck_failed))
-            } finally {
-                recheckingModel = null
-            }
-        }
-    }
-
     fun installModelParts(id: String, part: String?) {
         if (busy || fileBusy) return
         if (service?.installModelParts(id, part) != true) notify(UiText(R.string.engine_busy))
@@ -1014,7 +973,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setGpu(enabled: Boolean) {
-        if (busy || enabled == gpuEnabled || (enabled && !gpuAvailable)) return
+        if (busy || enabled == gpuEnabled) return
         updateAccelerationMode(if (enabled) AccelerationMode.GPU else AccelerationMode.OFF)
     }
     fun setDeviceAcceleration(enabled: Boolean) {
@@ -1027,7 +986,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         settings.accelerationMode = mode
         accelerationMode = mode
         if (hadGpu != gpuEnabled) syncDefaults()
-        if (hadNpu != deviceAccelerationEnabled) ContextCompat.startForegroundService(app, VoiceBoxBackendService.serviceIntent(app)
+        if (hadGpu != gpuEnabled || hadNpu != deviceAccelerationEnabled) ContextCompat.startForegroundService(app, VoiceBoxBackendService.serviceIntent(app)
             .setAction(VoiceBoxBackendService.ACTION_RELOAD_INFERENCE_SETTINGS))
     }
     fun changeTheme(value: AppSettingsRepository.ThemeMode) { theme = value; settings.themeMode = value }

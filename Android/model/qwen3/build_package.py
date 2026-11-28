@@ -18,9 +18,9 @@ from checkpoint_layout import checkpoint_assets
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
-VERSION = "6"
+VERSION = "7"
 CONTRACT = 1  # Bump only when this bridge needs a different host interface.
-MIN_APP_VERSION_CODE = 13
+MIN_APP_VERSION_CODE = 15
 HTP_ARCHES = (73, 75, 79, 81, 85)
 UPSTREAM = "2edb35f87b709a070b2d5379f77e5c52a1daa585"
 WEIGHTS = ("qwen-talker-0.6b-base-Q4_K_M.gguf", "qwen-tokenizer-12hz-F32.gguf")
@@ -138,7 +138,7 @@ def main():
     with archive.open("rb") as stream:
         revision = hashlib.file_digest(stream, "sha256").hexdigest()
     catalog = dict(manifest, format=2, displayName="Qwen3-TTS-0.6B", version=VERSION, revision=revision,
-                   minSdk=31, requiresVulkan12Storage16=True,
+                   minSdk=30,
                    parts=[dict(url=f"{release}/{archive.name}", bytes=archive.stat().st_size, sha256=revision)],
                    files={name: len(data) for name, data in sorted(files.items())},
                    initialResourcePacks=[dict(id="codec", titleKey="qwen_audio_codec", bytes=weights[WEIGHTS[1]]["bytes"])])

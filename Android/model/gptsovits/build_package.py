@@ -9,9 +9,9 @@ import subprocess
 import tempfile
 import zipfile
 
-VERSION = '6'
+VERSION = '7'
 CONTRACT = 1  # Bump only when this bridge needs a different host interface.
-MIN_APP_VERSION_CODE = 1
+MIN_APP_VERSION_CODE = 15
 
 
 def digest(path):

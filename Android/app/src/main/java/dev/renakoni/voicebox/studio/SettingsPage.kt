@@ -1,6 +1,5 @@
 package dev.renakoni.voicebox.studio
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -36,7 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.renakoni.voicebox.AppSettingsRepository.ThemeMode
 import dev.renakoni.voicebox.R
-import dev.renakoni.voicebox.core.DeviceFacts.NpuSupport
 import dev.renakoni.voicebox.core.i18n.UiText
 
 @Composable
@@ -60,20 +58,17 @@ internal fun SettingsPage(vm: StudioViewModel, openAbout: () -> Unit, openProjec
                 }
             }
             SettingsGroup(stringResource(R.string.settings_acceleration)) {
-                val gpuOn = vm.gpuEnabled && vm.gpuAvailable
+                val gpuOn = vm.gpuEnabled
                 SettingsSwitch(stringResource(R.string.gpu_acceleration), gpuOn,
-                    vm::setGpu, enabled = vm.gpuAvailable && !vm.busy)
+                    vm::setGpu, enabled = !vm.busy)
                 AnimatedVisibility(visible = gpuOn,
                     enter = expandVertically(tween(180, easing = LinearOutSlowInEasing), expandFrom = Alignment.Top) +
                         fadeIn(tween(150)),
                     exit = shrinkVertically(tween(130, easing = FastOutLinearInEasing), shrinkTowards = Alignment.Top) +
                         fadeOut(tween(90))) {
-                    val device = listOf(vm.deviceFacts.soc, vm.deviceFacts.model).firstOrNull { it.isNotBlank() && it != Build.UNKNOWN }
-                    val status = if (vm.deviceNpuSupport == NpuSupport.AVAILABLE) R.string.npu_device_supported
-                        else R.string.npu_device_unsupported
                     SettingsSwitch(stringResource(R.string.device_acceleration), vm.deviceAccelerationEnabled,
                         vm::setDeviceAcceleration, enabled = vm.canUseDeviceAcceleration && !vm.busy,
-                        detail = listOfNotNull(stringResource(status), device).joinToString(" · "))
+                        detail = stringResource(R.string.device_acceleration_runtime))
                 }
             }
             SettingsGroup(stringResource(R.string.settings_local_service)) {

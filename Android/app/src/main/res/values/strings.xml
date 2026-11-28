@@ -107,8 +107,6 @@
     <string name="npu_runtime_missing">NPU acceleration components are missing</string>
     <string name="npu_unavailable">NPU unavailable</string>
     <string name="npu_available">NPU available</string>
-    <string name="npu_device_supported">NPU supported</string>
-    <string name="npu_device_unsupported">NPU not supported</string>
     <string name="model_v5_dev_unsupported">V5 Dev · Unsupported</string>
     <string name="model_v5_pending">V5 · To be confirmed on import</string>
     <string name="model_lora_unsupported">LoRA · Unsupported</string>
@@ -464,13 +462,8 @@
     <string name="model_parts_ready">Installed %1$d/%2$d</string>
     <string name="model_remaining">%1$s to download</string>
     <string name="model_gpu_runtime_unavailable">GPU cannot run this model</string>
-    <string name="model_recheck_gpu">Retest GPU support</string>
-    <string name="model_rechecking">Testing, please wait…</string>
     <string name="model_requires_abi">This model requires %1$s.</string>
     <string name="model_requires_sdk">This model requires Android API %1$d or later. This device runs Android %2$s.</string>
-    <string name="model_requires_vulkan">This model requires a GPU with Vulkan compute support.</string>
-    <string name="model_requires_vulkan_storage16">This model requires Vulkan 1.2 compute with 16-bit storage buffers.</string>
-    <string name="model_gpu_recheck_failed">The GPU check could not finish. Tap to retry.</string>
     <string name="model_device_unsupported">Unsupported on this device</string>
     <string name="model_bridge">Inference bridge</string>
     <string name="model_install_part">Install %1$s</string>
@@ -505,4 +498,5 @@
     <string name="use_audio_filename">Use filename</string>
     <string name="reference_audio_optional">Reference audio (optional)</string>
     <string name="transcript_needs_audio">Add the audio that matches the transcript, or leave the transcript blank.</string>
+    <string name="device_acceleration_runtime">Uses NPU acceleration when supported by the model. Falls back to GPU or CPU when unavailable.</string>
 </resources>

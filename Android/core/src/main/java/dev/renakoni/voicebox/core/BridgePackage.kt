@@ -16,7 +16,6 @@ class BridgePackageSpec(internal val json: JSONObject) {
     val displayName = json.optString("displayName", id)
     val minAppVersionCode = json.optLong("minAppVersionCode", 1)
     val minSdk = json.optInt("minSdk")
-    val requiresVulkan12Storage16 = json.optBoolean("requiresVulkan12Storage16")
     val version = json.optInt("version", 1)
     val revision = json.optString("revision", "v$version")
     val abi = json.getString("abi")
@@ -83,7 +82,7 @@ class BridgePackages(private val context: Context) {
     }
     fun get(id: String) = packages.single { it.spec.id == id }
     private val releases by lazy { BridgeReleases(packages) }
-    fun refreshOffers(gpuChanged: Boolean) = releases.refresh(gpuChanged)
+    fun refreshOffers() = releases.refresh()
 }
 
 data class InstalledBridge(val id: String, val entry: String, val code: String, val directory: File) {
@@ -97,21 +96,18 @@ enum class BridgeInstallState { MISSING, UPDATE_REQUIRED, UPDATE_AVAILABLE, CURR
 class BridgePackage(
     private val root: File, internal val bundled: BridgePackageSpec, private val abi: String, private val appVersion: Long,
     private val imports: File? = null,
-    private val supportsGpu: (Boolean) -> Boolean = { requiresStorage16 ->
-        if (requiresStorage16) DeviceFacts.hasVulkan12Storage16 else DeviceFacts.hasVulkanCompute
-    },
 ) {
     @Volatile var spec = bundled
         internal set
     val compatiblePlatform get() = spec.abi == abi && android.os.Build.VERSION.SDK_INT >= spec.minSdk
-    val supported get() = compatiblePlatform && supportsGpu(spec.requiresVulkan12Storage16)
+    val supported get() = compatiblePlatform
     val installable get() = accepts(spec)
 
     internal fun accepts(candidate: BridgePackageSpec) =
-        candidate.matchesHost(bundled, abi, android.os.Build.VERSION.SDK_INT, appVersion) && supportsGpu(candidate.requiresVulkan12Storage16)
+        candidate.matchesHost(bundled, abi, android.os.Build.VERSION.SDK_INT, appVersion)
     private val lockFile = File(root, ".lock")
     private val receipt = File(root, "active.json")
-    private data class Slot(val directory: File, val version: Int, val minSdk: Int, val requiresStorage16: Boolean) {
+    private data class Slot(val directory: File, val version: Int, val minSdk: Int) {
         val revision get() = directory.parentFile!!.name
     }
     val active get() = installedSlot()?.asActive(spec)
@@ -128,7 +124,6 @@ class BridgePackage(
             if (meta.getString("id") != bundled.id || meta.getInt("contract") != bundled.contract ||
                 meta.getString("abi") != abi || meta.optLong("minAppVersionCode", 1) > appVersion ||
                 android.os.Build.VERSION.SDK_INT < (known?.minSdk ?: minSdk) ||
-                !supportsGpu(known?.requiresVulkan12Storage16 ?: requiresStorage16) ||
                 !BridgePackageSpec.safePath(code) || !File(directory, code).isFile) return null
             InstalledBridge(bundled.id, meta.getString("entry"), code, directory)
         }.getOrNull()
@@ -155,8 +150,7 @@ class BridgePackage(
             require(BridgePackageSpec.safeSegment(slot))
             val directory = File(File(root, revision), slot)
             if (!directory.isDirectory) return null
-            Slot(directory, json.optInt("version"), json.optInt("minSdk", bundled.minSdk),
-                json.optBoolean("requiresVulkan12Storage16", bundled.requiresVulkan12Storage16))
+            Slot(directory, json.optInt("version"), json.optInt("minSdk", bundled.minSdk))
         }.getOrNull()
     }
 
@@ -245,8 +239,7 @@ class BridgePackage(
         val pending = File(root, ".active")
         try {
             pending.writeText(JSONObject().put("revision", spec.revision).put("directory", directory.name)
-                .put("version", spec.version).put("minSdk", spec.minSdk)
-                .put("requiresVulkan12Storage16", spec.requiresVulkan12Storage16).toString())
+                .put("version", spec.version).put("minSdk", spec.minSdk).toString())
             Files.move(pending.toPath(), receipt.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally {
             pending.delete()

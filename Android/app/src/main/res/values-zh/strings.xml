@@ -107,8 +107,6 @@
     <string name="npu_runtime_missing">缺少 NPU 加速组件</string>
     <string name="npu_unavailable">NPU 不可用</string>
     <string name="npu_available">NPU 验证通过</string>
-    <string name="npu_device_supported">支持NPU</string>
-    <string name="npu_device_unsupported">不支持NPU</string>
     <string name="model_v5_dev_unsupported">V5 Dev · 暂不支持</string>
     <string name="model_v5_pending">V5 · 导入时确认版本</string>
     <string name="model_lora_unsupported">LoRA · 暂不支持</string>
@@ -453,13 +451,8 @@
     <string name="model_parts_ready">已安装 %1$d / %2$d 项</string>
     <string name="model_remaining">待下载 %1$s</string>
     <string name="model_gpu_runtime_unavailable">GPU 无法运行此模型</string>
-    <string name="model_recheck_gpu">重新测试 GPU 支持</string>
-    <string name="model_rechecking">测试中，请稍后…</string>
     <string name="model_requires_abi">此模型需要 %1$s 架构。</string>
     <string name="model_requires_sdk">此模型需要 Android API %1$d 或更高版本。当前设备运行 Android %2$s。</string>
-    <string name="model_requires_vulkan">此模型需要支持 Vulkan 计算的 GPU。</string>
-    <string name="model_requires_vulkan_storage16">此模型需要 Vulkan 1.2 计算和 16 位存储缓冲区支持。</string>
-    <string name="model_gpu_recheck_failed">未能完成 GPU 测试，请点击重试。</string>
     <string name="model_device_unsupported">本设备不支持</string>
     <string name="model_bridge">推理桥接</string>
     <string name="model_install_part">安装%1$s</string>
@@ -500,4 +493,5 @@
     <string name="qwen_length">生成长度</string>
     <string name="qwen_max_new_tokens">最大生成 Token 数</string>
     <string name="qwen_context_limit">输入提示和生成音频共用 4096 个 Token 的上下文。</string>
+    <string name="device_acceleration_runtime">模型支持时使用 NPU 加速，不可用时回退至 GPU 或 CPU。</string>
 </resources>

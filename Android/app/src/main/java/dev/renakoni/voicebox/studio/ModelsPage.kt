@@ -19,7 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,8 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +43,7 @@ import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.VoiceBoxBackendService
 import dev.renakoni.voicebox.core.BridgeInstallState
 import dev.renakoni.voicebox.core.BridgePackage
+import dev.renakoni.voicebox.core.DeviceFacts
 import dev.renakoni.voicebox.core.i18n.UiText
 
 private val Tabular = "tnum"
@@ -85,7 +83,6 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
         (bridgeState == BridgeInstallState.UPDATE_AVAILABLE || bridgeState == BridgeInstallState.UPDATE_REQUIRED)
     val ming = spec.id == MingModelPackage.BACKEND
     val qwen = spec.id == QwenModelPackage.BACKEND
-    val rechecking = vm.recheckingModel == spec.id
     val unsupported = states != null && !vm.modelPreview && !canDownload
     val storedBridge = bridgeState?.usable == true || bridgeState == BridgeInstallState.INCOMPATIBLE
     val packs = (vm.resourcePacks[spec.id] ?: spec.initialResourcePacks) +
@@ -95,7 +92,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val total = partsInstalled.size
     val remaining = packs.sumOf { it.remainingBytes } + if (bridgeReady) 0L else spec.downloadBytes
     val download = vm.officialDownload.takeIf { it.packageId == spec.id }
-    val enabled = !vm.modelPreview && !vm.loading && vm.connected && !vm.busy && !vm.fileBusy && vm.recheckingModel == null
+    val enabled = !vm.modelPreview && !vm.loading && vm.connected && !vm.busy && !vm.fileBusy
     var expanded by rememberSaveable(spec.id) { mutableStateOf(false) }
     val expansion = stringResource(if (expanded) R.string.expanded else R.string.collapsed)
     val complete = ready == total
@@ -184,15 +181,14 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
         }
         val actionModifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp,
             top = if (expanded) 4.dp else 0.dp)
-        if (unsupported || rechecking) {
-            StudioButton({ vm.recheckDownloadSupport(archive) }, enabled = enabled, style = StudioButtonStyle.Secondary,
-                modifier = actionModifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                if (rechecking) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Default.Refresh, stringResource(R.string.model_recheck_gpu), Modifier.size(16.dp),
-                    tint = colors.onSurfaceVariant)
-                Text(stringResource(if (rechecking) R.string.model_rechecking else R.string.model_device_unsupported),
-                    color = colors.onSurfaceVariant)
+        if (unsupported) {
+            val reason = when {
+                DeviceFacts.read(context).abi != spec.abi -> stringResource(R.string.model_requires_abi, spec.abi)
+                !archive.compatiblePlatform -> stringResource(R.string.model_requires_sdk, spec.minSdk, android.os.Build.VERSION.RELEASE)
+                else -> stringResource(R.string.model_device_unsupported)
             }
+            Text(reason, modifier = actionModifier,
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         } else if (states != null && !complete && (canDownload || vm.modelPreview) &&
             download?.running != true) {
             StudioButton({ vm.installModelParts(spec.id, null) },

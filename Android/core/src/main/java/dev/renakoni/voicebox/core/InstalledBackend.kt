@@ -4,8 +4,6 @@ import android.content.Context
 import android.os.Bundle
 import dalvik.system.DexClassLoader
 import dev.renakoni.voicebox.bridge.*
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 
 internal fun InstalledBridge.openProvider(context: Context, work: File, settings: Bundle): BackendProvider {
@@ -26,6 +24,7 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
     private var cached: BackendProvider? = null
     @Synchronized fun invalidateMetadata() {
         cached = null
+        accelerationKey = null
     }
     @Synchronized private fun metadata(): BackendProvider? {
         cached?.let { return it }
@@ -65,62 +64,58 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
         validateOptions((metadata() as? SynthesisSettingsProvider)?.mergeSynthesisOptions(defaults, overrides)
             ?: (defaults + overrides))
 
-    private val gpuCache by lazy { ProbeCache(context, "$id-gpu") }
-    private val npuCache by lazy { ProbeCache(context, "$id-npu") }
+    private var accelerationKey: String? = null
+    private var acceleration = BackendAcceleration()
 
-    private fun cachedModes(revision: String) = gpuCache.read(revision) { result ->
-        val names = result.getJSONArray("modes")
-        (0 until names.length()).map { ExecutionBackend.valueOf(names.getString(it)) }.toSet()
+    // These are selectable paths, not a claim that the driver has passed a probe.
+    val candidateModes get() = if (archive.active != null) ExecutionBackend.entries.toSet() else emptySet()
+    override fun executionModes() = candidateModes
+
+    private fun accelerationState(): BackendAcceleration {
+        val installed = requireNotNull(archive.active)
+        val libraries = externalNpuRuntime?.listFiles().orEmpty()
+            .filter { it.isFile && it.extension == "so" }.sortedBy { it.name }
+        val key = installed.directory.absolutePath + libraries.joinToString("\n", prefix = "\n") {
+            "${it.name}:${it.length()}:${it.lastModified()}"
+        }
+        if (accelerationKey != key) {
+            acceleration = BackendAcceleration()
+            accelerationKey = key
+        }
+        return acceleration
     }
 
-    // An untested bridge must accept the first synthesis request so its GPU can be checked.
-    val candidateModes get() = archive.active?.let {
-        cachedModes(it.revision) ?: ExecutionBackend.entries.toSet()
-    }.orEmpty()
-
-    override fun executionModes(): Set<ExecutionBackend> {
-        val installed = archive.active ?: return emptySet()
-        cachedModes(installed.revision)?.let { return it }
-        val result = WorkerRuntime(context, id, ExecutionBackend.WEBGPU, settings(), false).probe()
-        val modes = requireNotNull(result.getStringArrayList("modes")).map(ExecutionBackend::valueOf).toSet()
-            .takeIf { ExecutionBackend.WEBGPU in it }.orEmpty()
-        gpuCache.write(installed.revision, JSONObject().put("modes", JSONArray(modes.map { it.name })))
-        return modes
-    }
-
-    private fun npuCacheKey(): String {
-        val revision = requireNotNull(archive.active).revision
-        // The Qwen HTP bridge chooses its library from the architecture reported by FastRPC.
-        if (id == "qwen3") return "$revision/${DeviceFacts.hexagonArch}"
-        val directory = externalNpuRuntime ?: return revision
-        val libraries = directory.listFiles().orEmpty().filter { it.isFile && it.extension == "so" }.sortedBy { it.name }
-        return revision + libraries.joinToString("\n", prefix = "\n") { "${it.name}:${it.length()}:${it.lastModified()}" }
-    }
-
-    private fun probeNpu(key: String, options: Bundle): Boolean = try {
-        val result = WorkerRuntime(context, id, ExecutionBackend.WEBGPU, options, false).probe(npu = true)
-        check(result.containsKey("npu"))
-        result.getBoolean("npu").also { npuCache.write(key, JSONObject().put("npu", it)) }
+    private fun probe(npu: Boolean, options: Bundle): Boolean = try {
+        val result = WorkerRuntime(context, id, ExecutionBackend.WEBGPU,
+            Bundle(options).apply { putBoolean("allowNpu", npu) }, false).probe(npu)
+        if (npu) result.getBoolean("npu")
+        else ExecutionBackend.WEBGPU.name in result.getStringArrayList("modes").orEmpty()
     } catch (error: Exception) {
+        if (error is java.util.concurrent.CancellationException) throw error
         GenerationContext.checkCurrent()
-        android.util.Log.w("VoiceBoxWorker", "NPU probe failed for $id", error)
+        android.util.Log.w("VoiceBoxWorker", "${if (npu) "NPU" else "GPU"} probe failed for $id", error)
         false
     }
 
     private fun configuredRuntime(execution: ExecutionBackend, probeIfMissing: Boolean): BackendRuntime? {
         val options = settings()
-        val allowNpu = if (execution == ExecutionBackend.WEBGPU && options.getBoolean("allowNpu")) {
-            val key = npuCacheKey()
-            val cached = npuCache.read(key) { it.getBoolean("npu") }
-            if (cached == null && !probeIfMissing) return null
-            cached ?: probeNpu(key, options)
-        } else false
-        options.putBoolean("allowNpu", allowNpu)
-        return WorkerRuntime(context, id, execution, options, retain = true)
+        val state = accelerationState()
+        val allowGpu = options.getBoolean("allowGpu")
+        val allowNpu = options.getBoolean("allowNpu")
+        val selected = if (probeIfMissing) state.select(execution, allowGpu, allowNpu,
+            { probe(false, options) }, { probe(true, options) })
+        else state.known(execution, allowGpu, allowNpu) ?: return null
+        fun open(selection: RuntimeSelection): BackendRuntime = WorkerRuntime(context, id, selection.backend,
+            Bundle(options).apply { putBoolean("allowNpu", selection.npu) }, retain = true)
+        return if (selected.backend == ExecutionBackend.CPU) open(selected)
+        else AccelerationRuntime(selected, ::open) { failed, error ->
+            state.failed(failed)
+            android.util.Log.w("VoiceBoxWorker", "Acceleration initialization failed for $id ($failed); falling back", error)
+        }
     }
 
     fun createWarmupRuntime(execution: ExecutionBackend): BackendRuntime? =
-        if (execution in archive.active?.let { cachedModes(it.revision) }.orEmpty()) configuredRuntime(execution, probeIfMissing = false) else null
+        if (archive.active != null) configuredRuntime(execution, probeIfMissing = false) else null
 
     override fun perform(action: LibraryAction, arguments: Bundle, context: GenerationContext,
         progress: (String, Int?) -> Unit): Bundle =

@@ -53,6 +53,13 @@ class BridgeReleaseSelectionTest {
         assertEquals(9, offer(catalog(8, 1), catalog(9, 1))?.version)
     }
 
+    @Test fun probeRefactorPackagesRequireTheNewHost() {
+        val v6 = BridgePackageSpec(catalog(6, 1))
+        val v7 = catalog(7, 1, minAppVersionCode = 15)
+        assertNull(offer(v7, base = v6, appVersion = 14))
+        assertEquals(7, offer(v7, base = v6, appVersion = 15)?.version)
+    }
+
     @Test fun upgradingTheAppUnlocksOneDirectBridgeInstall() {
         val v6 = BridgePackageSpec(catalog(6, 1))
         val root = folder.newFolder("qwen3")
@@ -80,8 +87,7 @@ class BridgeReleaseSelectionTest {
         newest.put("files", JSONObject(files.mapValues { it.value.size }))
         newest.getJSONArray("parts").getJSONObject(0).put("bytes", zip.length())
 
-        fun host(version: Long, storage16: Boolean = true) =
-            BridgePackage(root, v6, "arm64-v8a", version, imports) { !it || storage16 }
+        fun host(version: Long) = BridgePackage(root, v6, "arm64-v8a", version, imports)
         assertNull(offer(*catalogs, appVersion = 13))
         assertEquals(BridgeInstallState.CURRENT, host(13).installState)
         val requests = mutableListOf<String>()
@@ -103,22 +109,21 @@ class BridgeReleaseSelectionTest {
             assertEquals(BridgeInstallState.CURRENT, host(14).installState)
             assertFalse(host(14).install({}, {}))
             assertNull(host(13).active)
-            val gpuChanged = host(14, storage16 = false)
-            assertNull(gpuChanged.active)
-            assertEquals(BridgeInstallState.UPDATE_REQUIRED, gpuChanged.installState)
+            // Legacy GPU requirements in the receipt/catalog do not disable CPU use.
+            assertEquals("v9", host(14).active?.revision)
         } finally {
             upgraded.active?.let { File(it.directory, it.code).setWritable(true) }
         }
     }
 
-    @Test fun offlineHostKeepsACompatibleBridgeWhenBundledNeedsANewerGpu() {
+    @Test fun offlineHostIgnoresLegacyGpuRequirements() {
         val base = BridgePackageSpec(catalog(6, 1).put("requiresVulkan12Storage16", true))
         val root = folder.newFolder("qwen3")
         val installed = File(root, "v9/installed").apply { mkdirs() }
         File(installed, "tasks.jar").writeText("v9")
         File(installed, "bridge.json").writeText(catalog(9, 1).toString())
-        File(root, "active.json").writeText("""{"revision":"v9","directory":"installed","version":9,"requiresVulkan12Storage16":false}""")
-        val offline = BridgePackage(root, base, "arm64-v8a", 14) { !it }
+        File(root, "active.json").writeText("""{"revision":"v9","directory":"installed","version":9,"requiresVulkan12Storage16":true}""")
+        val offline = BridgePackage(root, base, "arm64-v8a", 14)
         assertEquals("v9", offline.active?.revision)
         assertEquals(BridgeInstallState.CURRENT, offline.installState)
         assertFalse(offline.install({}, {}))
@@ -130,42 +135,36 @@ class BridgeReleaseSelectionTest {
         assertEquals(9, offer(v9, base = BridgePackageSpec(catalog(7, 2)), appVersion = 14)?.version)
     }
 
-    @Test fun gpuRecheckReusesMetadataAndRefreshPicksUpReplacedOrWithdrawnAssets() {
+    @Test fun refreshReusesMetadataAndPicksUpReplacedOrWithdrawnAssets() {
         val base = BridgePackageSpec(catalog(6, 1))
         val v9 = catalog(9, 1).put("requiresVulkan12Storage16", true)
-        var storage16 = true
-        val archive = BridgePackage(folder.root, base, base.abi, 14) { !it || storage16 }
+        val archive = BridgePackage(folder.root, base, base.abi, 14)
         var published = listOf(release(v9))
         var now = 0L
         var lists = 0
         var reads = 0
         val releases = BridgeReleases(listOf(archive), { lists++; published }, { reads++; v9.toString() }, { now })
-        releases.refresh(false)
+        releases.refresh()
         assertEquals(9, archive.spec.version)
-        storage16 = false
-        releases.refresh(true)
-        assertEquals(6, archive.spec.version)
-        storage16 = true
-        releases.refresh(true)
-        releases.refresh(false)
+        releases.refresh()
         assertEquals(9, archive.spec.version)
         assertEquals(1, lists)
         assertEquals(1, reads)
 
         now += 300_000
         published.single().getJSONArray("assets").getJSONObject(1).put("size", 10)
-        releases.refresh(false)
+        releases.refresh()
         assertEquals(6, archive.spec.version)
         assertEquals(1, reads)
         now += 300_000
         v9.put("displayName", "Updated catalog")
         published = listOf(release(v9, catalogId = 99))
-        releases.refresh(false)
+        releases.refresh()
         assertEquals("Updated catalog", archive.spec.displayName)
         assertEquals(2, reads)
         now += 300_000
         published = emptyList()
-        releases.refresh(false)
+        releases.refresh()
         assertEquals(6, archive.spec.version)
         assertEquals(2, reads)
     }

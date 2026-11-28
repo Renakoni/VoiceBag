@@ -10,8 +10,7 @@ import android.util.Log
 import java.io.File
 
 /** Owned by the service; detection and model work run on the same worker. */
-class DeviceAcceleration(private val context: Context, private val bridgeRevision: String) {
-    private val capabilityCache = File(context.noBackupFilesDir, "gptsovits-npu-capability")
+class DeviceAcceleration(private val context: Context) {
     val runtimeDirectory = File(context.filesDir, "QualcommRuntime")
 
     fun detect(): AccelerationInfo {
@@ -26,9 +25,7 @@ class DeviceAcceleration(private val context: Context, private val bridgeRevisio
         if (facts.abi != "arm64-v8a") return unavailable("未检测到兼容的高通 NPU")
         val runtime = runtimeDirectory
         if (!hasRuntimeFiles(runtime)) return unavailable("未安装 NPU 加速组件", "npu_runtime_missing")
-        val updatedAt = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        val key = capabilityCacheKey("${facts.fingerprint}:${facts.abi}:$bridgeRevision", updatedAt, runtime)
-        val available = cachedCapability(capabilityCache, key) {
+        val available = run {
             val probe = File(context.cacheDir, "qnn-capability.onnx")
             try {
                 Log.i("VoiceBoxAcceleration", "验证 NPU 能力")
@@ -48,18 +45,6 @@ class DeviceAcceleration(private val context: Context, private val bridgeRevisio
     }
 
     companion object {
-        internal fun capabilityCacheKey(system: String, appUpdatedAt: Long, runtime: File): String =
-            "$system\n$appUpdatedAt\n" + runtime.listFiles().orEmpty().filter { it.isFile && it.extension == "so" }
-                .sortedBy { it.name }.joinToString("\n") { "${it.name}:${it.length()}:${it.lastModified()}" }
-
-        internal fun cachedCapability(cache: File, key: String, probe: () -> Boolean): Boolean {
-            if (runCatching { cache.readText() }.getOrNull() == key) return true
-            return probe().also { available ->
-                // An interrupted or unwritable cache only causes a fresh probe next time.
-                if (available) runCatching { cache.writeText(key) }
-            }
-        }
-
         internal fun hasRuntimeFiles(directory: File): Boolean {
             if (!listOf("libonnxruntime-qnn.so", "libQnnHtp.so", "libQnnHtpPrepare.so", "libQnnSystem.so")
                     .all { File(directory, it).isFile }) return false
