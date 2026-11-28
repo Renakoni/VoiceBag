@@ -4,20 +4,19 @@
   "entry": "dev.renakoni.voicebox.model.qwen3.QwenEntry",
   "code": "tasks.jar",
   "abi": "arm64-v8a",
-  "minAppVersionCode": 13,
+  "minAppVersionCode": 15,
   "sourceCommit": "2edb35f87b709a070b2d5379f77e5c52a1daa585",
-  "adapterSourceSha256": "b0ccde14a3db62a4faed114ff009674d70d38abbf2171ab439421da509bba9ea",
+  "adapterSourceSha256": "b72dcfdc0613cb7e59dc660fd4165a6cdfa2e6bf5d2a34c8a17750e832320d47",
   "format": 2,
   "displayName": "Qwen3-TTS-0.6B",
-  "version": "6",
-  "revision": "d146b7b9f52c92c983d62a6333151625c5f18964d35c0744a023598ed94bd949",
-  "minSdk": 31,
-  "requiresVulkan12Storage16": true,
+  "version": "7",
+  "revision": "294119f1a4f03676d54c29db1f0a8431b84efb47a78937d4c29a396f4e0bee42",
+  "minSdk": 30,
   "parts": [
     {
-      "url": "https://github.com/Renakoni/Voicebox/releases/download/qwen3-runtime-v6/qwen3-backend-v6-arm64-v8a.zip",
-      "bytes": 20716184,
-      "sha256": "d146b7b9f52c92c983d62a6333151625c5f18964d35c0744a023598ed94bd949"
+      "url": "https://github.com/Renakoni/Voicebox/releases/download/qwen3-runtime-v7/qwen3-backend-v7-arm64-v8a.zip",
+      "bytes": 20716230,
+      "sha256": "294119f1a4f03676d54c29db1f0a8431b84efb47a78937d4c29a396f4e0bee42"
     }
   ],
   "files": {
@@ -38,7 +37,7 @@
     "licenses/VoiceBox-LICENSE.txt": 34255,
     "licenses/ggml-LICENSE.txt": 1099,
     "licenses/qwentts-LICENSE.txt": 1087,
-    "tasks.jar": 37641
+    "tasks.jar": 37682
   },
   "initialResourcePacks": [
     {

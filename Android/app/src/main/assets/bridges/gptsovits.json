@@ -4,8 +4,9 @@
   "entry": "dev.renakoni.voicebox.model.gptsovits.GptEntry",
   "abi": "arm64-v8a",
   "code": "backend.jar",
-  "sourceCommit": "5973c1fd0f2bc2fbc8d2f603da59a933e972b5f5",
-  "adapterSourceSha256": "b07a96256f2308cd167f07641cdbc28736c433c457b93f109c982f18df5018d2",
+  "minAppVersionCode": 15,
+  "sourceCommit": "c4da9da3ec88ee240c51904fa64f35341529ea92",
+  "adapterSourceSha256": "57f118240ffc0dc27d28a89bcc17cf96a8395a12086b7ec50ed63c61d6fdba1e",
   "format": 2,
   "displayName": "GPT-SoVITS",
   "initialResourcePacks": [
@@ -20,11 +21,11 @@
       "bytes": 57761163
     }
   ],
-  "revision": "f3839a5793103197594b4817a3f902fb1b1374454ed6fd70c90f4d0df85ecdf7",
-  "version": "6",
+  "revision": "0bfe0adda910064fc5cfa0c49f4d6713f64dc39a3eaf0df1bd02cc9d884dfecd",
+  "version": "7",
   "files": {
-    "bridge.json": 287,
-    "backend.jar": 352929,
+    "bridge.json": 312,
+    "backend.jar": 351913,
     "assets/checkpoint-licenses/F5-TTS-MIT.txt": 1068,
     "assets/checkpoint-licenses/GPT-SoVITS-MIT.txt": 1065,
     "assets/checkpoint-licenses/NOTICE.txt": 514,
@@ -102,16 +103,16 @@
     "assets/official-runtime/v5-vocoder-subpixel.onnx": 124152,
     "assets/official-runtime/v5-vocoder.json": 30947,
     "libc++_shared.so": 1253544,
-    "libvoicebox_japanese.so": 1059344,
+    "libvoicebox_japanese.so": 1059424,
     "libnative_decoder_loop.so": 61128,
     "libonnxruntime.so": 29153208,
     "libonnxruntime4j_jni.so": 111648
   },
   "parts": [
     {
-      "url": "https://github.com/Renakoni/Voicebox/releases/download/gptsovits-runtime-v6/gptsovits-arm64-v8a.zip",
-      "bytes": 20680356,
-      "sha256": "f3839a5793103197594b4817a3f902fb1b1374454ed6fd70c90f4d0df85ecdf7"
+      "url": "https://github.com/Renakoni/Voicebox/releases/download/gptsovits-runtime-v7/gptsovits-arm64-v8a.zip",
+      "bytes": 20679702,
+      "sha256": "0bfe0adda910064fc5cfa0c49f4d6713f64dc39a3eaf0df1bd02cc9d884dfecd"
     }
   ]
 }
