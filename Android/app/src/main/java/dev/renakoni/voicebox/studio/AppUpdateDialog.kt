@@ -140,12 +140,14 @@ private fun AppUpdateDialog(release: AppUpdate?, state: UpdateState, onDismiss: 
                                 Text(stringResource(R.string.update_github))
                             }
                         }
+                        val language = LocalResources.current.configuration.locales[0].language
+                        val notes = remember(release, language) { release.notesFor(language) }
                         when {
-                            release.notesHtml == null -> Text(stringResource(R.string.update_notes_on_github),
+                            notes == null -> Text(stringResource(R.string.update_notes_on_github),
                                 style = MaterialTheme.typography.bodyMedium)
-                            release.notesHtml.isBlank() -> Text(stringResource(R.string.update_no_notes),
+                            notes.isBlank() -> Text(stringResource(R.string.update_no_notes),
                                 style = MaterialTheme.typography.bodyMedium)
-                            else -> ReleaseNotes(release.notesHtml)
+                            else -> ReleaseNotes(notes)
                         }
                     }
                 }

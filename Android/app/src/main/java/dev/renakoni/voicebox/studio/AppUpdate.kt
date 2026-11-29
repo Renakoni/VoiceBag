@@ -32,7 +32,22 @@ internal const val APP_RELEASES_URL = GitHubReleases.releasesUrl
 internal data class AppUpdate(val version: String, val code: Int, val notesHtml: String?, val apk: ModelDownload) {
     val releaseUrl get() = "$APP_RELEASES_URL/tag/v$version"
 
+    fun notesFor(language: String): String? {
+        val html = notesHtml ?: return null
+        if (html.isBlank()) return ""
+        val title = if (language == "zh") "\u4e2d\u6587" else "English"
+        val headings = notesHeading.findAll(html).toList()
+        val index = headings.indexOfFirst { it.groupValues[1].trim().equals(title, ignoreCase = true) }
+        if (index < 0) return null
+        val start = headings[index].range.last + 1
+        val end = headings.getOrNull(index + 1)?.range?.first ?: html.length
+        return html.substring(start, end).trim().takeIf { it.isNotEmpty() }
+    }
+
     companion object {
+        // GitHub's releases feed renders level-two Markdown headings as HTML.
+        private val notesHeading = Regex("<h2\\b[^>]*>(.*?)</h2\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
         fun fetch(): AppUpdate? {
             val tag = GitHubReleases.latestTag() ?: return null
             val candidate = releaseVersion(tag) ?: return null
