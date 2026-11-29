@@ -390,7 +390,7 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="gpu_acceleration">GPU acceleration</string>
-    <string name="device_acceleration">Device acceleration</string>
+    <string name="device_acceleration">NPU acceleration</string>
     <string name="local_api">Local API</string>
     <string name="local_api_description">Use the current voice through the HTTP API at 127.0.0.1.</string>
     <string name="port">Port</string>
@@ -499,7 +499,9 @@
     <string name="use_audio_filename">Use filename</string>
     <string name="reference_audio_optional">Reference audio (optional)</string>
     <string name="transcript_needs_audio">Add the audio that matches the transcript, or leave the transcript blank.</string>
-    <string name="device_acceleration_runtime">Uses NPU acceleration when supported by the model. Falls back to GPU or CPU when unavailable.</string>
+    <string name="npu_device_detected">NPU detected</string>
+    <string name="npu_hexagon_version">Hexagon v%1$d</string>
+    <string name="npu_device_unconfirmed">NPU not detected</string>
     <string name="engine_v4_resources">Install the shared resources and V4 vocoder in Models, or import a runtime package.</string>
     <string name="settings_acoustic">Acoustic synthesis</string>
     <string name="sampling_steps">Sampling steps</string>

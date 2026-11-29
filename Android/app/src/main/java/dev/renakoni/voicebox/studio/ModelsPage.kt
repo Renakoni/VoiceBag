@@ -138,7 +138,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                         Box(Modifier.size(6.dp).clip(CircleShape).background(indicator))
                     }
                     Text(status, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Tabular),
-                        color = colors.onSurfaceVariant)
+                        color = if (hasUpdate) colors.tertiary else colors.onSurfaceVariant)
                 }
             }
             if (canExpand) Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(chevron), tint = colors.onSurfaceVariant)

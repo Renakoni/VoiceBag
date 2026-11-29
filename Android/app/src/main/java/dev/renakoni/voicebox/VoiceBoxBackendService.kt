@@ -799,7 +799,8 @@ class VoiceBoxBackendService : Service() {
                     val startedAt = SystemClock.elapsedRealtime()
                     val request = defaults.toWarmupRequest(model)
                     warmupContext = request.context
-                    if (destroyed || activeDefaults?.warmupKey != key) return@execute
+                    if (destroyed || activeDefaults?.warmupKey != key ||
+                        settingsRepository.accelerationMode != accelerationMode) return@execute
                     withActiveGenerationResources {
                         request.context.run {
                             selectWorkerRuntime(provider, key.backend, accelerationMode) { prepared }.warmup(request)

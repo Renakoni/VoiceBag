@@ -10,7 +10,7 @@ data class DeviceFacts(val manufacturer: String, val soc: String, val hardware: 
     companion object {
         @JvmStatic private external fun queryHexagonArch(): Int
 
-        // Kept for installed Qwen bridges. Only their NPU path requests the DSP ISA.
+        // Settings and compatible bridges query the DSP ISA on demand.
         val hexagonArch: Int by lazy {
             try {
                 System.loadLibrary("voicebox_device_npu")

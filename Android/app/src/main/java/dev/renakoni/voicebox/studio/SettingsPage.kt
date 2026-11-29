@@ -1,13 +1,6 @@
 package dev.renakoni.voicebox.studio
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,7 +29,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.renakoni.voicebox.AppSettingsRepository.ThemeMode
 import dev.renakoni.voicebox.R
+import dev.renakoni.voicebox.core.DeviceFacts
 import dev.renakoni.voicebox.core.i18n.UiText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SettingsPage(vm: StudioViewModel, openAbout: () -> Unit, openProject: () -> Unit, modifier: Modifier) {
@@ -58,18 +55,24 @@ internal fun SettingsPage(vm: StudioViewModel, openAbout: () -> Unit, openProjec
                 }
             }
             SettingsGroup(stringResource(R.string.settings_acceleration)) {
-                val gpuOn = vm.gpuEnabled
-                SettingsSwitch(stringResource(R.string.gpu_acceleration), gpuOn,
+                SettingsSwitch(stringResource(R.string.gpu_acceleration), vm.gpuEnabled,
                     vm::setGpu, enabled = !vm.busy)
-                AnimatedVisibility(visible = gpuOn,
-                    enter = expandVertically(tween(180, easing = LinearOutSlowInEasing), expandFrom = Alignment.Top) +
-                        fadeIn(tween(150)),
-                    exit = shrinkVertically(tween(130, easing = FastOutLinearInEasing), shrinkTowards = Alignment.Top) +
-                        fadeOut(tween(90))) {
-                    SettingsSwitch(stringResource(R.string.device_acceleration), vm.deviceAccelerationEnabled,
-                        vm::setDeviceAcceleration, enabled = vm.canUseDeviceAcceleration && !vm.busy,
-                        detail = stringResource(R.string.device_acceleration_runtime))
+                val context = LocalContext.current
+                val device = remember(context) { DeviceFacts.read(context) }
+                val hexagon by produceState<Int?>(null) {
+                    value = withContext(Dispatchers.IO) { DeviceFacts.hexagonArch }
                 }
+                val npuStatus = hexagon?.let { architecture ->
+                    stringResource(if (architecture > 0) R.string.npu_device_detected else R.string.npu_device_unconfirmed)
+                }
+                val platform = listOf(device.soc, device.model).firstOrNull {
+                    it.isNotBlank() && !it.equals(Build.UNKNOWN, ignoreCase = true)
+                }
+                val architecture = hexagon?.takeIf { it > 0 }?.let { stringResource(R.string.npu_hexagon_version, it) }
+                val deviceDetail = listOfNotNull(npuStatus, platform, architecture).joinToString(" · ")
+                SettingsSwitch(stringResource(R.string.device_acceleration), vm.deviceAccelerationEnabled,
+                    vm::setDeviceAcceleration, enabled = vm.canUseDeviceAcceleration && !vm.busy,
+                    detail = deviceDetail.ifEmpty { null })
             }
             SettingsGroup(stringResource(R.string.settings_local_service)) {
                 SettingsSwitch(stringResource(R.string.local_api), vm.apiEnabled, vm::setApi,

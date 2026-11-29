@@ -379,7 +379,7 @@
     <string name="theme_light">浅色</string>
     <string name="theme_dark">深色</string>
     <string name="gpu_acceleration">GPU 加速</string>
-    <string name="device_acceleration">设备加速</string>
+    <string name="device_acceleration">NPU 加速</string>
     <string name="local_api">本地 API</string>
     <string name="local_api_description">通过 127.0.0.1 上的 HTTP 接口使用当前音色。</string>
     <string name="port">端口</string>
@@ -494,7 +494,9 @@
     <string name="qwen_length">生成长度</string>
     <string name="qwen_max_new_tokens">最大生成 Token 数</string>
     <string name="qwen_context_limit">输入提示和生成音频共用 4096 个 Token 的上下文。</string>
-    <string name="device_acceleration_runtime">模型支持时使用 NPU 加速，不可用时回退至 GPU 或 CPU。</string>
+    <string name="npu_device_detected">检测到NPU</string>
+    <string name="npu_hexagon_version">Hexagon v%1$d</string>
+    <string name="npu_device_unconfirmed">未检测到NPU</string>
     <string name="engine_v4_resources">请在「模型」中安装通用资源和 V4 声码器，或导入资源包。</string>
     <string name="settings_acoustic">声学合成</string>
     <string name="sampling_steps">采样步数</string>
