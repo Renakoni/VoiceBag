@@ -58,7 +58,6 @@ private val previewOfficialVoices = listOf(
 internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
-    var officialExpanded by rememberSaveable { mutableStateOf(true) }
     var browsingMing by rememberSaveable { mutableStateOf(false) }
     var deletingVoiceId by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxHeight()) {
@@ -118,11 +117,12 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
             }
         }
         val otherVoices = vm.voices.filterNot { voice -> voice.builtIn && vm.isOfficial(voice.model) }
+        val officialExpanded = vm.officialVoicesExpanded ?: (otherVoices.size <= 1)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)) {
             if (officialCount > 0) item(key = "label:official") {
                 val state = resources.getString(if (officialExpanded) R.string.expanded else R.string.collapsed)
                 val rotation by animateFloatAsState(if (officialExpanded) 180f else 0f, tween(220), label = "official voices")
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { officialExpanded = !officialExpanded }
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { vm.officialVoicesExpanded = !officialExpanded }
                     .semantics { stateDescription = state }.heightIn(min = 48.dp).padding(end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel(resources.getString(R.string.voices_official), Modifier.weight(1f))

@@ -161,6 +161,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     internal var tab by mutableStateOf(if (modelPreview) StudioTab.MODELS else StudioTab.CREATE)
     var models by mutableStateOf<List<CharacterModel>>(emptyList()); private set
     var voices by mutableStateOf<List<StudioVoice>>(emptyList()); private set
+    internal var officialVoicesExpanded by mutableStateOf<Boolean?>(null)
     var selectedId by mutableStateOf(store.selectedId); private set
     var text by mutableStateOf(store.text); private set
     internal val creationSettings = CreationSettings(
