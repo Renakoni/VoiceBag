@@ -1,4 +1,4 @@
-"""Package the validated VoxCPM Android runtime and models for a local Voicebox install."""
+"""Build the VoxCPM 1.5 bridge and model data for Voicebox Releases."""
 
 import argparse
 import json
@@ -13,9 +13,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
-VERSION = 1
-LIBRARIES = ("libc++_shared.so", "libonnxruntime.so", "libQnnHtp.so", "libQnnHtpPrepare.so",
-             "libQnnSystem.so", "libQnnHtpV75Stub.so", "libQnnHtpV75Skel.so")
+RUNTIME_VERSION = 2
+MODEL_VERSION = 1
+RELEASES = "https://github.com/Renakoni/Voicebox/releases/download"
 
 
 def run(*args):
@@ -36,8 +36,26 @@ def adapt_runner(source):
                     pipe.open(dir+"/playback.fifo",std::ios::binary);
                     if(!pipe) throw std::runtime_error("Cannot open playback pipe");
                 }''', '')
+    source = replace(source, '        const auto prompt_text=prompt.empty()',
+                     '        auto prompt_text=prompt.empty()')
     source = replace(source, '                if(mode!="stream" && mode!="offline")',
-                     '''                if(mode.compare(0,7,"stream ")==0) {
+                     '''                if(mode=="enroll") {
+                    runtime.reset_request_state();
+                    backend.reset_request_state();
+                    save_binary(dir+"/encoded-prompt.f32",
+                                reference_features(vae,backend,read_binary<char>(dir+"/reference.wav")));
+                    responses<<"ENROLLED"<<std::endl;
+                    continue;
+                }
+                if(mode=="prompt") {
+                    prompt=read_binary<float>(dir+"/prompt.f32");
+                    if(prompt.empty() || prompt.size()%256) throw std::runtime_error("Invalid prompt cache");
+                    prompt_text=read_text(dir+"/prompt_text.txt");
+                    voice_embedding.clear();
+                    responses<<"PROMPT"<<std::endl;
+                    continue;
+                }
+                if(mode.compare(0,7,"stream ")==0) {
                     stream_directory=mode.substr(7);
                     mode="stream";
                 }
@@ -94,9 +112,13 @@ def build_native(args, staging):
     flow = replace(flow, '{"backend_path","libQnnHtp.so"}',
                    '{"backend_path",std::getenv("VOX_QNN_BACKEND")}')
     (native / "flow.h").write_text(flow, encoding="utf-8")
-    with (native / "CMakeLists.txt").open("a", encoding="utf-8") as file:
-        file.write('\ntarget_include_directories(voxspeak PRIVATE "${CL_RUNTIME}/third_party")\n'
-                   'set_target_properties(voxspeak PROPERTIES OUTPUT_NAME voicebox_voxcpm15)\n')
+    cmake_file = native / "CMakeLists.txt"
+    config = cmake_file.read_text(encoding="utf-8")
+    config = replace(config, 'target_link_libraries(vox-engine PUBLIC voxcpm_core ort dl)',
+                     'target_link_libraries(vox-engine PUBLIC voxcpm_core dl)\n'
+                     'target_compile_definitions(vox-engine PUBLIC ORT_API_MANUAL_INIT)')
+    cmake_file.write_text(config + '\ntarget_include_directories(voxspeak PRIVATE "${CL_RUNTIME}/third_party" "${ORT_INCLUDE}")\n'
+                         'set_target_properties(voxspeak PROPERTIES OUTPUT_NAME voicebox_voxcpm15)\n', encoding="utf-8")
 
     cmake = args.sdk / "cmake/3.22.1/bin"
     build = staging / "build"
@@ -105,31 +127,74 @@ def build_native(args, staging):
         f"-DCMAKE_MAKE_PROGRAM={cmake / 'ninja.exe'}",
         f"-DCMAKE_TOOLCHAIN_FILE={ndk / 'build/cmake/android.toolchain.cmake'}",
         f"-DVOX_SOURCE={args.source.parent / 'ref/VoxCPM.cpp'}", f"-DCL_RUNTIME={args.opencl}",
-        f"-DORT_INCLUDE={args.ort_include}", f"-DORT_LIBRARY={args.libraries / 'libonnxruntime.so'}",
+        f"-DORT_INCLUDE={args.ort_include}",
         "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16+i8mm", f"-DANDROID_ABI={ABI}",
         "-DANDROID_PLATFORM=android-30", "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
     run(cmake / "cmake.exe", "--build", build, "--parallel", "6", "--target", "voxspeak")
-    return build / "libvoicebox_voxcpm15.so"
+    library = build / "libvoicebox_voxcpm15.so"
+    run(ndk / "toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe", "--strip-unneeded", library)
+    return library
+
+
+def write_archive(archive, files):
+    with zipfile.ZipFile(archive, "w") as package:
+        for relative, path in sorted(files.items()):
+            info = zipfile.ZipInfo(relative)
+            info.file_size = path.stat().st_size
+            with path.open("rb") as source, package.open(info, "w") as target:
+                shutil.copyfileobj(source, target, length=1024 * 1024)
+
+
+def build_model_data(source, output):
+    models = source / "models"
+    license_file = source.parent / "VoxCPM/LICENSE"
+    packs = {
+        "basic": {"decoder.bin": models / "audio/decoder.bin", "audio.cl": source / "native/audio.cl"},
+        "htp": {path: models / "flow" / path for path in ("velocity.onnx", "time.f32", "dt.f32")},
+        "official": {"q8-vae-f16.gguf": models / "q8-vae-f16.gguf", **{
+            name: models / "default-voice" / name for name in ("prompt.f32", "prompt_text.txt")
+        }},
+    }
+    catalog = {}
+    for part, files in packs.items():
+        files["VoxCPM-LICENSE.txt"] = license_file
+        name = f"voxcpm15-{part}-v{MODEL_VERSION}.zip"
+        archive = output / name
+        entries = {relative: path.stat().st_size for relative, path in files.items()}
+        # Stored entries with deterministic headers keep the generated catalog stable.
+        write_archive(archive, files)
+        catalog[part] = dict(url=f"{RELEASES}/voxcpm15-models-v{MODEL_VERSION}/{name}",
+                             bytes=archive.stat().st_size, files=entries)
+    return catalog
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True, help="Validated voxcpm-android directory")
-    parser.add_argument("--opencl", type=Path, required=True, help="ming-android/native OpenCL loader directory")
-    parser.add_argument("--ort-include", type=Path, required=True, help="ONNX Runtime 1.27.0 session headers")
+    parser.add_argument("--opencl", type=Path, help="ming-android/native OpenCL loader directory")
+    parser.add_argument("--ort-include", type=Path, help="ONNX Runtime 1.27.0 session headers")
     parser.add_argument("--sdk", type=Path, default=os.environ.get("ANDROID_HOME"))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--data-only", action="store_true")
+    parser.add_argument("--data-catalog", type=Path, help="Reuse a model catalog produced with --data-only")
     args = parser.parse_args()
     args.source = args.source.resolve()
-    args.opencl = args.opencl.resolve()
-    args.ort_include = args.ort_include.resolve()
-    args.libraries = args.source / f".work/apk/jniLibs/{ABI}"
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    name = f"voxcpm15-backend-v{VERSION}-{ABI}.zip"
+    if args.data_catalog:
+        models = json.loads(args.data_catalog.read_text(encoding="utf-8"))
+    else:
+        models = build_model_data(args.source, output)
+        (output / "voxcpm15-models.json").write_text(json.dumps(models, indent=2) + "\n", encoding="utf-8")
+    if args.data_only:
+        return
+    if args.opencl is None or args.ort_include is None:
+        parser.error("--opencl and --ort-include are required to build the bridge")
+    args.opencl = args.opencl.resolve()
+    args.ort_include = args.ort_include.resolve()
+    name = f"voxcpm15-backend-v{RUNTIME_VERSION}-{ABI}.zip"
     manifest = {"id": "voxcpm15", "entry": "dev.renakoni.voicebox.model.voxcpm15.VoxEntry",
                 "code": "tasks.jar", "abi": ABI, "contract": 1, "minAppVersionCode": 16}
-    models = args.source / "models"
     checkout = args.source.parent / "ref/VoxCPM.cpp"
     with tempfile.TemporaryDirectory(dir=output) as directory:
         temp = Path(directory)
@@ -139,35 +204,29 @@ def main():
         tasks = temp / "tasks.jar"
         run(args.sdk / "build-tools/37.0.0/d8.bat", "--min-api", "31",
             "--lib", args.sdk / "platforms/android-37.0/android.jar", "--output", tasks, classes)
-        files = {path: args.libraries / path for path in LIBRARIES}
-        files.update({
+        catalog_path = temp / "models.json"
+        catalog_path.write_text(json.dumps(models, indent=2) + "\n", encoding="utf-8")
+        files = {
             library.name: library,
             "tasks.jar": tasks,
-            "models/q8-vae-f16.gguf": models / "q8-vae-f16.gguf",
-            "models/decoder.bin": models / "audio/decoder.bin",
-            "models/audio.cl": args.source / "native/audio.cl",
-            "models/prompt.f32": models / "default-voice/prompt.f32",
-            "models/prompt_text.txt": models / "default-voice/prompt_text.txt",
+            "assets/models.json": catalog_path,
             "licenses/VoxCPM.cpp-LICENSE.txt": checkout / "LICENSE",
             "licenses/VoxCPM.cpp-NOTICE.txt": checkout / "NOTICE",
             "licenses/GGML-LICENSE.txt": checkout / "third_party/ggml/LICENSE",
-        })
-        for path in ("velocity.onnx", "time.f32", "dt.f32"):
-            files[f"models/flow/{path}"] = models / "flow" / path
+        }
         bridge = temp / "bridge.json"
         bridge.write_text(json.dumps(manifest) + "\n", encoding="utf-8")
         files["bridge.json"] = bridge
         archive = temp / name
-        with zipfile.ZipFile(archive, "w") as package:
-            for relative, path in files.items():
-                package.write(path, relative)
-        catalog = dict(manifest, format=2, displayName="VoxCPM 1.5", version=VERSION, minSdk=31, localOnly=True,
-                       parts=[{"url": f"https://github.com/Renakoni/Voicebox/releases/download/voxcpm15-runtime-v{VERSION}/{name}",
-                               "bytes": archive.stat().st_size}],
+        write_archive(archive, files)
+        catalog = dict(manifest, format=2, displayName="VoxCPM 1.5", version=RUNTIME_VERSION, minSdk=31,
+                       parts=[{"url": f"{RELEASES}/voxcpm15-runtime-v{RUNTIME_VERSION}/{name}", "bytes": archive.stat().st_size}],
+                       initialResourcePacks=[dict(id="basic", titleKey="voxcpm_basic_resources",
+                                                  bytes=models["basic"]["bytes"], hexagonV75Bytes=models["htp"]["bytes"])],
                        files={relative: path.stat().st_size for relative, path in files.items()})
         archive.replace(output / name)
         (output / "voxcpm15.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
-    print(f"Stage {name} in VoiceBoxImports and build Voicebox with -PvoiceboxVoxcpmCatalog={output / 'voxcpm15.json'}")
+    print(f"Created {name} and voxcpm15.json")
 
 
 if __name__ == "__main__":

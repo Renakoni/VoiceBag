@@ -143,6 +143,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun languages(ref: ModelRef?) = capabilities[ref?.backendId]?.languages.orEmpty()
     private var referenceInputs by mutableStateOf(emptyMap<ModelRef, ReferenceInput>())
     fun optionalReference(ref: ModelRef?) = referenceInputs[ref] == ReferenceInput.OPTIONAL
+    fun optionalCloneReference(ref: ModelRef?) = ref?.backendId != "voxcpm15" && optionalReference(ref)
     fun acceptsReference(ref: ModelRef) = referenceInputs[ref] != ReferenceInput.NONE
     val cloneModels get() = models.filter { acceptsReference(it.ref) }
     private fun importVariantLabel(variant: String) = importProvider?.variantLabel(variant)
@@ -634,7 +635,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             editorError = UiText(R.string.voice_fields_required)
             return
         }
-        if (!optionalReference(value.modelRef) && (value.audioPath.isBlank() || value.transcript.isBlank())) {
+        if (!optionalCloneReference(value.modelRef) && (value.audioPath.isBlank() || value.transcript.isBlank())) {
             editorError = UiText(R.string.reference_required)
             return
         }
@@ -1141,7 +1142,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (busy || fileBusy) return
         val model = modelFor(official) ?: return
         val voice = voiceFor(official)
-        if (official.ref.backendId == QwenModelPackage.BACKEND) {
+        if (official.ref.backendId in setOf(QwenModelPackage.BACKEND, "voxcpm15")) {
             voice?.let(::beginEditVoice)
             return
         }

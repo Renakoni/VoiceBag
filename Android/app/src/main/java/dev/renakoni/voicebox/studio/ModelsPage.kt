@@ -83,7 +83,6 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val bridgeState = states?.get(spec.id)
     val bridgeReady = bridgeState == BridgeInstallState.CURRENT
     val canDownload = bridgeReady || archive.installable
-    val bridgeOfferReady = offersReady || spec.localOnly
     val bridgePart = when (bridgeState) {
         BridgeInstallState.UPDATE_AVAILABLE, BridgeInstallState.UPDATE_REQUIRED -> ModelPartState.UPDATE
         BridgeInstallState.CURRENT, BridgeInstallState.INCOMPATIBLE -> ModelPartState.CURRENT
@@ -188,7 +187,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                 Column(Modifier.padding(vertical = 4.dp)) {
                     if (!unsupported || bridgePart != ModelPartState.MISSING) ModelPart(stringResource(R.string.model_bridge),
                         spec.downloadBytes, bridgePart,
-                        enabled && (bridgePart == ModelPartState.CURRENT || (bridgeOfferReady && canDownload)),
+                        enabled && (bridgePart == ModelPartState.CURRENT || (offersReady && canDownload)),
                         remove = { vm.removeModelPart(spec.id, VoiceBoxBackendService.BRIDGE_PART) },
                         install = { vm.installModelParts(spec.id, VoiceBoxBackendService.BRIDGE_PART) })
                     packs.filter { !unsupported || it.installed }.forEach { pack ->
@@ -223,10 +222,10 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
         } else if (states != null && !complete && (canDownload || vm.modelPreview) &&
             download?.running != true) {
             StudioButton({ vm.installModelParts(spec.id, null) },
-                enabled = enabled && bridgeOfferReady, style = StudioButtonStyle.Secondary,
+                enabled = enabled && offersReady, style = StudioButtonStyle.Secondary,
                 modifier = actionModifier) {
                 Icon(painterResource(R.drawable.ic_model_download), null, Modifier.size(16.dp))
-                Text(stringResource(if (spec.localOnly) R.string.model_install_local_bridge else R.string.model_download_all))
+                Text(stringResource(R.string.model_download_all))
                 if (remaining > 0) Text(Formatter.formatShortFileSize(context, remaining),
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = Tabular),
                     color = LocalContentColor.current.copy(alpha = .62f))

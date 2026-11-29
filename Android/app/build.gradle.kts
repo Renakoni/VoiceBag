@@ -49,23 +49,11 @@ val verifyReleaseSigningMaterial = tasks.register<VerifyReleaseSigningMaterialTa
     passwordFile.set(releasePasswordFile)
 }
 
-val voxcpmCatalog = providers.gradleProperty("voiceboxVoxcpmCatalog").orNull
-val syncVoxcpmCatalog = tasks.register<Sync>("syncVoxcpmCatalog") {
-    if (voxcpmCatalog != null) {
-        from(file(voxcpmCatalog)) {
-            into("bridges")
-            rename { "voxcpm15.json" }
-        }
-    }
-    into(layout.buildDirectory.dir("generated/voxcpmCatalog"))
-}
-
 android {
     namespace = "dev.renakoni.voicebox"
     ndkVersion = "28.2.13676358"
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/licenseAssets").get().asFile)
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/gptResourceAssets").get().asFile)
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/voxcpmCatalog").get().asFile)
     buildFeatures {
         buildConfig = true
         compose = true
@@ -140,7 +128,7 @@ val syncGptResourceAssets = tasks.register<Sync>("syncGptResourceAssets") {
     }
     into(layout.buildDirectory.dir("generated/gptResourceAssets/gpt-resources"))
 }
-tasks.named("preBuild").configure { dependsOn(syncLicenseAssets, syncGptResourceAssets, syncVoxcpmCatalog) }
+tasks.named("preBuild").configure { dependsOn(syncLicenseAssets, syncGptResourceAssets) }
 
 afterEvaluate {
     tasks.configureEach {

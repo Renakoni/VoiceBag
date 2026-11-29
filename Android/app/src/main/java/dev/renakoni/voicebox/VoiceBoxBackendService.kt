@@ -316,6 +316,11 @@ class VoiceBoxBackendService : Service() {
                 app.qwenModelPackage.uninstall(QwenModelPackage.TALKER)
                 return@removeOnWorker
             }
+            if (ref.backendId == "voxcpm15") {
+                modelRepository.provider(ref.backendId).perform(LibraryAction.REMOVE_RESOURCES,
+                    Bundle().apply { putString("pack", "official") }, it) { _, _ -> }
+                return@removeOnWorker
+            }
             require(ref.backendId == "gptsovits")
             val provider = modelRepository.provider(ref.backendId)
             require(provider.officialVoices().any { it.ref == ref })

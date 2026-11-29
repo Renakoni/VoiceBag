@@ -5,19 +5,22 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import dev.renakoni.voicebox.bridge.*
+import dev.renakoni.voicebox.core.MediaAudioDecoder
 import dev.renakoni.voicebox.core.OutputStorage
+import dev.renakoni.voicebox.core.WavFileWriter
 import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.core.i18n.requireUi
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 internal object VoxNative {
     fun load(directory: File) {
-        System.load(File(directory, "libonnxruntime.so").absolutePath)
         System.load(File(directory, "libvoicebox_voxcpm15.so").absolutePath)
     }
 
@@ -27,8 +30,8 @@ internal object VoxNative {
 }
 
 internal class VoxRuntime(private val context: Context, private val directory: File, private val work: File,
+    private val resources: VoxResources,
     override val backend: ExecutionBackend, private val htp: Boolean) : BackendRuntime {
-    private val models = File(directory, "models")
     private val route = if (htp) "htp" else if (backend == ExecutionBackend.WEBGPU) "adreno" else "cpu"
     override val runtimeLabel = when (route) {
         "htp" -> "CPU + Adreno + HTP"
@@ -38,12 +41,23 @@ internal class VoxRuntime(private val context: Context, private val directory: F
     private var engine: Thread? = null
     private var commands: BufferedWriter? = null
     private var responses: BufferedReader? = null
+    private data class Prompt(val file: File, val transcript: String)
+    private data class Recording(val file: File, val size: Long, val modified: Long)
+    private var activePrompt: Prompt? = null
+    private var recentRecording: Recording? = null
 
     private fun contextCache(): File {
         val cache = File(context.codeCacheDir, "voxcpm15/${directory.name}").also { it.mkdirs() }
         val identity = File(cache, "device-build")
         val update = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        val build = "${Build.FINGERPRINT}\n$update"
+        val build = buildString {
+            appendLine(Build.FINGERPRINT)
+            appendLine(update)
+            val source = File(resources.root, "htp/velocity.onnx")
+            (listOf(source) + resources.qnnLibraries.map { File(resources.qnn, it) }).forEach {
+                appendLine("${it.name}:${it.length()}:${it.lastModified()}")
+            }
+        }
         val graph = File(cache, "velocity.onnx")
         if (!identity.isFile || identity.readText() != build) {
             Files.deleteIfExists(graph.toPath())
@@ -56,9 +70,6 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         if (engine?.isAlive == true) return
         close()
         VoxNative.load(directory)
-        listOf("prompt.f32", "prompt_text.txt").forEach { name ->
-            File(models, name).copyTo(File(work, name), overwrite = true)
-        }
         val cache = if (htp) contextCache().absolutePath else ""
         val command = ParcelFileDescriptor.createPipe()
         val report = ParcelFileDescriptor.createPipe()
@@ -67,7 +78,7 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         engine = Thread({
             command[0].use { input ->
                 report[1].use { output ->
-                    VoxNative.serve(models.absolutePath, directory.absolutePath, work.absolutePath, route,
+                    VoxNative.serve(resources.root.absolutePath, resources.qnn.absolutePath, work.absolutePath, route,
                         cache, input.fd, output.fd)
                 }
             }
@@ -92,19 +103,75 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         open()
     }
 
+    private fun command(value: String) {
+        checkNotNull(commands).apply { write(value); newLine(); flush() }
+    }
+
+    private fun selectPrompt(request: GenerationRequest) {
+        val transcript = request.referenceText.trim()
+        val prompt = if (request.referenceAudioPath.isBlank()) {
+            val official = resources.voiceDirectory
+            Prompt(File(official, "prompt.f32"), File(official, "prompt_text.txt").readText().trim())
+        } else {
+            val file = File(request.referenceAudioPath).canonicalFile
+            val recording = Recording(file, file.length(), file.lastModified())
+            val encoded = encodeReference(recording, request.context)
+            Prompt(encoded, transcript)
+        }
+        if (activePrompt == prompt) return
+        prompt.file.copyTo(File(work, "prompt.f32"), overwrite = true)
+        File(work, "prompt_text.txt").writeText(prompt.transcript)
+        command("prompt")
+        readReport("PROMPT")
+        activePrompt = prompt
+    }
+
+    private fun encodeReference(recording: Recording, context: GenerationContext): File {
+        val encoded = File(work, "encoded-prompt.f32")
+        val studioReferences = File(this.context.filesDir, "studio_references").canonicalFile
+        val cache = recording.file.takeIf { it.parentFile == studioReferences && it.nameWithoutExtension.matches(Regex("[0-9a-f-]{36}")) }
+            ?.let { File(this.context.cacheDir, "voxcpm15-voices/${it.name}-${recording.size}-${recording.modified}.f32") }
+        if (cache?.isFile == true) return cache
+        if (cache == null && recentRecording == recording && encoded.isFile) return encoded
+
+        val reference = File(work, "reference.wav")
+        try {
+            if (recording.file.extension.equals("wav", ignoreCase = true)) {
+                recording.file.copyTo(reference, overwrite = true)
+            } else {
+                val audio = requireNotNull(MediaAudioDecoder.decodeMonoPcm(recording.file)) { "Cannot decode reference audio" }
+                WavFileWriter.writeMonoPcm16(reference, audio.samples, audio.sampleRate)
+            }
+            context.checkCancelled()
+            command("enroll")
+            readReport("ENROLLED")
+            context.checkCancelled()
+        } finally {
+            reference.delete()
+        }
+        recentRecording = recording
+        // The scratch filename is reused for arbitrary API references.
+        activePrompt = null
+        if (cache == null) return encoded
+        cache.parentFile!!.mkdirs()
+        Files.move(encoded.toPath(), cache.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        return cache
+    }
+
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         request.context.checkCancelled()
         require(request.synthesisText.isNotBlank())
-        require(request.referenceAudioPath.isBlank() && request.referenceText.isBlank() &&
-            request.auxiliaryReferenceAudioPaths.isEmpty()) { "VoxCPM 1.5 uses the bundled reference voice" }
+        require(request.auxiliaryReferenceAudioPaths.isEmpty())
+        requireUi(request.referenceAudioPath.isBlank() == request.referenceText.isBlank()) { UiText("reference_required") }
+        requireUi(request.referenceAudioPath.isBlank() || File(request.referenceAudioPath).isFile) { UiText("reference_file_invalid") }
         callbacks.onStage(GenerationStage.INITIALIZING_BACKEND,
             UiText("prototype_stage_initializing_backend", runtimeLabel).resolve(context.resources))
         open()
         File(work, "text.txt").writeText(request.synthesisText.trim())
         callbacks.onStage(GenerationStage.RUNNING_INFERENCE, UiText("stage_generating").resolve(context.resources))
+        selectPrompt(request)
         val stream = request.context.streamDirectory
-        val command = if (stream == null) "offline" else "stream $stream"
-        checkNotNull(commands).apply { write(command); newLine(); flush() }
+        command(if (stream == null) "offline" else "stream $stream")
         val report = readReport("{\"trial\"")
         readReport("DONE")
         request.context.checkCancelled()
@@ -127,5 +194,7 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         engine = null
         responses?.close()
         responses = null
+        activePrompt = null
+        recentRecording = null
     }
 }

@@ -1,0 +1,35 @@
+{
+  "id": "voxcpm15",
+  "entry": "dev.renakoni.voicebox.model.voxcpm15.VoxEntry",
+  "code": "tasks.jar",
+  "abi": "arm64-v8a",
+  "contract": 1,
+  "minAppVersionCode": 16,
+  "format": 2,
+  "displayName": "VoxCPM 1.5",
+  "version": 2,
+  "minSdk": 31,
+  "parts": [
+    {
+      "url": "https://github.com/Renakoni/Voicebox/releases/download/voxcpm15-runtime-v2/voxcpm15-backend-v2-arm64-v8a.zip",
+      "bytes": 3617510
+    }
+  ],
+  "initialResourcePacks": [
+    {
+      "id": "basic",
+      "titleKey": "voxcpm_basic_resources",
+      "bytes": 85875531,
+      "hexagonV75Bytes": 479152236
+    }
+  ],
+  "files": {
+    "libvoicebox_voxcpm15.so": 3581864,
+    "tasks.jar": 20588,
+    "assets/models.json": 885,
+    "licenses/VoxCPM.cpp-LICENSE.txt": 11553,
+    "licenses/VoxCPM.cpp-NOTICE.txt": 514,
+    "licenses/GGML-LICENSE.txt": 1099,
+    "bridge.json": 159
+  }
+}

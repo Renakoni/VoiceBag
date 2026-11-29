@@ -17,7 +17,7 @@ class VoiceBoxApplication : Application() {
     val backends by lazy {
         val settings = AppSettingsRepository(this)
         BackendRegistry(bridgePackages.packages.map { archive ->
-            val externalNpuRuntime = if (archive.spec.id == "gptsovits") File(filesDir, "QualcommRuntime") else null
+            val externalNpuRuntime = if (archive.spec.id in setOf("gptsovits", "voxcpm15")) File(filesDir, "QualcommRuntime") else null
             InstalledBackend(this, archive, externalNpuRuntime) {
                 val accelerationMode = settings.accelerationMode
                 Bundle().apply {

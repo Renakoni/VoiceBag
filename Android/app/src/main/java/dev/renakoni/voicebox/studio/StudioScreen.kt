@@ -307,7 +307,7 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
     val resources = LocalResources.current
     val focus = LocalFocusManager.current
     val editing = vm.voices.any { it.id == draft.id }
-    val optional = vm.optionalReference(draft.modelRef)
+    val optional = vm.optionalCloneReference(draft.modelRef)
     var confirmDelete by remember { mutableStateOf(false) }
     VoiceEditorLayout(if (editing) resources.getString(R.string.edit_voice) else resources.getString(R.string.clone_voice), vm::closeEditor, !vm.fileBusy, modifier,
         actions = {

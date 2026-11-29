@@ -3,7 +3,6 @@ package dev.renakoni.voicebox.model.voxcpm15
 import android.content.Context
 import android.os.Bundle
 import dev.renakoni.voicebox.bridge.*
-import dev.renakoni.voicebox.core.DeviceFacts
 import java.io.File
 
 class VoxEntry : BackendEntry {
@@ -12,19 +11,18 @@ class VoxEntry : BackendEntry {
 }
 
 private class VoxProvider(private val context: Context, private val directory: File, private val work: File,
-    private val allowNpu: Boolean) : BackendProvider, StreamingSynthesisProvider, SynthesisSettingsProvider {
+    private val allowNpu: Boolean) : BackendProvider, StreamingSynthesisProvider, SynthesisSettingsProvider, VoiceLibrary {
     override val id = "voxcpm15"
-    private val model = CharacterModel(ModelRef(id, "Q8_0", "default"), "VoxCPM 1.5", "models")
-    private val modelFiles = listOf("q8-vae-f16.gguf", "decoder.bin", "audio.cl", "prompt.f32", "prompt_text.txt",
-        "flow/velocity.onnx", "flow/time.f32", "flow/dt.f32")
+    private val resources = VoxResources(context)
+    private val model = CharacterModel(ModelRef(id, "Q8_0", "default"), "VoxCPM 1.5", "voxcpm15-models/official")
     override val capabilities = BackendCapabilities(listOf("auto", "zh", "en"), emptySet())
     override val supportsWarmup = true
     override val requiresOutputLanguage = false
     override val synthesisSettingsLayout = null
-    override fun referenceInput(model: CharacterModel) = ReferenceInput.NONE
+    override fun usesOutputLanguage(options: Map<String, String>) = false
+    override fun referenceInput(model: CharacterModel) = ReferenceInput.OPTIONAL
     override fun discoverCharacterModels() = listOf(model)
-    override fun inspect(model: CharacterModel) = ModelInspectionResult(
-        modelFiles.filterNot { File(directory, "${model.relativeModelDirectory}/$it").isFile })
+    override fun inspect(model: CharacterModel) = ModelInspectionResult(resources.missingOfficialFiles)
     override fun findReferenceExample(model: CharacterModel): ReferenceExample? = null
     override fun supportsAuxiliaryReferences(model: CharacterModel) = false
     override fun validateOptions(options: Map<String, String>): Map<String, String> {
@@ -34,10 +32,35 @@ private class VoxProvider(private val context: Context, private val directory: F
 
     override fun executionModes(): Set<ExecutionBackend> {
         VoxNative.load(directory)
-        return if (VoxNative.hasAdreno()) ExecutionBackend.entries.toSet() else setOf(ExecutionBackend.CPU)
+        return if (resources.hasAdrenoDecoder && VoxNative.hasAdreno()) ExecutionBackend.entries.toSet() else setOf(ExecutionBackend.CPU)
     }
 
-    override fun accelerationInfo() = AccelerationInfo(available = DeviceFacts.hexagonArch == 75)
+    override fun accelerationInfo() = AccelerationInfo(available = resources.hasHtp)
     override fun createRuntime(execution: ExecutionBackend): BackendRuntime =
-        VoxRuntime(context, directory, work, execution, execution == ExecutionBackend.WEBGPU && allowNpu)
+        VoxRuntime(context, directory, work, resources, execution, execution == ExecutionBackend.WEBGPU && allowNpu)
+
+    override fun officialVoices() = listOf(OfficialVoice(model.ref, model.displayName, ""))
+    override fun recoverInstallations() = Unit
+    override fun resourcePacks(cancel: () -> Unit) = resources.packs()
+    override fun variantLabel(variant: String) = ""
+    override fun resourceHint(variant: String): String? = null
+    override val controls = emptyList<OptionControl>()
+    override fun studioOptions(values: Map<String, String>) = validateOptions(values)
+
+    override fun perform(action: LibraryAction, arguments: Bundle, context: GenerationContext,
+        progress: (String, Int?) -> Unit): Bundle {
+        when (action) {
+            LibraryAction.INSTALL_RESOURCES -> {
+                require(arguments.getString("pack") in setOf(null, "basic"))
+                resources.installBasic(context, progress)
+            }
+            LibraryAction.REMOVE_RESOURCES -> resources.remove(requireNotNull(arguments.getString("pack")))
+            LibraryAction.DOWNLOAD_VOICE -> {
+                require(arguments.getString("model") == model.id && arguments.getString("variant") == model.ref.variant)
+                resources.installOfficial(context, progress)
+            }
+            else -> error("Unsupported VoxCPM library action: $action")
+        }
+        return Bundle()
+    }
 }

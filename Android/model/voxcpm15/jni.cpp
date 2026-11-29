@@ -3,10 +3,12 @@
 #include <sys/auxv.h>
 #define CL_TARGET_OPENCL_VERSION 120
 #include <CL/cl.h>
+#include <onnxruntime_cxx_api.h>
 #include <dlfcn.h>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -52,13 +54,26 @@ Java_dev_renakoni_voicebox_model_voxcpm15_VoxNative_serve(
     const auto scratch = from_java(env, work);
     const auto mode = from_java(env, route);
     setenv("VOX_BIG_CORES", "1", 1);
-    if (mode != "cpu") setenv("VOX_CL_AUDIO", root.c_str(), 1);
+    if (mode != "cpu") setenv("VOX_CL_AUDIO", (root + "/basic").c_str(), 1);
+    std::unique_ptr<void, decltype(&dlclose)> ort(nullptr, &dlclose);
     if (mode == "htp") {
+        ort.reset(dlopen((libs + "/libonnxruntime-qnn.so").c_str(), RTLD_NOW | RTLD_LOCAL));
+        if (!ort) {
+            reports << "ERROR Cannot load shared ORT QNN: " << dlerror() << std::endl;
+            return;
+        }
+        const auto getApi = reinterpret_cast<decltype(&OrtGetApiBase)>(dlsym(ort.get(), "OrtGetApiBase"));
+        const auto* api = getApi ? getApi()->GetApi(ORT_API_VERSION) : nullptr;
+        if (!api) {
+            reports << "ERROR Shared ORT QNN does not supply API " << ORT_API_VERSION << std::endl;
+            return;
+        }
+        Ort::InitApi(api);
         setenv("VOX_QNN_BACKEND", (libs + "/libQnnHtp.so").c_str(), 1);
         setenv("VOX_FLOW_CACHE", from_java(env, cache).c_str(), 1);
         setenv("ADSP_LIBRARY_PATH", (libs + ";/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp").c_str(), 1);
     }
-    std::vector<std::string> args = {"voxcpm", root + "/q8-vae-f16.gguf", root + "/flow",
+    std::vector<std::string> args = {"voxcpm", root + "/official/q8-vae-f16.gguf", root + "/htp",
         mode == "htp" ? "htp" : "cpu", scratch, scratch + "/speech", "1", "serve"};
     std::vector<char*> argv;
     for (auto& arg : args) argv.push_back(arg.data());

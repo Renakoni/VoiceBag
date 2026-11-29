@@ -1,5 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@string/qwen_max_new_tokens,
+    tools:keep="@string/voxcpm_basic_resources,
+        @string/qwen_max_new_tokens,
         @string/qwen_language_unsupported,
         @string/qwen_q4,
         @string/checkpoint_big_endian,
