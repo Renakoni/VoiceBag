@@ -133,9 +133,12 @@ internal class StreamingPlayback(
                 if (patchStreamStart != null && written == 0L && buffer != null && Build.VERSION.SDK_INT >= 31) {
                     player.setStartThresholdInFrames(buffer.remaining() / 2)
                 }
+                var startAfterWrite = false
                 if (player.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                    if (audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) player.play()
-                    else pause()
+                    if (audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                        startAfterWrite = patchStreamStart != null && written == 0L
+                        if (!startAfterWrite) player.play()
+                    } else pause()
                 }
                 if (!state.paused && buffer != null) {
                     val count = player.write(buffer, buffer.remaining(), AudioTrack.WRITE_NON_BLOCKING)
@@ -147,6 +150,7 @@ internal class StreamingPlayback(
                         clip = null
                     }
                 }
+                if (startAfterWrite && written > 0) player.play()
             }
             publish(state.copy(elapsedMs = played * 1000 / sampleRate, playing = !state.paused && played < written))
             delay(if (patchStreamStart != null && firstHead && !state.paused) 5 else 20)
