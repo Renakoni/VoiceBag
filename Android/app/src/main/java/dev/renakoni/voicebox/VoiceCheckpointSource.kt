@@ -12,7 +12,7 @@ sealed class VoiceCheckpointSource(val backendId: String, val format: VoiceImpor
 
     class GptSoVits(val gpt: Uri, val sovits: Uri, val reference: ReferenceExample? = null,
         val replace: ModelRef? = null, val gptFilename: String = "", val sovitsFilename: String = "",
-        val install: ModelRef? = null) :
+        val install: ModelRef? = null, val architectureHint: String? = null) :
         VoiceCheckpointSource("gptsovits", VoiceImport.CHECKPOINT_PAIR, LibraryAction.IMPORT_PAIR) {
         override fun arguments(name: String) = referenceArguments(name, reference).apply {
             require(replace == null || replace.backendId == backendId)
@@ -24,7 +24,7 @@ sealed class VoiceCheckpointSource(val backendId: String, val format: VoiceImpor
             putString("firstName", gptFilename)
             putString("secondName", sovitsFilename)
             putString("newCharacterId", install?.modelId)
-            putString("architectureHint", install?.variant)
+            putString("architectureHint", install?.variant ?: architectureHint)
         }
     }
 

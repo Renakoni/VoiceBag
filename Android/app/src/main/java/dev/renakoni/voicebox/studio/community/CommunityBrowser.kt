@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.nio.file.Files
 
 internal data class CommunitySelection(val voice: CommunityVoice, val pair: CommunityWeightPair,
     val gpt: File, val sovits: File, val archive: CommunityArchive, val cover: File?)
@@ -39,8 +40,8 @@ internal class CommunityBrowser(private val context: Context, private val scope:
     var working by mutableStateOf(false); private set
     var error by mutableStateOf<UiText?>(null); private set
     val avatars = CommunityAvatarCache(context.cacheDir, scope)
-    val downloads = CommunityDownloads(context, scope)
-    private val root = File(context.noBackupFilesDir, "community-import")
+    private val session = lazy { createSession(context) }
+    val downloads = CommunityDownloads(context, scope, session)
     private var operation: GenerationContext? = null
     private var job: Job? = null
 
@@ -100,7 +101,7 @@ internal class CommunityBrowser(private val context: Context, private val scope:
             var selection: CommunitySelection? = null
             try {
                 selection = withContext(Dispatchers.IO) {
-                    val stage = File(root, "selected").apply {
+                    val stage = File(session.value, "selected").apply {
                         deleteRecursively()
                         check(mkdirs())
                     }
@@ -117,7 +118,7 @@ internal class CommunityBrowser(private val context: Context, private val scope:
             } catch (failure: Exception) {
                 if (failure !is CancellationException) error = failure.userText() ?: UiText(R.string.community_prepare_failed)
             } finally {
-                if (selection == null || !visible) withContext(NonCancellable + Dispatchers.IO) { root.deleteRecursively() }
+                if (selection == null || !visible) withContext(NonCancellable + Dispatchers.IO) { discardFiles() }
                 operation = null
                 working = false
             }
@@ -138,6 +139,24 @@ internal class CommunityBrowser(private val context: Context, private val scope:
     }
 
     private fun discardFiles() {
-        root.deleteRecursively()
+        if (session.isInitialized()) {
+            File(session.value, "selected").deleteRecursively()
+            session.value.delete()
+        }
+    }
+
+    private companion object {
+        private var started = false
+
+        @Synchronized fun createSession(context: Context): File {
+            val root = File(context.noBackupFilesDir, "community-import")
+            if (!started) {
+                // Only sessions from the previous process can be abandoned here.
+                root.deleteRecursively()
+                started = true
+            }
+            check(root.isDirectory || root.mkdirs())
+            return Files.createTempDirectory(root.toPath(), "session-").toFile()
+        }
     }
 }

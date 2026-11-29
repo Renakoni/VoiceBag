@@ -91,7 +91,7 @@ internal class OfficialModelInstaller(private val root: File, private val catalo
             progress(UiText("download_verified"), null)
             CheckpointImporter(root, openAsset).import(model.name,
                 stageGpt = { gpt.target }, stageSovits = { sovits.target },
-                progress = { progress(it, null) }, checkCancelled = cancel,
+                progress = progress, checkCancelled = cancel,
                 newCharacterId = model.id,
                 gptFilename = "s1v3.ckpt", sovitsFilename = when (model.architecture) {
                     "v4" -> "s2Gv4.pth"

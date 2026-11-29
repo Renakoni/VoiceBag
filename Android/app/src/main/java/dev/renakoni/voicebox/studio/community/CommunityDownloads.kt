@@ -33,9 +33,9 @@ internal data class CommunityDownload(
         archive != null || preset?.let { !needsWeights || (it.gpt != null && it.sovits != null) } == true
 }
 
-internal class CommunityDownloads(context: Context, private val scope: CoroutineScope) {
+internal class CommunityDownloads(context: Context, private val scope: CoroutineScope, private val session: Lazy<File>) {
     private val entries = mutableStateMapOf<String, CommunityDownload>()
-    private val directory = lazy { Files.createTempDirectory(context.cacheDir.toPath(), "community-voices-").toFile() }
+    private val directory = lazy { File(session.value, "downloads") }
     private val sharedCache = File(context.noBackupFilesDir, "community-downloads")
     private var request: GenerationContext? = null
     private var disposed = false
@@ -63,7 +63,9 @@ internal class CommunityDownloads(context: Context, private val scope: Coroutine
                             }
                         }
                     }
-                    val target = Files.createTempDirectory(directory.value.toPath(), "download-").toFile()
+                    val root = directory.value
+                    check(root.isDirectory || root.mkdirs())
+                    val target = Files.createTempDirectory(root.toPath(), "download-").toFile()
                     stage = target
                     if (voice.preset == null) {
                         val zip = File(target, "package.zip")
@@ -77,18 +79,20 @@ internal class CommunityDownloads(context: Context, private val scope: Coroutine
                 completed = true
                 entries[voice.id] = result
             } catch (failure: Exception) {
-                entries.remove(voice.id)
-                if (failure !is CancellationException && transfer.cancellationReason == null) {
-                    entries[voice.id] = CommunityDownload(error = failure.userText() ?: UiText(R.string.community_download_failed))
-                }
+                val error = if (failure is CancellationException || transfer.cancellationReason != null) null
+                    else failure.userText() ?: UiText(R.string.community_download_failed)
+                if (previous == null && error == null) entries.remove(voice.id)
+                else entries[voice.id] = (previous ?: CommunityDownload()).copy(error = error)
             } finally {
                 request = null
-                withContext(NonCancellable + Dispatchers.IO) {
-                    if (!completed) stage?.deleteRecursively()
-                    previous?.preset?.audio?.parentFile?.deleteRecursively()
+                withContext(NonCancellable) {
+                    withContext(Dispatchers.IO) {
+                        if (completed) previous?.preset?.audio?.parentFile?.deleteRecursively()
+                        else stage?.deleteRecursively()
+                    }
+                    activeId = null
+                    if (disposed) withContext(Dispatchers.IO) { discardFiles() }
                 }
-                activeId = null
-                if (disposed) discardFiles()
             }
         }
     }
@@ -104,6 +108,9 @@ internal class CommunityDownloads(context: Context, private val scope: Coroutine
     }
 
     private fun discardFiles() {
-        if (directory.isInitialized()) directory.value.deleteRecursively()
+        if (directory.isInitialized()) {
+            directory.value.deleteRecursively()
+            session.value.delete()
+        }
     }
 }

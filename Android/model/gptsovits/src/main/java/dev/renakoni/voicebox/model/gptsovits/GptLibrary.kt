@@ -50,6 +50,15 @@ internal class GptLibrary(private val context: Context) : VoiceLibrary {
         fun value(key: String) = requireNotNull(arguments.getString(key))
         fun open(key: String) = app.contentResolver.openInputStream(Uri.parse(value(key))) ?: errorUi(UiText("resource_open_failed"))
         fun stageCheckpoint(key: String, target: File): File {
+            val uri = Uri.parse(value(key))
+            val maxBytes = 2L * 1024 * 1024 * 1024
+            if (uri.scheme == "file" && uri.path != null) {
+                val file = File(requireNotNull(uri.path)).canonicalFile
+                if (file.toPath().startsWith(app.noBackupFilesDir.canonicalFile.toPath()) && file.isFile) {
+                    requireUi(file.length() <= maxBytes) { UiText("checkpoint_size_limit") }
+                    return file
+                }
+            }
             open(key).use { input -> target.outputStream().use { output ->
                 val buffer = ByteArray(1024 * 1024)
                 var total = 0L
@@ -58,22 +67,21 @@ internal class GptLibrary(private val context: Context) : VoiceLibrary {
                     val count = input.read(buffer)
                     if (count < 0) break
                     total += count
-                    requireUi(total <= 2L * 1024 * 1024 * 1024) { UiText("checkpoint_size_limit") }
+                    requireUi(total <= maxBytes) { UiText("checkpoint_size_limit") }
                     output.write(buffer, 0, count)
                 }
             } }
             return target
         }
-        fun report(label: UiText) = progress(label.resolve(app.resources), null)
-        fun reportDownload(label: UiText, percent: Int?) = progress(label.resolve(app.resources), percent)
+        fun report(label: UiText, percent: Int?) = progress(label.resolve(app.resources), percent)
         val result = Bundle()
         when (action) {
             LibraryAction.PREVIEW_PAIR -> result.putString("variant", CheckpointPreview.read(app, Uri.parse(value("uri"))))
-            LibraryAction.INSTALL_RESOURCES -> shared.install(arguments.getString("pack"), context::checkCancelled, ::reportDownload)
+            LibraryAction.INSTALL_RESOURCES -> shared.install(arguments.getString("pack"), context::checkCancelled, ::report)
             LibraryAction.REMOVE_RESOURCES -> shared.remove(value("pack"))
             LibraryAction.DOWNLOAD_VOICE -> OfficialModelInstaller(root, catalog, shared, app::openBackendAsset)
                 .install(catalog.models.single { it.id == value("model") && it.architecture == value("variant") },
-                    context::checkCancelled, ::reportDownload)
+                    context::checkCancelled, ::report)
             LibraryAction.IMPORT_ARCHIVE -> open("uri").use { shared.importRuntime(it, context::checkCancelled) }
             LibraryAction.CLEAR_CACHE -> result.putInt("derived", RuntimeAssetRepository(root).clearDerivedFiles())
             LibraryAction.EDIT_REFERENCE, LibraryAction.IMPORT_PAIR -> {
@@ -87,7 +95,7 @@ internal class GptLibrary(private val context: Context) : VoiceLibrary {
                 } else CheckpointImporter(root, app::openBackendAsset).import(name,
                     stageGpt = { stageCheckpoint("first", it) }, stageSovits = { stageCheckpoint("second", it) }, progress = ::report,
                     checkCancelled = context::checkCancelled, reference = reference,
-                    prepareLoraBase = { variant -> prepareCfmLoraBase(root, variant, catalog, context, ::reportDownload) },
+                    prepareLoraBase = { variant -> prepareCfmLoraBase(root, variant, catalog, context, ::report) },
                     newCharacterId = arguments.getString("newCharacterId"), architectureHint = arguments.getString("architectureHint"),
                     prepareResources = { variant ->
                         shared.forVoice(variant, context::checkCancelled) { label, percent ->

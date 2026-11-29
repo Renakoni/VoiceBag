@@ -88,7 +88,8 @@ internal enum class CheckpointFormat(val capability: VoiceImport, val title: Str
 internal data class CheckpointDraft(val format: CheckpointFormat, val name: String = "", val first: Uri? = null, val second: Uri? = null,
     val firstName: String = "", val secondName: String = "", val audioPath: String = "",
     val audioName: String = "", val transcript: String = "", val durationMs: Long = 0, val referenceLanguage: String = "auto",
-    val editingRef: ModelRef? = null, val avatarPath: String = "", val communityReferences: CommunityReferences? = null)
+    val editingRef: ModelRef? = null, val avatarPath: String = "", val communityReferences: CommunityReferences? = null,
+    val architectureHint: String? = null)
 
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as VoiceBoxApplication
@@ -661,8 +662,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         throw error
                     }
                     avatars.save(voice.id, value.avatarPath)
-                    old?.let {
-                        File(it).takeIf { file -> file.path != voice.audioPath && file.parentFile == referenceRoot }?.delete()
+                    if (old != null && old != voice.audioPath && previous.none { it.id != voice.id && it.audioPath == old }) {
+                        File(old).takeIf { it.parentFile == referenceRoot }?.delete()
                     }
                     deleteDraftFile(value.audioPath)
                     voice
@@ -693,12 +694,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val onComplete: (Result<Unit>) -> Unit = { result ->
             viewModelScope.launch {
                 if (result.isSuccess) withContext(Dispatchers.IO) {
-                    avatars.save(voice.id, "")
-                    if (remaining.none { it.audioPath == voice.audioPath }) {
-                        File(voice.audioPath).takeIf { it.parentFile == referenceRoot }?.delete()
-                    }
-                    store.releaseCommunityReferenceLink(voice.id)?.let { bundle ->
-                        runCatching { communityReferenceBundle(bundle).delete() }
+                    try {
+                        avatars.save(voice.id, "")
+                        if (remaining.none { it.audioPath == voice.audioPath }) {
+                            File(voice.audioPath).takeIf { it.parentFile == referenceRoot }?.delete()
+                        }
+                        store.releaseCommunityReferenceLink(voice.id)?.let { communityReferenceBundle(it).delete() }
+                    } catch (error: Exception) {
+                        Log.w("VoiceStudio", "Could not clean up files for deleted voice ${voice.id}", error)
                     }
                 }
                 fileBusy = false
@@ -884,7 +887,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 checkpointDraft = CheckpointDraft(CheckpointFormat.GPT, name = communityImportName(selection.voice),
                     first = Uri.fromFile(selection.gpt), second = Uri.fromFile(selection.sovits),
                     firstName = selection.pair.gpt.substringAfterLast('/'), secondName = selection.pair.sovits.substringAfterLast('/'),
-                    avatarPath = avatarPath, communityReferences = references)
+                    avatarPath = avatarPath, communityReferences = references, architectureHint = selection.voice.architecture)
                 checkpointError = null
                 checkpointRecognition = UiText.literal(selection.voice.modelLabel)
                 importMessage = null
@@ -1004,7 +1007,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     internal fun communitySharedModel(voice: CommunityVoice): ModelRef? {
         val preset = voice.preset ?: return null
-        return cloneModels.firstOrNull { it.ref == ModelRef("gptsovits", "v2ProPlus", preset.model.id) }?.ref
+        val ref = ModelRef("gptsovits", "v2ProPlus", preset.model.id)
+        return ref.takeIf { acceptsReference(it) && models.any { model -> model.ref == it } }
     }
 
     internal fun cancelCommunityImport() {
@@ -1154,11 +1158,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             ?.editingRef?.let(::variantLabel)
     }
 
+    private fun discardCheckpointDraft() {
+        val value = checkpointDraft ?: return
+        deleteDraftFile(value.audioPath)
+        avatars.discard(value.avatarPath)
+        value.communityReferences?.let { references ->
+            if (references.source is CommunityArchive && !store.usesCommunityReferenceBundle(references.bundleId)) {
+                communityReferenceBundle(references.bundleId).delete()
+            }
+        }
+    }
+
     fun closeCheckpointImport() {
         if (importing || fileBusy) return
         audio.stop()
-        checkpointDraft?.audioPath?.let(::deleteDraftFile)
-        checkpointDraft?.avatarPath?.let(avatars::discard)
+        discardCheckpointDraft()
         checkpointDraft = null
         checkpointError = null
     }
@@ -1194,7 +1208,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 checkpointDraft = if (first) value.copy(first = uri, firstName = filename) else {
                     val genericName = format == CheckpointFormat.QWEN && filename.equals("model.safetensors", ignoreCase = true)
                     val name = if (genericName) value.name else value.name.ifBlank { filename.substringBeforeLast('.').take(80) }
-                    value.copy(second = uri, secondName = filename, name = name)
+                    value.copy(second = uri, secondName = filename, name = name, architectureHint = null)
                 }
             }
             checkpointError = null
@@ -1305,7 +1319,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             val source = when (value.format) {
                 CheckpointFormat.GPT -> VoiceCheckpointSource.GptSoVits(value.first!!, value.second!!, reference, editedModel,
-                    value.firstName, value.secondName)
+                    value.firstName, value.secondName, architectureHint = value.architectureHint)
                 CheckpointFormat.QWEN -> VoiceCheckpointSource.Qwen3(value.first!!, value.second!!)
             }
             service?.importVoiceCheckpoint(value.name, source, onProgress = ::updateImportProgress, onComplete = onComplete) == true
@@ -1385,7 +1399,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         pendingRequest = null
         streamAudio.close()
         draft?.avatarPath?.let(avatars::discard)
-        checkpointDraft?.avatarPath?.let(avatars::discard)
+        if (!importing) discardCheckpointDraft()
         recorder.close()
         service?.removeListener(listener)
         if (bound) app.unbindService(connection)

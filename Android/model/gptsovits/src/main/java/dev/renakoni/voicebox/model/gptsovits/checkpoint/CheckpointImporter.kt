@@ -11,7 +11,6 @@ import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
@@ -29,7 +28,7 @@ class CheckpointImporter(
         name: String,
         stageGpt: (File) -> File,
         stageSovits: (File) -> File,
-        progress: (UiText) -> Unit = {},
+        progress: (UiText, Int?) -> Unit = { _, _ -> },
         checkCancelled: () -> Unit = {},
         reference: Reference? = null,
         replace: ModelRef? = null,
@@ -58,27 +57,27 @@ class CheckpointImporter(
         try {
             lateinit var architecture: String
             lateinit var manifest: JSONObject
-            progress(UiText("reading_gpt"))
+            progress(UiText("reading_gpt"), null)
             val stagedGpt = File(staging, "source.ckpt")
-            val gptFile = normalizeZipHeader(stageGpt(stagedGpt), stagedGpt)
-            progress(UiText("reading_sovits"))
+            val gptFile = stageGpt(stagedGpt)
+            progress(UiText("reading_sovits"), null)
             val stagedSovits = File(staging, "source.pth")
-            val sovitsFile = normalizeZipHeader(stageSovits(stagedSovits), stagedSovits)
+            val sovitsFile = stageSovits(stagedSovits)
             val characterId = replace?.modelId ?: newCharacterId ?: ("imported-" + UUID.randomUUID().toString())
             val character = File(staging, characterId).apply { mkdirs() }
             val models = File(character, "tts_models").apply { mkdirs() }
             TorchCheckpoint(gptFile).use { gpt ->
                 TorchCheckpoint(sovitsFile).use { sovits ->
-                    architecture = validateArchitecture(gpt, sovits)
-                    knownTarget?.let { ref -> requireUi(ref.variant == architecture) {
-                        UiText("checkpoint_structure_mismatch", ref.variant, architecture)
-                    } }
-                    progress(UiText("reading_architecture", architecture))
-                    manifest = readManifest(architecture, openAsset)
                     val hasLora = CfmLora.present(sovits)
+                    architecture = validateArchitecture(gpt, sovits, hasLora)
+                    (knownTarget?.variant ?: architectureHint)?.let { expected -> requireUi(expected == architecture) {
+                        UiText("checkpoint_structure_mismatch", expected, architecture)
+                    } }
+                    progress(UiText("reading_architecture", architecture), null)
+                    manifest = readManifest(architecture, openAsset)
                     val base = if (hasLora) {
                         val checkpoint = prepareLoraBase(architecture)
-                        progress(UiText("reading_architecture", architecture))
+                        progress(UiText("reading_architecture", architecture), null)
                         TorchCheckpoint(checkpoint)
                     } else null
                     base.use {
@@ -116,7 +115,7 @@ class CheckpointImporter(
                         val progressKey = if (lora == null) "converting_weights" else "merging_lora_weights"
                         var writtenBytes = 0L
                         var lastPercent = 0
-                        progress(UiText(progressKey, lastPercent, 100))
+                        progress(UiText(progressKey, lastPercent, 100), lastPercent)
                         for (g in tensorsByGroup.indices) {
                             val group = groups.getJSONObject(g)
                             // The manifest describes the rounding precision; the graphs read FP32.
@@ -130,7 +129,7 @@ class CheckpointImporter(
                                     val percent = (writtenBytes * 100 / finalWeightBytes).toInt()
                                     if (percent != lastPercent) {
                                         lastPercent = percent
-                                        progress(UiText(progressKey, percent, 100))
+                                        progress(UiText(progressKey, percent, 100), percent)
                                     }
                                 }
                             }
@@ -140,7 +139,7 @@ class CheckpointImporter(
             }
             stagedGpt.delete()
             stagedSovits.delete()
-            progress(UiText("installing_optimized_model"))
+            progress(UiText("installing_optimized_model"), null)
             val templates = manifest.getJSONObject("files")
             for (filename in templates.keys()) {
                 checkCancelled()
@@ -153,7 +152,7 @@ class CheckpointImporter(
                 .put("architecture", architecture).put("display_name", name.trim())
                 .put("gpt_filename", gptFilename).put("sovits_filename", sovitsFilename).toString(2))
             reference?.let {
-                progress(UiText("saving_reference"))
+                progress(UiText("saving_reference"), null)
                 val audioDirectory = File(character, "prompt_wav").apply { mkdirs() }
                 val filename = "reference.${it.audioFile.extension.lowercase()}"
                 it.audioFile.copyTo(File(audioDirectory, filename))
@@ -176,21 +175,7 @@ class CheckpointImporter(
         }
     }
 
-    private fun normalizeZipHeader(source: File, staged: File): File {
-        RandomAccessFile(source, "r").use { file ->
-            requireUi(file.length() >= 4) { UiText("checkpoint_empty") }
-            val first = file.readUnsignedByte(); val second = file.readUnsignedByte()
-            requireUi(file.readUnsignedByte() == 3 && file.readUnsignedByte() == 4) { UiText("checkpoint_zip_required") }
-            if (first == 80 && second == 75) return source
-            // GPT-SoVITS may replace PK with a two-digit model-version marker.
-            requireUi(first in 48..57 && second in 48..57) { UiText("checkpoint_format_unsupported") }
-        }
-        if (source != staged) source.copyTo(staged)
-        RandomAccessFile(staged, "rw").use { it.write(byteArrayOf(80, 75)) }
-        return staged
-    }
-
-    private fun validateArchitecture(gpt: TorchCheckpoint, sovits: TorchCheckpoint): String {
+    private fun validateArchitecture(gpt: TorchCheckpoint, sovits: TorchCheckpoint, lora: Boolean): String {
         fun config(checkpoint: TorchCheckpoint, key: String) =
             ((checkpoint.root["config"] as? Map<*, *>)?.get(key) as? Map<*, *>)
                 ?: errorUi(UiText("checkpoint_config_missing"))
@@ -200,7 +185,6 @@ class CheckpointImporter(
         val pro = s["upsample_initial_channel"] == 512L
         val expectedG = mapOf("vocab_size" to 1025L, "phoneme_vocab_size" to 732L, "embedding_dim" to 512L,
             "hidden_dim" to 512L, "head" to 16L, "linear_units" to 2048L, "n_layer" to 24L, "EOS" to 1024L)
-        val lora = CfmLora.present(sovits)
         if (sovits.weights.containsKey("cfm.estimator.proj_out.weight") || lora) {
             // Fine-tuned V4 adapters omit the step embedding; it comes from the V4 base.
             val v4 = if (lora) s["version"] == "v4" else sovits.isV4Checkpoint(s)

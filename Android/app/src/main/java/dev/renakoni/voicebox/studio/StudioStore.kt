@@ -120,11 +120,12 @@ class StudioStore(context: Context) {
     internal fun releaseCommunityReferenceLink(voiceId: String): String? {
         val bundle = communityReferenceLink(voiceId)?.bundleId
         preferences.edit().remove("community_reference/$voiceId").apply()
-        return bundle?.takeUnless {
-            preferences.all.keys.asSequence().filter { key -> key.startsWith("community_reference/") }
-                .any { key -> communityReferenceLink(key.removePrefix("community_reference/"))?.bundleId == bundle }
-        }
+        return bundle?.takeUnless(::usesCommunityReferenceBundle)
     }
+
+    internal fun usesCommunityReferenceBundle(bundle: String) = preferences.all.keys.asSequence()
+        .filter { it.startsWith("community_reference/") }
+        .any { communityReferenceLink(it.removePrefix("community_reference/"))?.bundleId == bundle }
 
     var output: StudioOutput?
         get() = preferences.getString("output", null)?.let { raw ->

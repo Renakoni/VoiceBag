@@ -24,7 +24,7 @@ fun prepareCommunityPreset(voice: CommunityVoice, cache: File, stage: File, need
     for (resource in missing) {
         context.checkCancelled()
         val destination = target(resource)
-        val partial = File(directory, destination.name + ".part")
+        val partial = File.createTempFile(destination.name, ".part", directory)
         try {
             downloadSizedFile(huggingFaceUrl(voice.repository, voice.revision, resource.path), resource.bytes,
                 partial, context) { percent -> progress(((completed * 100 + resource.bytes * percent) / bytes).toInt()) }

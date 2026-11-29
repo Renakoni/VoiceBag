@@ -63,17 +63,21 @@ def inventory(pool, repo):
     root = directory(repo, "")
     head = root["LatestCommitter"]["ShortId"]
     revision = next(item["Revision"] for item in root["Files"] if item.get("Revision", "").startswith(head))
-    pending = {pool.submit(directory, repo, "models" if repo == REPOS[0] else "", revision)}
+    pending = set()
     files = []
-    while pending:
-        future = next(as_completed(pending))
-        pending.remove(future)
-        for entry in future.result()["Files"]:
+    listing = directory(repo, "models", revision) if repo == REPOS[0] else root
+    while True:
+        for entry in listing["Files"]:
             if entry["Type"] == "tree":
                 pending.add(pool.submit(directory, repo, entry["Path"], revision))
             elif entry["Path"].lower().endswith(".zip"):
                 entry["Revision"] = revision
                 files.append(entry)
+        if not pending:
+            break
+        future = next(as_completed(pending))
+        pending.remove(future)
+        listing = future.result()
     return files
 
 
@@ -202,6 +206,9 @@ def main():
     results.sort(key=lambda item: (item["repository"], item["path"]))
     args.report.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     summary = {repo: dict(Counter(item["status"] for item in results if item["repository"] == repo)) for repo in REPOS}
+    print(json.dumps(summary, ensure_ascii=False), flush=True)
+    if any(item["status"] == "error" for item in results):
+        raise SystemExit("Some packages could not be inspected; rerun to retry before updating the catalog.")
     categories = {item["path"].split("/")[0] for item in results if item["repository"] == REPOS[1]} | {"碧蓝航线"}
     featured = ["蔚蓝档案", "原神"]
     catalog = dict(schema=1, checkedAt=datetime.now(timezone.utc).isoformat(), audit=summary,
@@ -212,9 +219,6 @@ def main():
     catalog["voices"].extend(presets)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(summary, ensure_ascii=False), flush=True)
-    if any(item["status"] == "error" for item in results):
-        raise SystemExit("Some packages could not be inspected; rerun to retry. They are excluded from the catalog.")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@ package dev.renakoni.voicebox.core.community
 import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.requireUi
 import org.json.JSONObject
+import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -30,18 +31,13 @@ class CommunityArchive(private val file: File, voice: CommunityVoice) : Communit
     init {
         openZip().use { zip ->
             val language = voice.language
+            requireUi(zip.size() <= 20_000) { UiText("community_archive_invalid") }
             val files = zip.entries().asSequence().filterNot { it.isDirectory }.toList()
             val entries = files.associateBy { entryName(it).replace('\\', '/') }
-            requireUi(files.size <= 20_000 && entries.size == files.size) { UiText("community_archive_invalid") }
-            val names = entries.keys.toList()
+            requireUi(entries.size == files.size) { UiText("community_archive_invalid") }
+            val names = entries.keys
             val groups = names.filter { it.endsWith(".ckpt", true) || it.endsWith(".pth", true) }
                 .groupBy { it.substringBeforeLast('/', "") }
-            pairs = groups.values.flatMap { group ->
-                group.filter { it.endsWith(".ckpt", true) }.flatMap { gpt ->
-                    group.filter { it.endsWith(".pth", true) }.map { CommunityWeightPair(gpt, it) }
-                }
-            }
-            requireUi(pairs.isNotEmpty() && pairs.size <= 100) { UiText("community_pair_missing") }
             // Headers are an early rejection only; the backend validates config and tensors.
             val expectedMarker = when (voice.architecture) {
                 "v2Pro" -> "05"
@@ -49,29 +45,45 @@ class CommunityArchive(private val file: File, voice: CommunityVoice) : Communit
                 "v4" -> if (voice.weightType == "lora") "04" else "PK"
                 else -> if (voice.weightType == "lora") "08" else "PK"
             }
-            pairs.map { it.sovits }.distinct().forEach { path ->
-                val prefix = zip.getInputStream(entries.getValue(path)).use { readUpTo(it, 4) }
-                val marker = prefix.take(2).toByteArray().toString(Charsets.US_ASCII)
-                requireUi(prefix.size == 4 && prefix[2] == 3.toByte() && prefix[3] == 4.toByte() &&
-                    marker == expectedMarker) { UiText("community_archive_unsupported") }
+            var hasWeightPair = false
+            pairs = buildList {
+                for (group in groups.values) {
+                    val gpt = group.filter { it.endsWith(".ckpt", true) }
+                    if (gpt.isEmpty()) continue
+                    val sovits = group.filter { it.endsWith(".pth", true) }.filter { path ->
+                        hasWeightPair = true
+                        zip.getInputStream(entries.getValue(path)).buffered().use { input ->
+                            val marker = "${input.read().toChar()}${input.read().toChar()}"
+                            (marker == "PK" || marker == expectedMarker) &&
+                                input.read() == 3 && input.read() == 4
+                        }
+                    }
+                    requireUi(size + gpt.size.toLong() * sovits.size <= 100) { UiText("community_pair_missing") }
+                    for (first in gpt) for (second in sovits) add(CommunityWeightPair(first, second))
+                }
             }
+            requireUi(pairs.isNotEmpty()) { UiText(if (hasWeightPair) "community_archive_unsupported" else "community_pair_missing") }
             val transcripts = mutableMapOf<String, Pair<String, String>>()
+            val parsedLists = mutableSetOf<String>()
+            val byFilename = names.groupBy { it.substringAfterLast('/') }
             val configs = names.filter { it.substringAfterLast('/') == "config.json" }
             configs.forEach { configPath ->
                 val config = runCatching { JSONObject(readSmall(zip, entries.getValue(configPath))) }.getOrNull() ?: return@forEach
                 val root = configPath.substringBeforeLast('/', "")
                 val lists = config.optJSONArray("lists") ?: return@forEach
                 repeat(lists.length()) { index ->
-                    val list = lists.getJSONObject(index)
+                    val list = lists.optJSONObject(index) ?: return@repeat
                     val path = list.optString("file")
                     val resolved = listOf(path, join(root, path)).firstOrNull { it in names } ?: return@repeat
-                    parseList(readSmall(zip, entries.getValue(resolved)), names, root, list.optString("lang", language), transcripts)
+                    if (parsedLists.add(resolved)) parseList(readSmall(zip, entries.getValue(resolved)), names,
+                        byFilename, root, list.optString("lang", language), transcripts)
                 }
             }
-            names.filter { it.endsWith(".list", true) }.forEach { path ->
-                parseList(readSmall(zip, entries.getValue(path)), names, path.substringBeforeLast('/', ""), language, transcripts)
+            names.filter { it.endsWith(".list", true) && it !in parsedLists }.forEach { path ->
+                parseList(readSmall(zip, entries.getValue(path)), names, byFilename, path.substringBeforeLast('/', ""), language, transcripts)
             }
-            references = names.filter { it.substringAfterLast('.').lowercase() in setOf("wav", "ogg", "mp3", "flac", "m4a") }
+            references = names.filter { entries.getValue(it).size in 1..32L * 1024 * 1024 &&
+                it.substringAfterLast('.').lowercase() in setOf("wav", "ogg", "mp3", "flac", "m4a") }
                 .map { path ->
                     val text = transcripts[path]
                     val inferred = path.substringAfterLast('/').substringBeforeLast('.').replace(Regex("^【[^】]*】"), "").trim()
@@ -79,7 +91,8 @@ class CommunityArchive(private val file: File, voice: CommunityVoice) : Communit
                         text?.second ?: language)
                 }
             cover = names.firstOrNull { name ->
-                name.substringAfterLast('/').substringBeforeLast('.').lowercase() in setOf("cover", "avatar", "封面") &&
+                entries.getValue(name).size in 1..16L * 1024 * 1024 &&
+                    name.substringAfterLast('/').substringBeforeLast('.').lowercase() in setOf("cover", "avatar", "封面") &&
                     name.substringAfterLast('.').lowercase() in setOf("png", "jpg", "jpeg", "webp")
             }
         }
@@ -118,7 +131,6 @@ class CommunityArchive(private val file: File, voice: CommunityVoice) : Communit
             for (reference in references) {
                 checkCancelled()
                 val entry = entries.getValue(reference.path)
-                if (entry.size !in 1..32L * 1024 * 1024) continue
                 zip.getInputStream(entry).use { input -> write(reference, input, entry.size) }
             }
         }
@@ -126,19 +138,22 @@ class CommunityArchive(private val file: File, voice: CommunityVoice) : Communit
 
     private fun readSmall(zip: ZipFile, entry: ZipEntry): String {
         requireUi(entry.size in 0..2_097_152) { UiText("community_archive_invalid") }
-        val bytes = zip.getInputStream(entry).use { readUpTo(it, 2_097_153) }
-        requireUi(bytes.size <= 2_097_152) { UiText("community_archive_invalid") }
+        val bytes = ByteArray(entry.size.toInt())
+        DataInputStream(zip.getInputStream(entry)).use { input ->
+            input.readFully(bytes)
+            requireUi(input.read() == -1) { UiText("community_archive_invalid") }
+        }
         return bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
     }
 
-    private fun parseList(text: String, names: List<String>, root: String, fallback: String,
+    private fun parseList(text: String, names: Set<String>, byFilename: Map<String, List<String>>, root: String, fallback: String,
         result: MutableMap<String, Pair<String, String>>) {
         text.lineSequence().forEach { line ->
             val parts = line.split('|', limit = 4)
             if (parts.size != 4 || parts[3].isBlank()) return@forEach
             val path = parts[0].replace('\\', '/').removePrefix("./")
             val resolved = listOf(path, join(root, path)).firstOrNull { it in names }
-                ?: names.filter { it.substringAfterLast('/') == path.substringAfterLast('/') }.singleOrNull()
+                ?: byFilename[path.substringAfterLast('/')]?.singleOrNull()
                 ?: return@forEach
             result[resolved] = parts[3].trim() to parts[2].trim().lowercase().ifBlank { fallback }
         }
@@ -164,16 +179,5 @@ class CommunityArchive(private val file: File, voice: CommunityVoice) : Communit
             extra.position(end)
         }
         return entry.name
-    }
-
-    private fun readUpTo(input: InputStream, limit: Int): ByteArray {
-        val bytes = ByteArray(limit)
-        var size = 0
-        while (size < limit) {
-            val count = input.read(bytes, size, limit - size)
-            if (count < 0) break
-            size += count
-        }
-        return bytes.copyOf(size)
     }
 }
