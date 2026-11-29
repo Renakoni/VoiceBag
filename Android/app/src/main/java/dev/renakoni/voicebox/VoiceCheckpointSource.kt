@@ -11,16 +11,20 @@ sealed class VoiceCheckpointSource(val backendId: String, val format: VoiceImpor
     internal abstract fun arguments(name: String): Bundle
 
     class GptSoVits(val gpt: Uri, val sovits: Uri, val reference: ReferenceExample? = null,
-        val replace: ModelRef? = null, val gptFilename: String = "", val sovitsFilename: String = "") :
+        val replace: ModelRef? = null, val gptFilename: String = "", val sovitsFilename: String = "",
+        val install: ModelRef? = null) :
         VoiceCheckpointSource("gptsovits", VoiceImport.CHECKPOINT_PAIR, LibraryAction.IMPORT_PAIR) {
         override fun arguments(name: String) = referenceArguments(name, reference).apply {
             require(replace == null || replace.backendId == backendId)
+            require(install == null || install.backendId == backendId && replace == null)
             putString("first", gpt.toString())
             putString("second", sovits.toString())
             putString("id", replace?.modelId)
             putString("variant", replace?.variant)
             putString("firstName", gptFilename)
             putString("secondName", sovitsFilename)
+            putString("newCharacterId", install?.modelId)
+            putString("architectureHint", install?.variant)
         }
     }
 

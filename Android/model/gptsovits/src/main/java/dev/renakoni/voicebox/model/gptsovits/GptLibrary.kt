@@ -9,6 +9,7 @@ import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.requireUi
 import dev.renakoni.voicebox.core.i18n.errorUi
 import dev.renakoni.voicebox.model.gptsovits.checkpoint.*
+import dev.renakoni.voicebox.model.gptsovits.checkpoint.lora.prepareCfmLoraBase
 import java.io.File
 
 class GptEntry : BackendEntry {
@@ -86,6 +87,8 @@ internal class GptLibrary(private val context: Context) : VoiceLibrary {
                 } else CheckpointImporter(root, app::openBackendAsset).import(name,
                     stageGpt = { stageCheckpoint("first", it) }, stageSovits = { stageCheckpoint("second", it) }, progress = ::report,
                     checkCancelled = context::checkCancelled, reference = reference,
+                    prepareLoraBase = { variant -> prepareCfmLoraBase(root, variant, catalog, context, ::reportDownload) },
+                    newCharacterId = arguments.getString("newCharacterId"), architectureHint = arguments.getString("architectureHint"),
                     prepareResources = { variant -> shared.forVoice(variant, context::checkCancelled, ::reportDownload) },
                     replace = arguments.getString("id")?.let { ModelRef("gptsovits", value("variant"), it) },
                     gptFilename = arguments.getString("firstName").orEmpty(), sovitsFilename = arguments.getString("secondName").orEmpty())

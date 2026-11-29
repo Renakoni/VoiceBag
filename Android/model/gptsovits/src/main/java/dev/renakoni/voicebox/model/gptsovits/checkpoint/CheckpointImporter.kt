@@ -5,8 +5,11 @@ import dev.renakoni.voicebox.core.i18n.requireUi
 import dev.renakoni.voicebox.core.i18n.errorUi
 
 import dev.renakoni.voicebox.model.gptsovits.HalfPrecision
+import dev.renakoni.voicebox.model.gptsovits.checkpoint.lora.CfmLora
+import dev.renakoni.voicebox.model.gptsovits.checkpoint.lora.ImportTensor
 import dev.renakoni.voicebox.bridge.ModelRef
 import org.json.JSONObject
+import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -14,7 +17,6 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
-import java.security.MessageDigest
 import java.util.UUID
 
 /** Installs supported GPT-SoVITS checkpoints with the selected mobile graph template. */
@@ -38,6 +40,7 @@ class CheckpointImporter(
         architectureHint: String? = null,
         newCharacterId: String? = null,
         prepareResources: (String) -> Unit = {},
+        prepareLoraBase: (String) -> File = { errorUi(UiText("lora_base_required")) },
     ): Result {
         requireUi(name.isNotBlank() && name.length <= 80) { UiText("voice_name_length") }
         requireUi(newCharacterId == null || newCharacterId.matches(Regex("[a-zA-Z0-9_-]{1,80}"))) { UiText("voice_directory_invalid") }
@@ -68,45 +71,57 @@ class CheckpointImporter(
             val models = File(character, "tts_models").apply { mkdirs() }
             TorchCheckpoint(gptFile).use { gpt ->
                 TorchCheckpoint(sovitsFile).use { sovits ->
-                    architecture = validateArchitecture(gpt, sovits, sovitsFile, architectureHint, checkCancelled)
+                    architecture = validateArchitecture(gpt, sovits)
                     knownTarget?.let { ref -> requireUi(ref.variant == architecture) {
                         UiText("checkpoint_structure_mismatch", ref.variant, architecture)
                     } }
                     progress(UiText("reading_architecture", architecture))
                     manifest = readManifest(architecture, openAsset)
-                    val checkpoints = mapOf("gpt" to gpt, "sovits" to sovits)
-                    val groups = manifest.getJSONArray("groups")
-                    var finalWeightBytes = 0L
-                    // Validate the complete pair before producing any installed weight file.
-                    val tensorsByGroup = List(groups.length()) { g ->
-                        val group = groups.getJSONObject(g)
-                        val entries = group.getJSONArray("tensors")
-                        List(entries.length()) { i ->
-                            checkCancelled()
-                            val entry = entries.getJSONObject(i)
-                            val checkpoint = checkpoints.getValue(entry.getString("checkpoint"))
-                            val tensor = checkpoint.tensor(entry.getString("key"))
-                            val expected = entry.getJSONArray("shape").let { array -> List(array.length()) { array.getLong(it) } }
-                            requireUi(tensor.shape == expected) {
-                                UiText("checkpoint_structure_mismatch", architecture, entry.getString("key"))
-                            }
-                            finalWeightBytes += tensor.elements * Float.SIZE_BYTES
-                            checkpoint to tensor
-                        }
-                    }
-                    prepareResources(architecture)
-                    requireUi(filesRoot.usableSpace >= finalWeightBytes) { UiText("checkpoint_storage_full") }
-                    val writer = TensorWriter()
-                    for (g in tensorsByGroup.indices) {
-                        val group = groups.getJSONObject(g)
-                        // The manifest describes the rounding precision; the graphs read FP32.
-                        val roundToHalf = group.getString("precision") == "fp16"
-                        val filename = weightFilename(group)
-                        progress(UiText("converting_weights", g + 1, groups.length()))
-                        File(models, filename).outputStream().buffered(1024 * 1024).use { output ->
-                            for ((checkpoint, tensor) in tensorsByGroup[g]) {
+                    val hasLora = CfmLora.present(sovits)
+                    val base = if (hasLora) TorchCheckpoint(prepareLoraBase(architecture)) else null
+                    base.use {
+                        val lora = base?.let { CfmLora(sovits, it) }
+                        val checkpoints = mapOf("gpt" to gpt, "sovits" to sovits)
+                        val groups = manifest.getJSONArray("groups")
+                        val sovitsKeys = mutableSetOf<String>()
+                        var finalWeightBytes = 0L
+                        // Validate the complete pair before producing any installed weight file.
+                        val tensorsByGroup = List(groups.length()) { g ->
+                            val group = groups.getJSONObject(g)
+                            val entries = group.getJSONArray("tensors")
+                            List(entries.length()) { i ->
                                 checkCancelled()
-                                checkpoint.open(tensor).use { input -> writer.write(input, output, tensor, roundToHalf, checkCancelled) }
+                                val entry = entries.getJSONObject(i)
+                                val source = entry.getString("checkpoint")
+                                val key = entry.getString("key")
+                                val checkpoint = checkpoints.getValue(source)
+                                if (source == "sovits") sovitsKeys.add(key)
+                                val resolved = if (source == "sovits" && lora != null) lora.resolve(key)
+                                    else ImportTensor(checkpoint, checkpoint.tensor(key))
+                                val tensor = resolved.tensor
+                                val expected = entry.getJSONArray("shape").let { array -> List(array.length()) { array.getLong(it) } }
+                                requireUi(tensor.shape == expected && tensor.elements == entry.getLong("elements")) {
+                                    UiText("checkpoint_structure_mismatch", architecture, entry.getString("key"))
+                                }
+                                finalWeightBytes += tensor.elements * Float.SIZE_BYTES
+                                resolved
+                            }
+                        }
+                        lora?.validateTargets(sovitsKeys)
+                        prepareResources(architecture)
+                        requireUi(filesRoot.usableSpace >= finalWeightBytes) { UiText("checkpoint_storage_full") }
+                        val writer = TensorWriter()
+                        for (g in tensorsByGroup.indices) {
+                            val group = groups.getJSONObject(g)
+                            // The manifest describes the rounding precision; the graphs read FP32.
+                            val roundToHalf = group.getString("precision") == "fp16"
+                            val filename = weightFilename(group)
+                            progress(UiText(if (lora == null) "converting_weights" else "merging_lora_weights", g + 1, groups.length()))
+                            File(models, filename).outputStream().buffered(1024 * 1024).use { output ->
+                                for (tensor in tensorsByGroup[g]) {
+                                    checkCancelled()
+                                    tensor.write(writer, output, roundToHalf, checkCancelled)
+                                }
                             }
                         }
                     }
@@ -164,8 +179,7 @@ class CheckpointImporter(
         return staged
     }
 
-    private fun validateArchitecture(gpt: TorchCheckpoint, sovits: TorchCheckpoint, sovitsFile: File,
-        architectureHint: String?, checkCancelled: () -> Unit): String {
+    private fun validateArchitecture(gpt: TorchCheckpoint, sovits: TorchCheckpoint): String {
         fun config(checkpoint: TorchCheckpoint, key: String) =
             ((checkpoint.root["config"] as? Map<*, *>)?.get(key) as? Map<*, *>)
                 ?: errorUi(UiText("checkpoint_config_missing"))
@@ -175,31 +189,18 @@ class CheckpointImporter(
         val pro = s["upsample_initial_channel"] == 512L
         val expectedG = mapOf("vocab_size" to 1025L, "phoneme_vocab_size" to 732L, "embedding_dim" to 512L,
             "hidden_dim" to 512L, "head" to 16L, "linear_units" to 2048L, "n_layer" to 24L, "EOS" to 1024L)
-        if (sovits.weights.containsKey("cfm.estimator.proj_out.weight")) {
-            val v4 = sovits.isV4Checkpoint(s)
+        val lora = CfmLora.present(sovits)
+        if (sovits.weights.containsKey("cfm.estimator.proj_out.weight") || lora) {
+            // Fine-tuned V4 adapters omit the step embedding; it comes from the V4 base.
+            val v4 = if (lora) s["version"] == "v4" else sovits.isV4Checkpoint(s)
             requireUi(expectedG.all { (k, v) -> g[k] == v } && s["semantic_frame_rate"] == "25hz" &&
                 d["sampling_rate"] == 32000L && d["filter_length"] == 2048L && d["hop_length"] == 640L &&
-                !sovits.root.containsKey("lora_rank") &&
-                (v4 || (!sovits.hasCfmStepEmbedding() && s["version"] !in setOf("v3", "v4", "v5dev")))) {
+                (v4 ||
+                    (!sovits.hasCfmStepEmbedding() && s["version"] !in setOf("v3", "v4", "v5dev") &&
+                        (!lora || s["version"] == "v5turbo")))) {
                 UiText("v5_variant_unsupported")
             }
-            if (v4) return "v4"
-            if (s["version"] != "v5turbo" && architectureHint != "v5turbo") {
-                val digest = MessageDigest.getInstance("SHA-256")
-                sovitsFile.inputStream().use { input ->
-                    val buffer = ByteArray(1024 * 1024)
-                    while (true) {
-                        checkCancelled()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        digest.update(buffer, 0, count)
-                    }
-                }
-                requireUi(hex(digest.digest()) == "287b32a06b7d486f5303ec520468b0728fb01aac8b0f5d86fd5455c9a1d3e022") {
-                    UiText("v5_variant_ambiguous")
-                }
-            }
-            return "v5turbo"
+            return if (v4) "v4" else "v5turbo"
         }
         val expectedS = mapOf("inter_channels" to 192L, "hidden_channels" to 192L, "filter_channels" to 768L,
             "n_heads" to 2L, "n_layers" to 6L, "kernel_size" to 3L, "gin_channels" to 1024L,
@@ -249,6 +250,25 @@ internal class TensorWriter {
     private val bytes = ByteBuffer.allocate(64 * 1024).order(ByteOrder.LITTLE_ENDIAN)
     private val converted = ByteBuffer.allocate(128 * 1024).order(ByteOrder.LITTLE_ENDIAN)
 
+    fun readFloats(input: InputStream, storage: TorchStorage, count: Int): FloatArray {
+        val data = ByteArray(Math.multiplyExact(count, storage.bytesPerElement))
+        DataInputStream(input).readFully(data)
+        val buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        return FloatArray(count) { readValue(buffer, storage.type) }
+    }
+
+    fun writeFloats(values: FloatArray, output: OutputStream, roundToHalf: Boolean) {
+        converted.clear()
+        for (value in values) {
+            writeValue(value, roundToHalf)
+            if (!converted.hasRemaining()) {
+                output.write(converted.array(), 0, converted.position())
+                converted.clear()
+            }
+        }
+        if (converted.position() > 0) output.write(converted.array(), 0, converted.position())
+    }
+
     fun write(input: InputStream, output: OutputStream, tensor: TorchTensor, roundToHalf: Boolean, checkCancelled: () -> Unit) {
         val width = tensor.storage.bytesPerElement
         val needsRounding = roundToHalf && tensor.storage.type != "HalfStorage"
@@ -262,22 +282,31 @@ internal class TensorWriter {
             bytes.clear()
             converted.clear()
             repeat(count / width) {
-                val value = when (tensor.storage.type) {
-                    "HalfStorage" -> HalfPrecision.fp16BitsToFloat(bytes.short.toInt() and 65535)
-                    "BFloat16Storage" -> Float.fromBits((bytes.short.toInt() and 65535) shl 16)
-                    else -> bytes.float
-                }
-                requireUi(value.isFinite()) { UiText("checkpoint_nonfinite") }
-                val stored = if (needsRounding) {
-                    val bits = floatToHalf(value)
-                    requireUi(bits and 0x7c00 != 0x7c00) { UiText("checkpoint_fp16_range") }
-                    HalfPrecision.fp16BitsToFloat(bits)
-                } else value
-                converted.putFloat(stored)
+                writeValue(readValue(bytes, tensor.storage.type), needsRounding)
             }
             output.write(converted.array(), 0, converted.position())
             remaining -= count
         }
+    }
+
+    private fun readValue(buffer: ByteBuffer, storageType: String): Float {
+        val value = when (storageType) {
+            "HalfStorage" -> HalfPrecision.fp16BitsToFloat(buffer.short.toInt() and 65535)
+            "BFloat16Storage" -> Float.fromBits((buffer.short.toInt() and 65535) shl 16)
+            else -> buffer.float
+        }
+        requireUi(value.isFinite()) { UiText("checkpoint_nonfinite") }
+        return value
+    }
+
+    private fun writeValue(value: Float, roundToHalf: Boolean) {
+        requireUi(value.isFinite()) { UiText("checkpoint_nonfinite") }
+        val stored = if (roundToHalf) {
+            val bits = floatToHalf(value)
+            requireUi(bits and 0x7c00 != 0x7c00) { UiText("checkpoint_fp16_range") }
+            HalfPrecision.fp16BitsToFloat(bits)
+        } else value
+        converted.putFloat(stored)
     }
 
     companion object {

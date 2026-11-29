@@ -1,6 +1,6 @@
 package dev.renakoni.voicebox.bridge
 
-enum class VoiceImport { CHECKPOINT_PAIR, RUNTIME_ARCHIVE, QWEN_SAFETENSORS }
+enum class VoiceImport { CHECKPOINT_PAIR, RUNTIME_ARCHIVE, QWEN_SAFETENSORS, GPT_CFM_LORA, GPT_SHARED_CHECKPOINT }
 
 data class BackendCapabilities(
     val languages: List<String>,

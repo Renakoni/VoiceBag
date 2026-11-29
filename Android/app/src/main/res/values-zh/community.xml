@@ -1,0 +1,54 @@
+<resources>
+    <string name="community_voices">社区音色</string>
+    <string name="community_back">返回音色列表</string>
+    <string name="community_search_name">搜索音色名称</string>
+    <string name="community_clear_search">清空搜索</string>
+    <string name="community_category">分类</string>
+    <string name="community_game_blue_archive">蔚蓝档案</string>
+    <string name="community_game_genshin_impact">原神</string>
+    <string name="community_game_nikke">妮姬</string>
+    <string name="community_game_honkai_impact">崩坏三</string>
+    <string name="community_game_arknights">明日方舟</string>
+    <string name="community_game_star_rail">星穹铁道</string>
+    <string name="community_game_azur_lane">碧蓝航线</string>
+    <string name="community_game_zenless_zone_zero">绝区零</string>
+    <string name="community_game_wuthering_waves">鸣潮</string>
+    <string name="community_model">模型</string>
+    <string name="community_language">语言</string>
+    <string name="community_cantonese">粤语</string>
+    <string name="community_all">全部</string>
+    <plurals name="community_results">
+        <item quantity="other">%1$d 个音色</item>
+    </plurals>
+    <string name="community_empty">当前筛选下没有音色。</string>
+    <string name="community_clear_filters">清除筛选</string>
+    <string name="community_reset_filters">重置</string>
+    <string name="community_snapshot">社区目录检查于 %1$s</string>
+    <string name="community_source_label">来源</string>
+    <string name="community_size_label">大小</string>
+    <string name="community_references_label">参考音频</string>
+    <plurals name="community_reference_count">
+        <item quantity="other">%1$d 段（下载后可选）</item>
+    </plurals>
+    <string name="community_reference_none">不包含</string>
+    <string name="community_download">下载 · %1$s</string>
+    <string name="community_downloading">下载中 · %1$d%%</string>
+    <string name="community_preparing">正在准备音色包…</string>
+    <string name="community_weights">模型权重</string>
+    <string name="community_choose_pair">包内有多组权重，请选择要导入的一组。</string>
+    <string name="community_no_reference">包内没有参考音频，请在导入页补充录音和对应原文。</string>
+    <string name="community_add_reference_later">在导入页补充参考音频</string>
+    <string name="community_reference_language_unsupported">当前 GPT-SoVITS 暂不支持此音色包的参考语言。请在导入页补充中文、英文或日文录音及对应原文。</string>
+    <string name="community_continue_import">继续导入</string>
+    <string name="community_retry">重试</string>
+    <string name="community_catalog_failed">社区目录读取失败，请重试。</string>
+    <string name="community_download_failed">下载或读取音色包失败，请检查网络和剩余存储后重试。</string>
+    <string name="community_prepare_failed">参考音频或封面读取失败，请选择其他音频，或在导入页补充。</string>
+    <string name="community_archive_invalid">音色包已损坏或超出支持的大小限制。</string>
+    <string name="community_archive_unsupported">音色包里的权重与目录标注的模型不匹配。</string>
+    <string name="community_pair_missing">未找到同一角色目录下配套的 .ckpt 和 .pth 权重。</string>
+    <string name="community_backend_update_required">请先在模型页更新 GPT-SoVITS，再导入此音色。</string>
+    <string name="community_shared_download">首次导入会下载此语言的共用模型和参考音频包，之后添加音色会复用这些文件。</string>
+    <string name="community_shared_reuse">共用模型已安装，将使用独立参考音频添加此音色。</string>
+    <string name="community_v4_vocoder_required">首次导入 V4 音色时还会安装 V4 声码器。</string>
+</resources>

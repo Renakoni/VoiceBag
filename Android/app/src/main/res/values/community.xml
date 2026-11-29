@@ -1,0 +1,56 @@
+<resources>
+    <string name="community_voices">Community voices</string>
+    <string name="community_back">Back to voices</string>
+    <string name="community_search_name">Search by voice name</string>
+    <string name="community_clear_search">Clear search</string>
+    <string name="community_category">Category</string>
+    <string name="community_game_blue_archive">Blue Archive</string>
+    <string name="community_game_genshin_impact">Genshin Impact</string>
+    <string name="community_game_nikke">GODDESS OF VICTORY: NIKKE</string>
+    <string name="community_game_honkai_impact">Honkai Impact 3rd</string>
+    <string name="community_game_arknights">Arknights</string>
+    <string name="community_game_star_rail">Honkai: Star Rail</string>
+    <string name="community_game_azur_lane">Azur Lane</string>
+    <string name="community_game_zenless_zone_zero">Zenless Zone Zero</string>
+    <string name="community_game_wuthering_waves">Wuthering Waves</string>
+    <string name="community_model">Model</string>
+    <string name="community_language">Language</string>
+    <string name="community_cantonese">Cantonese</string>
+    <string name="community_all">All</string>
+    <plurals name="community_results">
+        <item quantity="one">%1$d voice</item>
+        <item quantity="other">%1$d voices</item>
+    </plurals>
+    <string name="community_empty">No voices match these filters.</string>
+    <string name="community_clear_filters">Clear filters</string>
+    <string name="community_reset_filters">Reset</string>
+    <string name="community_snapshot">Community catalog checked %1$s</string>
+    <string name="community_source_label">Source</string>
+    <string name="community_size_label">Size</string>
+    <string name="community_references_label">Reference audio</string>
+    <plurals name="community_reference_count">
+        <item quantity="one">%1$d clip (select after download)</item>
+        <item quantity="other">%1$d clips (select after download)</item>
+    </plurals>
+    <string name="community_reference_none">None included</string>
+    <string name="community_download">Download · %1$s</string>
+    <string name="community_downloading">Downloading · %1$d%%</string>
+    <string name="community_preparing">Preparing voice package…</string>
+    <string name="community_weights">Weights</string>
+    <string name="community_choose_pair">This package contains multiple weight pairs. Select the pair to import.</string>
+    <string name="community_no_reference">No reference recording is included. Add a recording and its transcript on the import page.</string>
+    <string name="community_add_reference_later">Add a recording on the import page</string>
+    <string name="community_reference_language_unsupported">This voice uses a reference language that GPT-SoVITS does not yet support in this app. Add a Chinese, English or Japanese recording and transcript on the import page.</string>
+    <string name="community_continue_import">Continue to import</string>
+    <string name="community_retry">Retry</string>
+    <string name="community_catalog_failed">Could not read the community catalog. Please retry.</string>
+    <string name="community_download_failed">Could not download or read this package. Check your connection and available storage, then retry.</string>
+    <string name="community_prepare_failed">Could not prepare this reference recording or cover. Choose another recording or add one on the import page.</string>
+    <string name="community_archive_invalid">The voice package is damaged or exceeds the supported limits.</string>
+    <string name="community_archive_unsupported">The package weights do not match the model listed in the catalog.</string>
+    <string name="community_pair_missing">No matching .ckpt and .pth weights were found in the same character directory.</string>
+    <string name="community_backend_update_required">Update GPT-SoVITS in Models to import this voice.</string>
+    <string name="community_shared_download">The first import downloads the shared model for this language and the reference audio bundle. Later voices reuse these files.</string>
+    <string name="community_shared_reuse">The shared model is installed. This adds a voice with its own reference recording.</string>
+    <string name="community_v4_vocoder_required">The first V4 import also installs the V4 vocoder.</string>
+</resources>

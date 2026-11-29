@@ -67,7 +67,7 @@
     <string name="checkpoint_zip_required">Select a .ckpt or .pth weight file in PyTorch ZIP format.</string>
     <string name="checkpoint_format_unsupported">This weight file format is not supported.</string>
     <string name="checkpoint_config_missing">The model configuration is missing. Select complete weights exported by GPT-SoVITS.</string>
-    <string name="v5_variant_unsupported">Supported diffusion checkpoints are V4 and V5 Turbo full weights.</string>
+    <string name="v5_variant_unsupported">This diffusion checkpoint does not match the supported V4 or V5 Turbo architecture.</string>
     <string name="v5_variant_ambiguous">These V5 weights lack a Dev/Turbo identifier. Use standard V5 Turbo weights.</string>
     <string name="v2_variant_unsupported">Select complete V2 Pro or V2 ProPlus weights. Standard V2, diffusion models, and LoRA weights are not supported.</string>
     <string name="checkpoint_truncated">The weight file is truncated.</string>
@@ -503,7 +503,12 @@
     <string name="settings_acoustic">Acoustic synthesis</string>
     <string name="sampling_steps">Sampling steps</string>
     <string name="model_v4">V4</string>
-    <string name="model_v4_lora">V4 LoRA (unsupported)</string>
+    <string name="model_v4_lora">V4 LoRA</string>
     <string name="pack_gpt_v4_vocoder">V4 vocoder</string>
     <string name="pack_gpt_v45_vocoder">V 4/5 vocoders</string>
+    <string name="model_v5_turbo_lora">V5 Turbo LoRA</string>
+    <string name="downloading_lora_base">Downloading the LoRA base checkpoint · %1$d%%</string>
+    <string name="merging_lora_weights">Merging and converting weights (%1$d/%2$d)…</string>
+    <string name="lora_base_required">A matching base checkpoint is required to merge these LoRA weights.</string>
+    <string name="lora_structure_unsupported">These LoRA weights do not match the model attention layers. Check the architecture and A/B weight pairs.</string>
 </resources>

@@ -174,6 +174,18 @@ private fun preferredMirror(urls: List<String>, checkCancelled: () -> Unit): Int
 
 internal data class BridgePart(val url: String, val bytes: Long)
 
+fun downloadSizedFile(url: String, bytes: Long, target: File, context: GenerationContext,
+    progress: (Int) -> Unit) {
+    try {
+        context.run { stageBridgePart(BridgePart(url, bytes), target, null, context::checkCancelled, progress) }
+        context.checkCancelled()
+    } catch (error: Exception) {
+        target.delete()
+        context.checkCancelled()
+        throw error
+    }
+}
+
 internal fun stageBridgePart(part: BridgePart, target: File, local: File?, checkCancelled: () -> Unit, progress: (Int) -> Unit) {
     prepareDownloadTarget(target, part.bytes)
     fun copy(input: java.io.InputStream) {

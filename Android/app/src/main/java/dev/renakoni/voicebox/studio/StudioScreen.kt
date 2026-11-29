@@ -5,6 +5,7 @@ package dev.renakoni.voicebox.studio
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.studio.community.CommunityVoicesPage
 import kotlinx.coroutines.delay
 
 import androidx.activity.compose.BackHandler
@@ -57,7 +58,7 @@ internal enum class StudioTab(val label: Int) : StudioDestination {
 }
 
 private enum class StudioDetail : StudioDestination {
-    PICKER, VOICE_EDITOR, CHECKPOINT_EDITOR, ABOUT,
+    PICKER, VOICE_EDITOR, CHECKPOINT_EDITOR, COMMUNITY, ABOUT,
 }
 
 private data class StudioPage(
@@ -84,6 +85,7 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
         showingAbout -> StudioPage(StudioDetail.ABOUT)
         vm.checkpointDraft != null -> StudioPage(StudioDetail.CHECKPOINT_EDITOR, checkpoint = vm.checkpointDraft)
         vm.draft != null -> StudioPage(StudioDetail.VOICE_EDITOR, voice = vm.draft)
+        vm.community.visible && vm.canBrowseCommunity -> StudioPage(StudioDetail.COMMUNITY)
         vm.choosingVoice -> StudioPage(StudioDetail.PICKER)
         else -> StudioPage(vm.tab)
     }
@@ -94,6 +96,7 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
         else if (vm.recordingMs != null) vm.cancelReferenceRecording()
         else if (vm.checkpointDraft != null) vm.closeCheckpointImport()
         else if (vm.draft != null) vm.closeEditor()
+        else if (vm.community.visible) { if (!vm.fileBusy && !vm.importing) vm.community.back() }
         else if (vm.choosingVoice) vm.closeVoicePicker() else vm.tab = StudioTab.CREATE
     }
     Scaffold(
@@ -148,6 +151,7 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
                         pickCheckpoint, pickReference, recordReference, pickAvatar, takeAvatarPhoto, Modifier.fillMaxWidth())
                     StudioDetail.VOICE_EDITOR -> VoiceEditor(vm, requireNotNull(target.voice), pickReference,
                         recordReference, pickAvatar, takeAvatarPhoto, Modifier.fillMaxWidth())
+                    StudioDetail.COMMUNITY -> CommunityVoicesPage(vm, Modifier.fillMaxWidth())
                     StudioDetail.PICKER -> VoicePickerPage(vm, Modifier.fillMaxWidth())
                     StudioTab.CREATE -> CreatePage(vm, saveAudio, shareAudio, sendQqAudio, pickRuntimePackage, Modifier.fillMaxWidth())
                     StudioTab.VOICES -> VoicesPage(vm, Modifier.fillMaxWidth())
@@ -161,12 +165,15 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
 }
 
 @Composable
-internal fun PageHeader(title: String) {
+internal fun PageHeader(title: String, action: (@Composable () -> Unit)? = null) {
     // A plain editorial title rather than an app bar: same 64dp footprint, more presence.
     Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 24.dp).padding(top = 18.dp, bottom = 10.dp),
         contentAlignment = Alignment.BottomStart) {
-        Text(title, Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-0.3).sp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-0.3).sp))
+            action?.invoke()
+        }
     }
 }
 

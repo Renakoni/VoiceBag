@@ -67,7 +67,7 @@
     <string name="checkpoint_zip_required">请选择 PyTorch ZIP 格式的 .ckpt / .pth 权重。</string>
     <string name="checkpoint_format_unsupported">不支持此权重文件格式。</string>
     <string name="checkpoint_config_missing">模型缺少结构配置，请选择 GPT-SoVITS 导出的完整权重。</string>
-    <string name="v5_variant_unsupported">当前支持 V4 和 V5 Turbo 完整权重。</string>
+    <string name="v5_variant_unsupported">此扩散模型的权重结构与支持的 V4 或 V5 Turbo 不匹配。</string>
     <string name="v5_variant_ambiguous">此权重属于 V5 结构，但无法确认是 Dev 还是 Turbo 版本；请使用标准 V5 Turbo 模型。</string>
     <string name="v2_variant_unsupported">当前支持标准 V2Pro / V2ProPlus 完整模型；普通 V2、扩散模型和 LoRA 暂不支持。</string>
     <string name="checkpoint_truncated">权重文件已截断。</string>
@@ -498,7 +498,12 @@
     <string name="settings_acoustic">声学合成</string>
     <string name="sampling_steps">采样步数</string>
     <string name="model_v4">V4</string>
-    <string name="model_v4_lora">V4 LoRA（暂不支持）</string>
+    <string name="model_v4_lora">V4 LoRA</string>
     <string name="pack_gpt_v4_vocoder">V4 声码器</string>
     <string name="pack_gpt_v45_vocoder">V 4/5 声码器</string>
+    <string name="model_v5_turbo_lora">V5 Turbo LoRA</string>
+    <string name="downloading_lora_base">正在下载 LoRA 底模 · %1$d%%</string>
+    <string name="merging_lora_weights">正在合并并转换权重（%1$d/%2$d）…</string>
+    <string name="lora_base_required">合并此 LoRA 权重需要对应的底模。</string>
+    <string name="lora_structure_unsupported">LoRA 权重与模型的注意力层不匹配，请检查模型版本和 A/B 权重是否配套。</string>
 </resources>

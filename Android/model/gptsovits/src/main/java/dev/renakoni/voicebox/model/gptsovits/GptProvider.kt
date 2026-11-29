@@ -27,7 +27,8 @@ class GptProvider(
     private val deviceAcceleration = DeviceAcceleration(context)
     override val capabilities = BackendCapabilities(
         listOf("zh", "ja", "en"),
-        setOf(VoiceImport.CHECKPOINT_PAIR, VoiceImport.RUNTIME_ARCHIVE),
+        setOf(VoiceImport.CHECKPOINT_PAIR, VoiceImport.RUNTIME_ARCHIVE, VoiceImport.GPT_CFM_LORA,
+            VoiceImport.GPT_SHARED_CHECKPOINT),
     )
     override fun languageError(language: String, text: String) = LanguageNormalizer.scriptError(language, text)
     override val supportsWarmup = true

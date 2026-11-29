@@ -106,6 +106,7 @@ tests/parity/.tmp/
 # Only build tools needed by the Android distribution are published.
 /tools/*
 !/tools/verify_backend_boundaries.py
+!/tools/build_community_catalog.py
 !/tools/build_ort_webgpu.ps1
 !/tools/package_ort_runtime.py
 !/tools/ort-build-requirements.txt

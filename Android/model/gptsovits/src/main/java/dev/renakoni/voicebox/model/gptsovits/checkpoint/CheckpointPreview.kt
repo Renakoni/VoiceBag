@@ -3,11 +3,11 @@ package dev.renakoni.voicebox.model.gptsovits.checkpoint
 import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.requireUi
 import dev.renakoni.voicebox.core.i18n.errorUi
+import dev.renakoni.voicebox.model.gptsovits.checkpoint.lora.CfmLora
 
 import android.content.Context
 import android.net.Uri
 import java.io.File
-import java.security.MessageDigest
 
 /** Read only the header and, for unmarked community checkpoints, tensor metadata. */
 object CheckpointPreview {
@@ -31,7 +31,11 @@ object CheckpointPreview {
                 TorchCheckpoint(File("/proc/self/fd/${descriptor.fd}")).use { checkpoint ->
                     val config = (checkpoint.root["config"] as? Map<*, *>)?.get("model") as? Map<*, *>
                     when {
-                        checkpoint.root.containsKey("lora_rank") -> "lora"
+                        CfmLora.present(checkpoint) -> when (config?.get("version")) {
+                            "v4" -> "v4-lora"
+                            "v5turbo" -> "v5turbo-lora"
+                            else -> "lora"
+                        }
                         config != null && checkpoint.isV4Checkpoint(config) -> "v4"
                         checkpoint.hasCfmStepEmbedding() -> "v5dev"
                         checkpoint.weights.containsKey("cfm.estimator.proj_out.weight") ->
@@ -49,19 +53,12 @@ object CheckpointPreview {
         requireUi(prefix.size >= 4 && prefix[2] == 3.toByte() && prefix[3] == 4.toByte()) {
             UiText("checkpoint_complete_required")
         }
-        // Upstream process_ckpt.py fingerprints the first 8192 bytes of official weights.
-        val hash = MessageDigest.getInstance("MD5").digest(prefix).joinToString("") { "%02x".format(it) }
-        val official = mapOf(
-            "c7e9fce2223f3db685cdfa1e6368728a" to "v2Pro",
-            "66b313e39455b57ab1b0bc0b239c9d0a" to "v2ProPlus",
-            "c4ce1f839a0d271e41963f9fb16ade76" to "v5dev",
-            "6bc5cb2a195cc8ec22b2e723cd4d6f47" to "v5turbo",
-        )
-        return official[hash] ?: when (prefix.copyOfRange(0, 2).toString(Charsets.US_ASCII)) {
+        return when (prefix.copyOfRange(0, 2).toString(Charsets.US_ASCII)) {
             "04" -> "v4-lora"
             "05" -> "v2Pro"
             "06" -> "v2ProPlus"
-            "07", "08" -> "lora"
+            "07" -> "lora"
+            "08" -> "v5turbo-lora"
             "PK" -> null
             else -> "unsupported"
         }

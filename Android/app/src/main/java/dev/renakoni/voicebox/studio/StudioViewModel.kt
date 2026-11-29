@@ -10,6 +10,9 @@ import dev.renakoni.voicebox.ImportedVoice
 import dev.renakoni.voicebox.core.BridgePackage
 import dev.renakoni.voicebox.core.BridgeInstallState
 import dev.renakoni.voicebox.core.OfficialDownloadState
+import dev.renakoni.voicebox.core.community.CommunityVoice
+import dev.renakoni.voicebox.studio.community.CommunityBrowser
+import dev.renakoni.voicebox.studio.community.CommunitySelection
 import dev.renakoni.voicebox.VoiceBoxApplication
 
 import dev.renakoni.voicebox.R
@@ -100,6 +103,20 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val needsModel get() = bridgeStates?.values?.any { it.usable } != true
     private fun providerFor(type: VoiceImport) = capabilities.entries.firstOrNull { type in it.value.imports }?.key
     internal val checkpointFormats get() = CheckpointFormat.entries.filter { providerFor(it.capability) != null }
+    internal val community = CommunityBrowser(app, viewModelScope)
+    internal val canBrowseCommunity get() = bridgeStates?.get("gptsovits")?.usable == true &&
+        resourcePacks["gptsovits"].orEmpty().any { it.id == "common" && it.installed } &&
+        CheckpointFormat.GPT in checkpointFormats
+    internal val communityReferenceLanguages get() = capabilities["gptsovits"]?.languages.orEmpty()
+    internal fun canImportCommunity(voice: CommunityVoice): Boolean {
+        val imports = capabilities["gptsovits"]?.imports.orEmpty()
+        return when {
+            voice.weightType == "lora" -> VoiceImport.GPT_CFM_LORA in imports
+            voice.preset != null -> VoiceImport.GPT_SHARED_CHECKPOINT in imports || communitySharedModel(voice) != null
+            voice.architecture == "v4" -> officialModels.any { it.ref.backendId == "gptsovits" && it.ref.variant == "v4" }
+            else -> true
+        }
+    }
     private val importProvider get() = checkpointDraft?.let { it.editingRef?.backendId ?: providerFor(it.format.capability) }
         ?.let(modelsRepository::provider)
     fun variantLabel(ref: ModelRef): UiText {
@@ -207,7 +224,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         referenceRecordingError(UiText(R.string.recording_interrupted))
     }
     val selectedVoice get() = voices.firstOrNull { it.id == selectedId }
-    val busy get() = state.busy || pendingRequest != null || importing ||
+    val busy get() = state.busy || pendingRequest != null || importing || community.working ||
         (officialDownload.requestId != null && !officialDownload.finished) || streamPreview != null
     val backend get() = if (gpuEnabled && ExecutionBackend.WEBGPU in availableBackends) ExecutionBackend.WEBGPU else ExecutionBackend.CPU
     val selectedRuntimeUnsupported get() = selectedVoice?.model?.let { backendModes[it.backendId]?.isEmpty() } == true &&
@@ -367,6 +384,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 mingVoiceWeights = data.mingVoiceWeights
                 qwenVoiceWeights = data.qwenVoiceWeights
                 capabilities = data.capabilities
+                if (!canBrowseCommunity) community.close()
                 restoreVoiceSelection()
                 syncDefaults()
             } catch (error: Exception) {
@@ -796,6 +814,131 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         importMessage = null
     }
 
+    internal fun openCommunity() {
+        if (canBrowseCommunity && !busy && !fileBusy) community.open()
+    }
+
+    internal fun beginCommunityImport(selection: CommunitySelection) {
+        if (!canBrowseCommunity || fileBusy) return
+        if (!canImportCommunity(selection.voice)) return
+        if (selection.reference != null && selection.reference.language !in communityReferenceLanguages) {
+            notify(UiText(R.string.community_reference_language_unsupported))
+            return
+        }
+        fileBusy = true
+        viewModelScope.launch {
+            var audioPath = ""
+            var avatarPath = ""
+            try {
+                val milliseconds = withContext(Dispatchers.IO) {
+                    selection.audio?.let { source ->
+                        val target = File(referenceRoot, "draft-${UUID.randomUUID()}.${source.extension}")
+                        audioPath = target.absolutePath
+                        source.copyTo(target)
+                    }
+                    avatarPath = selection.cover?.let { avatars.import(Uri.fromFile(it)) }.orEmpty()
+                    if (audioPath.isEmpty()) 0L else duration(audioPath)
+                }
+                val name = selection.voice.displayName(app.resources.configuration.locales[0].language)
+                checkpointDraft = CheckpointDraft(CheckpointFormat.GPT, name = name.take(80),
+                    first = Uri.fromFile(selection.gpt), second = Uri.fromFile(selection.sovits),
+                    firstName = selection.pair.gpt.substringAfterLast('/'), secondName = selection.pair.sovits.substringAfterLast('/'),
+                    audioPath = audioPath, audioName = selection.reference?.path?.substringAfterLast('/').orEmpty(),
+                    transcript = selection.reference?.transcript.orEmpty(), durationMs = milliseconds,
+                    referenceLanguage = selection.reference?.language ?: "auto", avatarPath = avatarPath)
+                checkpointError = null
+                checkpointRecognition = UiText.literal(selection.voice.modelLabel)
+                importMessage = null
+            } catch (error: Exception) {
+                deleteDraftFile(audioPath)
+                avatars.discard(avatarPath)
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                notify(error.userText() ?: UiText(R.string.community_prepare_failed))
+            } finally { fileBusy = false }
+        }
+    }
+
+    internal fun communitySharedModel(voice: CommunityVoice): ModelRef? {
+        val preset = voice.preset ?: return null
+        return cloneModels.firstOrNull { it.ref == ModelRef("gptsovits", "v2ProPlus", preset.model.id) }?.ref
+    }
+
+    internal fun cancelCommunityImport() {
+        if (importing) state.requestId?.let { service?.cancelGeneration(it) }
+    }
+
+    internal fun beginCommunityPreset(voice: CommunityVoice) {
+        if (!canBrowseCommunity || !canImportCommunity(voice) || busy || fileBusy || voice.language !in communityReferenceLanguages) return
+        val preset = voice.preset ?: return
+        val installed = communitySharedModel(voice)
+        community.preparePreset(voice, installed == null) { files ->
+            fileBusy = true
+            viewModelScope.launch {
+                val reference = File(referenceRoot, "draft-${UUID.randomUUID()}.flac")
+                try {
+                    val milliseconds = withContext(Dispatchers.IO) {
+                        files.audio.copyTo(reference)
+                        duration(reference.absolutePath)
+                    }
+                    fun openEditor(ref: ModelRef) {
+                        val name = voice.displayName(app.resources.configuration.locales[0].language)
+                        draft = VoiceDraft(name = (name.take(64) + " · " + languageName(app.resources, voice.language)).take(80),
+                            modelRef = ref, audioPath = reference.absolutePath, audioName = "reference.flac",
+                            transcript = preset.transcript, durationMs = milliseconds, referenceLanguage = voice.language)
+                        editorError = null
+                        community.close()
+                    }
+                    if (installed != null) {
+                        openEditor(installed)
+                    } else {
+                        importing = true
+                        importMessage = UiText(R.string.model_reading)
+                        val source = VoiceCheckpointSource.GptSoVits(Uri.fromFile(requireNotNull(files.gpt)),
+                            Uri.fromFile(requireNotNull(files.sovits)), gptFilename = preset.model.gpt.path.substringAfterLast('/'),
+                            sovitsFilename = preset.model.sovits.path.substringAfterLast('/'),
+                            install = ModelRef("gptsovits", "v2ProPlus", preset.model.id))
+                        val accepted = service?.importVoiceCheckpoint(preset.model.name, source,
+                            onProgress = { importMessage = it }, onComplete = { result ->
+                                result.onSuccess { imported ->
+                                    viewModelScope.launch {
+                                        try {
+                                            refreshResources()
+                                            resourceUpdates?.join()
+                                            openEditor(imported.ref)
+                                        } catch (failure: Exception) {
+                                            reference.delete()
+                                            if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                            notify(failure.userText() ?: UiText(R.string.community_prepare_failed))
+                                        } finally {
+                                            importing = false
+                                            importMessage = null
+                                        }
+                                    }
+                                }.onFailure { failure ->
+                                    importing = false
+                                    importMessage = null
+                                    reference.delete()
+                                    notify(failure.userText() ?: UiText(R.string.checkpoint_import_failed))
+                                }
+                            }) == true
+                        if (!accepted) {
+                            importing = false
+                            importMessage = null
+                            reference.delete()
+                            notify(UiText(R.string.service_disconnected))
+                        }
+                    }
+                } catch (failure: Exception) {
+                    reference.delete()
+                    importing = false
+                    importMessage = null
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    notify(failure.userText() ?: UiText(R.string.community_prepare_failed))
+                } finally { fileBusy = false }
+            }
+        }
+    }
+
     fun beginEditVoice(voice: StudioVoice) {
         if (busy || fileBusy) return
         if (voice.builtIn && VoiceImport.CHECKPOINT_PAIR !in capabilities[voice.model.backendId]?.imports.orEmpty()) {
@@ -933,6 +1076,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             result.onSuccess { imported ->
                 deleteDraftFile(value.audioPath)
                 checkpointDraft = null
+                community.close()
                 importMessage = null
                 selectedId = defaultVoiceId(imported.ref)
                 store.selectedId = selectedId
@@ -1031,6 +1175,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             ?: errorUi(UiText(R.string.audio_duration_failed))
     }
     override fun onCleared() {
+        community.dispose(importing)
         if (pendingRequest?.streamDirectory != null) cancel()
         pendingRequest = null
         streamAudio.close()

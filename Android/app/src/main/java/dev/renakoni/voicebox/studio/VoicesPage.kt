@@ -66,7 +66,13 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
             }
             return@Column
         }
-        PageHeader(resources.getString(R.string.my_voices))
+        if (vm.canBrowseCommunity) {
+            PageHeader(resources.getString(R.string.my_voices)) {
+                IconButton(onClick = vm::openCommunity, enabled = !vm.busy && !vm.fileBusy) {
+                    Icon(painterResource(R.drawable.ic_storefront), resources.getString(R.string.community_voices))
+                }
+            }
+        } else PageHeader(resources.getString(R.string.my_voices))
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 8.dp).height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StudioButton(onClick = { vm.beginVoice() }, enabled = vm.cloneModels.isNotEmpty() && !vm.loading && !vm.busy && !vm.fileBusy,
