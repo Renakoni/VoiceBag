@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import zipfile
 
-VERSION = 10
+VERSION = 11
 CONTRACT = 2  # Bump only when this bridge needs a different host interface.
 MIN_APP_VERSION_CODE = 16
 

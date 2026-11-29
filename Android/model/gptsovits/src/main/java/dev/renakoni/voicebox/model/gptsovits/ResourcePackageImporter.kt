@@ -68,10 +68,10 @@ internal class ResourcePackageImporter(private val filesRoot: File, private val 
             }
             val source = File(stage, "RuntimeAssets")
             val target = File(filesRoot, "RuntimeAssets")
-            val hasVocoder = File(source, "v5-vocoder").exists()
+            val includedVocoders = vocoderPacks.filter { File(source, it).exists() }
             val required = RuntimeAssetRepository.requiredFiles +
                 OfficialLanguageAssets.requiredFiles(File(source, "language_frontends/english/external").isDirectory) +
-                if (hasVocoder) managedPaths.filter { it.startsWith("v5-vocoder/") } else emptyList()
+                managedPaths.filter { it.substringBefore('/') in includedVocoders }
             val missing = required.filter { (imported[it]?.bytes ?: 0L) == 0L }
             requireUi(missing.isEmpty()) { UiText("resource_missing_files", missing.joinToString(", ")) }
             val weightBytes = imported.getValue(RuntimeAssetRepository.HUBERT_FP16).bytes
@@ -79,8 +79,11 @@ internal class ResourcePackageImporter(private val filesRoot: File, private val 
                 UiText("download_size_mismatch")
             }
             val pins = JSONObject()
-            if (!hasVocoder) readPins(target).filterKeys { it.startsWith("v5-vocoder/") }.forEach { (name, pin) ->
-                pins.put(name, pin.toJson())
+            val retainedVocoders = vocoderPacks - includedVocoders
+            if (retainedVocoders.isNotEmpty()) {
+                readPins(target).forEach { (name, pin) ->
+                    if (name.substringBefore('/') in retainedVocoders) pins.put(name, pin.toJson())
+                }
             }
             imported.forEach { (name, pin) -> pins.put(name, pin.toJson()) }
             File(source, LOCAL_LOCK).writeText(pins.toString())
@@ -101,6 +104,7 @@ internal class ResourcePackageImporter(private val filesRoot: File, private val 
     companion object {
         private const val LOCAL_LOCK = ".imported-runtime.json"
         private const val IMPORT_STAGE = ".gpt-packages/archive-import"
+        private val vocoderPacks = setOf(GptSharedResources.V4_VOCODER, GptSharedResources.VOCODER)
 
         private fun FilePin.toJson() = JSONObject().put("bytes", bytes).put("sha256", sha256)
 
@@ -181,11 +185,12 @@ internal class ResourcePackageImporter(private val filesRoot: File, private val 
                     Files.move(previous.toPath(), target.toPath(), ATOMIC_MOVE)
                 } else {
                     check(Files.isDirectory(target.toPath(), NOFOLLOW_LINKS)) { "Invalid resource directory" }
-                    // A common-only ZIP reuses the installed vocoder in place on the same volume.
-                    val vocoder = File(target, "v5-vocoder")
-                    val saved = File(previous, "v5-vocoder")
-                    if (!Files.exists(vocoder.toPath(), NOFOLLOW_LINKS) && Files.isDirectory(saved.toPath(), NOFOLLOW_LINKS)) {
-                        Files.move(saved.toPath(), vocoder.toPath(), ATOMIC_MOVE)
+                    for (id in vocoderPacks) {
+                        val vocoder = File(target, id).toPath()
+                        val saved = File(previous, id).toPath()
+                        if (!Files.exists(vocoder, NOFOLLOW_LINKS) && Files.isDirectory(saved, NOFOLLOW_LINKS)) {
+                            Files.move(saved, vocoder, ATOMIC_MOVE)
+                        }
                     }
                 }
             }
