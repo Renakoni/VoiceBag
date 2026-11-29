@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -59,6 +60,7 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     var officialExpanded by rememberSaveable { mutableStateOf(true) }
     var browsingMing by rememberSaveable { mutableStateOf(false) }
+    var deletingVoiceId by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxHeight()) {
         if (vm.needsModel && !vm.modelPreview) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -148,9 +150,17 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
                     onClick = { vm.select(voice); vm.tab = StudioTab.CREATE },
                     avatar = { RingedAvatar(voice.name, voice.avatarPath, selected, dim = !available) },
                     trailing = {
-                        if (!voice.builtIn || vm.acceptsReference(voice.model)) IconButton(onClick = { vm.beginEditVoice(voice) }, enabled = !vm.busy && !vm.fileBusy) {
-                            Icon(Icons.Outlined.Edit, resources.getString(R.string.edit_named_voice, voice.name),
-                                Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!voice.builtIn || vm.acceptsReference(voice.model)) {
+                                IconButton(onClick = { vm.beginEditVoice(voice) }, enabled = !vm.busy && !vm.fileBusy) {
+                                    Icon(Icons.Outlined.Edit, resources.getString(R.string.edit_named_voice, voice.name),
+                                        Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                                }
+                            }
+                            IconButton(onClick = { deletingVoiceId = voice.id }, enabled = !vm.busy && !vm.fileBusy && !vm.loading) {
+                                Icon(Icons.Outlined.Delete, resources.getString(R.string.delete_voice),
+                                    Modifier.size(20.dp), tint = colors.error)
+                            }
                         }
                     }) {
                     Text(voice.name, style = MaterialTheme.typography.titleMedium,
@@ -170,7 +180,27 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
                 }
             }
         }
+        otherVoices.firstOrNull { it.id == deletingVoiceId }?.let { voice ->
+            DeleteVoiceDialog(voice.name, enabled = !vm.busy && !vm.fileBusy && !vm.loading,
+                onDismiss = { deletingVoiceId = null }, onDelete = {
+                    deletingVoiceId = null
+                    vm.deleteVoice(voice)
+                })
+        }
     }
+}
+
+@Composable
+internal fun DeleteVoiceDialog(name: String, enabled: Boolean, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    val resources = LocalResources.current
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(resources.getString(R.string.delete_voice_confirmation, name)) },
+        confirmButton = {
+            TextButton(onClick = onDelete, enabled = enabled) {
+                Text(resources.getString(R.string.delete), color = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(resources.getString(R.string.keep)) } })
 }
 
 @Composable
@@ -298,12 +328,32 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
     download: () -> Unit, cancel: () -> Unit, remove: () -> Unit) {
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
-    val downloading = status?.running == true
     var removing by remember { mutableStateOf(false) }
-    when {
-        downloading -> IconButton(onClick = cancel) {
+    if (installed && status?.running != true) {
+        IconButton(onClick = { removing = true }, enabled = enabled) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(colors.error.copy(alpha = .14f)),
+                contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Close, resources.getString(R.string.model_remove_part, name),
+                    Modifier.size(18.dp), tint = colors.error)
+            }
+        }
+    } else {
+        VoiceDownloadAction(name, enabled, status?.running == true, status?.percent, download, cancel)
+    }
+    if (removing) RemoveModelPartDialog(name, enabled, onDismiss = { removing = false }, onConfirm = {
+        removing = false
+        remove()
+    })
+}
+
+@Composable
+internal fun VoiceDownloadAction(name: String, enabled: Boolean, downloading: Boolean, percent: Int?,
+    download: () -> Unit, cancel: () -> Unit) {
+    val resources = LocalResources.current
+    val colors = MaterialTheme.colorScheme
+    if (downloading) {
+        IconButton(onClick = cancel) {
             Box(contentAlignment = Alignment.Center) {
-                val percent = status.percent
                 if (percent == null) CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 2.dp,
                     trackColor = colors.outlineVariant)
                 else CircularProgressIndicator(progress = { percent / 100f }, modifier = Modifier.size(30.dp),
@@ -311,14 +361,8 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
                 Icon(Icons.Default.Close, resources.getString(R.string.cancel_download), Modifier.size(14.dp))
             }
         }
-        installed -> IconButton(onClick = { removing = true }, enabled = enabled) {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(colors.error.copy(alpha = .14f)),
-                contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Close, resources.getString(R.string.model_remove_part, name),
-                    Modifier.size(18.dp), tint = colors.error)
-            }
-        }
-        else -> IconButton(onClick = download, enabled = enabled) {
+    } else {
+        IconButton(onClick = download, enabled = enabled) {
             Box(Modifier.size(32.dp).border(1.dp, colors.outline.copy(alpha = .55f), CircleShape),
                 contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_download), resources.getString(R.string.download_named_model, name),
@@ -326,8 +370,4 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
             }
         }
     }
-    if (removing) RemoveModelPartDialog(name, enabled, onDismiss = { removing = false }, onConfirm = {
-        removing = false
-        remove()
-    })
 }

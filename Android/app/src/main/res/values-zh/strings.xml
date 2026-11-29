@@ -503,6 +503,9 @@
     <string name="pack_gpt_v45_vocoder">V 4/5 声码器</string>
     <string name="model_v5_turbo_lora">V5 Turbo LoRA</string>
     <string name="downloading_lora_base">正在下载 LoRA 底模 · %1$d%%</string>
+    <string name="downloading_gpt_common">正在下载 GPT-SoVITS 通用资源</string>
+    <string name="downloading_gpt_v4_vocoder">正在下载 V4 声码器</string>
+    <string name="downloading_gpt_v5_vocoder">正在下载 V5 Turbo 声码器</string>
     <string name="merging_lora_weights">正在合并并转换权重（%1$d/%2$d）…</string>
     <string name="lora_base_required">合并此 LoRA 权重需要对应的底模。</string>
     <string name="lora_structure_unsupported">LoRA 权重与模型的注意力层不匹配，请检查模型版本和 A/B 权重是否配套。</string>

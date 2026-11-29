@@ -58,6 +58,15 @@ internal fun StatusTag(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+@Composable
+internal fun RoundedProgress(percent: Int?, modifier: Modifier = Modifier) {
+    val track = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f)
+    val shaped = modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+    if (percent == null) LinearProgressIndicator(shaped, trackColor = track, gapSize = 0.dp)
+    else LinearProgressIndicator(progress = { percent / 100f }, modifier = shaped, trackColor = track,
+        gapSize = 0.dp, drawStopIndicator = {})
+}
+
 /** Rounded tile that frames a glyph; used as the leading mark of a model family. */
 @Composable
 internal fun GlyphTile(modifier: Modifier = Modifier, size: Dp = 40.dp, content: @Composable BoxScope.() -> Unit) {

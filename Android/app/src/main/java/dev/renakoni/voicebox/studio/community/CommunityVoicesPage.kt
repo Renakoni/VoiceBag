@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -66,13 +65,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.core.community.CommunityVoice
+import dev.renakoni.voicebox.studio.RoundedProgress
 import dev.renakoni.voicebox.studio.SectionLabel
 import dev.renakoni.voicebox.studio.StudioButton
 import dev.renakoni.voicebox.studio.StudioButtonStyle
 import dev.renakoni.voicebox.studio.StudioCard
 import dev.renakoni.voicebox.studio.StudioViewModel
+import dev.renakoni.voicebox.studio.VoiceDownloadAction
+import dev.renakoni.voicebox.studio.communityLanguageName
 import dev.renakoni.voicebox.studio.groupedShape
-import dev.renakoni.voicebox.studio.languageName
 
 private const val Tabular = "tnum"
 
@@ -115,7 +116,7 @@ internal fun CommunityVoicesPage(vm: StudioViewModel, modifier: Modifier) {
                     keyboard?.hide()
                     browser.back()
                 },
-                enabled = !vm.fileBusy && !vm.importing,
+                enabled = !browser.working && !vm.fileBusy && !vm.importing,
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, resources.getString(R.string.community_back))
             }
@@ -311,8 +312,8 @@ private fun CommunityVoiceList(
             }
             itemsIndexed(filtered, key = { _, voice -> voice.id }) { index, voice ->
                 CommunityVoiceRow(
+                    vm = vm,
                     voice = voice,
-                    cache = browser.avatars,
                     shape = groupedShape(index, filtered.size),
                     enabled = !vm.busy && !vm.fileBusy,
                     onClick = { onSelectVoice(voice) },
@@ -400,19 +401,21 @@ private fun CommunitySearchBar(
 
 @Composable
 private fun CommunityVoiceRow(
+    vm: StudioViewModel,
     voice: CommunityVoice,
-    cache: CommunityAvatarCache,
     shape: androidx.compose.ui.graphics.Shape,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
     val resources = LocalResources.current
-    val context = LocalContext.current
+    val browser = vm.community
+    val downloads = browser.downloads
+    val download = downloads.state(voice)
+    val downloading = downloads.activeId == voice.id
     val colors = MaterialTheme.colorScheme
     val name = voice.displayName(resources.configuration.locales[0].language)
     val languageLabel = communityLanguageName(resources, voice.language)
     val subtitle = "${communityCategoryName(resources, voice.category)} · ${voice.modelLabel}"
-    val sizeText = Formatter.formatShortFileSize(context, voice.bytes)
 
     Row(
         Modifier.fillMaxWidth().padding(bottom = 2.dp)
@@ -425,7 +428,7 @@ private fun CommunityVoiceRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CommunityAvatar(voice, cache, name, size = 44.dp)
+        CommunityAvatar(voice, browser.avatars, name, size = 44.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -452,20 +455,18 @@ private fun CommunityVoiceRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            download?.error?.let { error ->
+                Text(error.resolve(resources), style = MaterialTheme.typography.bodySmall,
+                    color = colors.error, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                sizeText,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = Tabular),
-                color = colors.onSurfaceVariant.copy(alpha = .85f),
-                softWrap = false,
-            )
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                null,
-                Modifier.size(18.dp),
-                tint = colors.onSurfaceVariant.copy(alpha = .55f),
-            )
+        if (!downloading && download?.ready(vm.communitySharedModel(voice) == null) == true) {
+            IconButton(onClick = onClick, enabled = enabled) {
+                Icon(Icons.Default.Check, resources.getString(R.string.community_continue_import), tint = colors.primary)
+            }
+        } else {
+            VoiceDownloadAction(name, vm.canDownloadCommunity(voice), downloading, download?.percent,
+                download = { vm.downloadCommunity(voice) }, cancel = { downloads.cancel(voice) })
         }
     }
 }
@@ -477,15 +478,14 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val name = voice.displayName(resources.configuration.locales[0].language)
-    val contents = browser.archive
+    val downloads = browser.downloads
+    val download = downloads.state(voice)
+    val downloading = downloads.activeId == voice.id
+    val contents = download?.archive
+    val linkCandidates = contents?.let { vm.communityLinkCandidates(voice, it) }.orEmpty()
     val preset = voice.preset
-    val usableReferences = contents?.references.orEmpty().filter { it.language in vm.communityReferenceLanguages }
     var pairIndex by rememberSaveable(voice.id, contents) { mutableIntStateOf(-1) }
-    var referenceIndex by rememberSaveable(voice.id, contents) {
-        mutableIntStateOf(if (usableReferences.singleOrNull()?.transcript?.isNotBlank() == true) 0 else -1)
-    }
     val pair = contents?.pairs?.let { it.singleOrNull() ?: it.getOrNull(pairIndex) }
-    val reference = usableReferences.getOrNull(referenceIndex)
     val enabled = !vm.busy && !vm.fileBusy && vm.canBrowseCommunity
     val importReady = vm.canImportCommunity(voice)
     val sizeText = Formatter.formatShortFileSize(context, voice.bytes)
@@ -552,7 +552,7 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
                 }
             }
 
-            if (preset != null && !browser.working && !vm.importing) {
+            if (preset != null && !downloading && !browser.working && !vm.importing) {
                 item(key = "preset") {
                     StudioCard(Modifier.fillMaxWidth()) {
                         Column(
@@ -586,7 +586,7 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
                 }
             }
 
-            if (voice.language !in vm.communityReferenceLanguages) {
+            if (contents == null && voice.language !in vm.communityReferenceLanguages) {
                 item(key = "unsupported_language") {
                     NoticeCallout(resources.getString(R.string.community_reference_language_unsupported))
                 }
@@ -634,7 +634,7 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.onSurfaceVariant,
                                     )
-                                    DetailChoiceRow(
+                                    CommunityChoiceRow(
                                         value = pair?.label ?: resources.getString(R.string.select_file),
                                         placeholder = pair == null,
                                         options = contents.pairs.map { it.label },
@@ -647,47 +647,24 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
                         }
                     }
                 }
-                item(key = "references") {
-                    Column {
-                        SectionLabel(resources.getString(R.string.reference_audio))
-                        StudioCard(Modifier.fillMaxWidth()) {
-                            if (usableReferences.isEmpty()) {
-                                Text(
-                                    resources.getString(
-                                        if (contents.references.isEmpty()) R.string.community_no_reference
-                                        else R.string.community_add_reference_later,
-                                    ),
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            } else {
-                                DetailChoiceRow(
-                                    value = reference?.path?.substringAfterLast('/')
-                                        ?: resources.getString(R.string.community_add_reference_later),
-                                    placeholder = reference == null,
-                                    options = listOf(resources.getString(R.string.community_add_reference_later)) +
-                                        usableReferences.map { it.path.substringAfterLast('/') },
-                                    selectedIndex = referenceIndex + 1,
-                                    enabled = enabled,
-                                    onSelect = { referenceIndex = it - 1 },
-                                )
-                                reference?.transcript?.takeIf { it.isNotBlank() }?.let { transcript ->
-                                    InsetHairline()
-                                    Text(
-                                        transcript,
-                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
+            }
+
+            if (linkCandidates.isNotEmpty()) {
+                item(key = "link_references") {
+                    StudioCard(Modifier.fillMaxWidth()) {
+                        CommunityChoiceRow(
+                            value = resources.getString(R.string.community_link_existing_references),
+                            placeholder = true,
+                            options = linkCandidates.map { it.name },
+                            selectedIndex = -1,
+                            enabled = enabled,
+                            onSelect = { vm.linkCommunityReferences(voice, linkCandidates[it]) },
+                        )
                     }
                 }
             }
 
-            browser.error?.let { error ->
+            (browser.error ?: download?.error)?.let { error ->
                 item(key = "error") {
                     ErrorCallout(error.resolve(resources))
                 }
@@ -698,25 +675,10 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = .35f))
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 when {
-                    browser.working || vm.importing -> {
-                        val progress = browser.progress
-                        val track = colors.outlineVariant.copy(alpha = .6f)
+                    downloading || browser.working || vm.importing -> {
+                        val progress = if (vm.importing) vm.importPercent else download?.percent.takeIf { downloading }
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (progress == null) {
-                                LinearProgressIndicator(
-                                    Modifier.fillMaxWidth().clip(CircleShape),
-                                    trackColor = track,
-                                    gapSize = 0.dp,
-                                )
-                            } else {
-                                LinearProgressIndicator(
-                                    progress = { progress / 100f },
-                                    modifier = Modifier.fillMaxWidth().clip(CircleShape),
-                                    trackColor = track,
-                                    gapSize = 0.dp,
-                                    drawStopIndicator = {},
-                                )
-                            }
+                            RoundedProgress(progress)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     if (vm.importing) vm.importMessage?.resolve(resources).orEmpty()
@@ -729,7 +691,13 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 StudioButton(
-                                    onClick = { if (vm.importing) vm.cancelCommunityImport() else browser.cancel() },
+                                    onClick = {
+                                        when {
+                                            vm.importing -> vm.cancelCommunityImport()
+                                            downloading -> downloads.cancel(voice)
+                                            else -> browser.cancel()
+                                        }
+                                    },
                                     style = StudioButtonStyle.Quiet,
                                 ) {
                                     Text(resources.getString(R.string.cancel))
@@ -738,7 +706,7 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
                         }
                     }
 
-                    preset != null -> {
+                    preset != null && download?.ready(vm.communitySharedModel(voice) == null) == true -> {
                         StudioButton(
                             onClick = { vm.beginCommunityPreset(voice) },
                             enabled = enabled && importReady,
@@ -751,7 +719,7 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
 
                     contents != null -> {
                         StudioButton(
-                            onClick = { pair?.let { browser.prepare(it, reference, vm::beginCommunityImport) } },
+                            onClick = { pair?.let { browser.prepare(it, vm::beginCommunityImport) } },
                             enabled = enabled && importReady && pair != null,
                             style = StudioButtonStyle.Primary,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -762,8 +730,8 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
 
                     else -> {
                         StudioButton(
-                            onClick = browser::download,
-                            enabled = enabled && importReady,
+                            onClick = { vm.downloadCommunity(voice) },
+                            enabled = vm.canDownloadCommunity(voice),
                             style = StudioButtonStyle.Primary,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
@@ -942,12 +910,14 @@ private fun CommunityFilterPill(
 }
 
 @Composable
-private fun DetailChoiceRow(
+internal fun CommunityChoiceRow(
     value: String,
     placeholder: Boolean,
     options: List<String>,
     selectedIndex: Int,
     enabled: Boolean,
+    valueMaxLines: Int = 2,
+    separateItems: Boolean = false,
     onSelect: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -967,7 +937,7 @@ private fun DetailChoiceRow(
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (placeholder) colors.onSurfaceVariant else colors.onSurface,
-                maxLines = 2,
+                maxLines = valueMaxLines,
                 overflow = TextOverflow.Ellipsis,
             )
             Icon(
@@ -982,6 +952,7 @@ private fun DetailChoiceRow(
             options = options,
             selectedIndex = selectedIndex,
             dividerAfterFirst = false,
+            separateItems = separateItems,
             onDismiss = { expanded = false },
             onSelect = { index ->
                 expanded = false
@@ -997,6 +968,7 @@ private fun CommunityDropdownMenu(
     options: List<String>,
     selectedIndex: Int,
     dividerAfterFirst: Boolean,
+    separateItems: Boolean = false,
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
@@ -1013,7 +985,7 @@ private fun CommunityDropdownMenu(
     ) {
         options.forEachIndexed { index, option ->
             val checked = index == selectedIndex
-            if (dividerAfterFirst && index == 1) {
+            if ((dividerAfterFirst && index == 1) || (separateItems && index > 0)) {
                 HorizontalDivider(
                     Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     color = colors.outlineVariant.copy(alpha = .6f),
@@ -1026,10 +998,13 @@ private fun CommunityDropdownMenu(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
                         color = if (checked) colors.primary else colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 onClick = { onSelect(index) },
-                modifier = Modifier.semantics { selected = checked },
+                modifier = Modifier.padding(vertical = if (separateItems) 4.dp else 0.dp)
+                    .semantics { selected = checked },
                 trailingIcon = {
                     if (checked) {
                         Icon(Icons.Default.Check, null, Modifier.size(18.dp), tint = colors.primary)
@@ -1039,9 +1014,6 @@ private fun CommunityDropdownMenu(
         }
     }
 }
-
-private fun communityLanguageName(resources: Resources, value: String) =
-    if (value == "yue") resources.getString(R.string.community_cantonese) else languageName(resources, value)
 
 private fun communityCategoryName(resources: Resources, value: String): String {
     val resource = when (value) {

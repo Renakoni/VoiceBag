@@ -282,16 +282,6 @@ private fun GenerateDock(vm: StudioViewModel, settings: CreationSettings) {
     }
 }
 
-@Composable
-private fun RoundedProgress(percent: Int?, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    val track = colors.outlineVariant.copy(alpha = .6f)
-    val shaped = modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
-    if (percent == null) LinearProgressIndicator(shaped, trackColor = track, gapSize = 0.dp)
-    else LinearProgressIndicator(progress = { percent / 100f }, modifier = shaped, trackColor = track,
-        gapSize = 0.dp, drawStopIndicator = {})
-}
-
 // ---------------------------------------------------------------------------------------------
 // Latest take
 // ---------------------------------------------------------------------------------------------

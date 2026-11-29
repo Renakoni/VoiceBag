@@ -183,9 +183,10 @@ internal class GptSharedResources(private val root: File, private val catalog: O
     }
 
     private fun installCommon(cancel: () -> Unit, progress: (UiText, Int?) -> Unit) {
-        val title = UiText("pack_gpt_common")
-        progress(title, null)
-        files.downloadMissing(commonDownloads, cancel) { _, _, percent -> progress(title, percent) }
+        val download = UiText("downloading_gpt_common")
+        progress(download, 0)
+        files.downloadMissing(commonDownloads, cancel) { _, _, percent -> progress(download, percent) }
+        progress(UiText("resources_importing"), null)
         for ((name, asset) in bundled) {
             cancel()
             val target = File(runtime, name)
@@ -197,7 +198,6 @@ internal class GptSharedResources(private val root: File, private val catalog: O
                 recordOutput(name)
             } finally { temp.delete() }
         }
-        progress(title, null)
         buildDirectory(englishExternal, englishOutputs, cancel) {
             OfficialLanguageAssets.buildEnglish(english.target, it, openAsset, cancel)
         }
@@ -210,9 +210,9 @@ internal class GptSharedResources(private val root: File, private val catalog: O
 
     private fun installVocoder(id: String, cancel: () -> Unit, progress: (UiText, Int?) -> Unit) {
         val vocoder = vocoders.getValue(id)
-        val title = UiText(vocoderTitle(id))
-        progress(title, null)
-        files.downloadMissing(listOf(vocoder), cancel) { _, _, percent -> progress(title, percent) }
+        val download = UiText(if (id == V4_VOCODER) "downloading_gpt_v4_vocoder" else "downloading_gpt_v5_vocoder")
+        progress(download, 0)
+        files.downloadMissing(listOf(vocoder), cancel) { _, _, percent -> progress(download, percent) }
         progress(UiText("vocoder_converting"), null)
         DownloadedVocoder(root, openAsset).install(vocoder.target, id, vocoderWork(id), cancel)
         vocoderOutputs.getValue(id).forEach(::recordOutput)

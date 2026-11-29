@@ -31,15 +31,17 @@ import java.util.Locale
 
 @Composable
 internal fun ReferenceAudioInput(vm: StudioViewModel, path: String, name: String, durationMs: Long,
-    pickAudio: () -> Unit, startRecording: () -> Unit, title: @Composable () -> Unit) {
+    pickAudio: () -> Unit, startRecording: (() -> Unit)?, title: @Composable () -> Unit) {
     val resources = LocalResources.current
     val recording = vm.recordingMs != null
     val enabled = !vm.busy && !vm.fileBusy
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         title()
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HoldToRecord(enabled, vm.recordingMs, startRecording, vm::finishReferenceRecording,
-                vm::cancelReferenceRecording, Modifier.weight(1f).fillMaxHeight())
+            if (startRecording != null) {
+                HoldToRecord(enabled, vm.recordingMs, startRecording, vm::finishReferenceRecording,
+                    vm::cancelReferenceRecording, Modifier.weight(1f).fillMaxHeight())
+            }
             Surface(onClick = pickAudio, enabled = enabled, shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f),
@@ -62,7 +64,7 @@ internal fun ReferenceAudioInput(vm: StudioViewModel, path: String, name: String
 
 @Composable
 internal fun ReferencePlayback(preview: PreviewState, name: String, durationMs: Long, enabled: Boolean,
-    onRemove: () -> Unit, onToggle: () -> Unit) {
+    onRemove: (() -> Unit)? = null, onToggle: () -> Unit) {
     val resources = LocalResources.current
     val duration = (if (preview.durationMs > 0) preview.durationMs.toLong() else durationMs).coerceAtLeast(0)
     val position = preview.positionMs.toLong()
@@ -75,8 +77,10 @@ internal fun ReferencePlayback(preview: PreviewState, name: String, durationMs: 
             Text(if (duration > 0) recordingTime(((remaining + 999) / 1000) * 1000) else "—:—",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        StudioButton(onClick = onRemove, enabled = enabled, style = StudioButtonStyle.Quiet) {
-            Text(resources.getString(R.string.delete), color = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current)
+        if (onRemove != null) {
+            StudioButton(onClick = onRemove, enabled = enabled, style = StudioButtonStyle.Quiet) {
+                Text(resources.getString(R.string.delete), color = if (enabled) MaterialTheme.colorScheme.error else LocalContentColor.current)
+            }
         }
         StudioButton(onClick = onToggle, enabled = enabled, style = StudioButtonStyle.Quiet) {
             val active = preview.preparing || preview.playing

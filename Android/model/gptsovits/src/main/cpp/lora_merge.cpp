@@ -7,7 +7,7 @@ Java_dev_renakoni_voicebox_model_gptsovits_checkpoint_lora_LoraMatrix_merge(
     JNIEnv* env, jobject, jfloatArray values, jfloatArray a, jfloatArray b,
     jint first_row, jint rows, jint columns, jint rank) {
     if (first_row < 0 || rows <= 0 || columns <= 0 || rank <= 0 ||
-        env->GetArrayLength(values) != static_cast<jlong>(rows) * columns ||
+        env->GetArrayLength(values) < static_cast<jlong>(rows) * columns ||
         env->GetArrayLength(a) != static_cast<jlong>(rank) * columns ||
         env->GetArrayLength(b) < (static_cast<jlong>(first_row) + rows) * rank) {
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Invalid LoRA matrix dimensions");

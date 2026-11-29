@@ -26,6 +26,9 @@ internal fun languageName(resources: Resources, value: String) = when (LanguageT
     else -> if (value.length == 2) java.util.Locale.forLanguageTag(value).getDisplayLanguage(resources.configuration.locales[0]) else value
 }
 
+internal fun communityLanguageName(resources: Resources, value: String) =
+    if (value == "yue") resources.getString(R.string.community_cantonese) else languageName(resources, value)
+
 @Composable
 internal fun LanguageChoice(title: String, value: String, enabled: Boolean,
     languages: List<String>, autoText: String? = null, onSelect: (String) -> Unit) {

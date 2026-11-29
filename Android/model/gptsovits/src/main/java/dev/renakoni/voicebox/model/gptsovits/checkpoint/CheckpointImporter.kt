@@ -4,12 +4,10 @@ import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.requireUi
 import dev.renakoni.voicebox.core.i18n.errorUi
 
-import dev.renakoni.voicebox.model.gptsovits.HalfPrecision
 import dev.renakoni.voicebox.model.gptsovits.checkpoint.lora.CfmLora
 import dev.renakoni.voicebox.model.gptsovits.checkpoint.lora.ImportTensor
 import dev.renakoni.voicebox.bridge.ModelRef
 import org.json.JSONObject
-import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -78,7 +76,11 @@ class CheckpointImporter(
                     progress(UiText("reading_architecture", architecture))
                     manifest = readManifest(architecture, openAsset)
                     val hasLora = CfmLora.present(sovits)
-                    val base = if (hasLora) TorchCheckpoint(prepareLoraBase(architecture)) else null
+                    val base = if (hasLora) {
+                        val checkpoint = prepareLoraBase(architecture)
+                        progress(UiText("reading_architecture", architecture))
+                        TorchCheckpoint(checkpoint)
+                    } else null
                     base.use {
                         val lora = base?.let { CfmLora(sovits, it) }
                         val checkpoints = mapOf("gpt" to gpt, "sovits" to sovits)
@@ -111,16 +113,25 @@ class CheckpointImporter(
                         prepareResources(architecture)
                         requireUi(filesRoot.usableSpace >= finalWeightBytes) { UiText("checkpoint_storage_full") }
                         val writer = TensorWriter()
+                        val progressKey = if (lora == null) "converting_weights" else "merging_lora_weights"
+                        var writtenBytes = 0L
+                        var lastPercent = 0
+                        progress(UiText(progressKey, lastPercent, 100))
                         for (g in tensorsByGroup.indices) {
                             val group = groups.getJSONObject(g)
                             // The manifest describes the rounding precision; the graphs read FP32.
                             val roundToHalf = group.getString("precision") == "fp16"
                             val filename = weightFilename(group)
-                            progress(UiText(if (lora == null) "converting_weights" else "merging_lora_weights", g + 1, groups.length()))
                             File(models, filename).outputStream().buffered(1024 * 1024).use { output ->
                                 for (tensor in tensorsByGroup[g]) {
                                     checkCancelled()
                                     tensor.write(writer, output, roundToHalf, checkCancelled)
+                                    writtenBytes += tensor.tensor.elements * Float.SIZE_BYTES
+                                    val percent = (writtenBytes * 100 / finalWeightBytes).toInt()
+                                    if (percent != lastPercent) {
+                                        lastPercent = percent
+                                        progress(UiText(progressKey, percent, 100))
+                                    }
                                 }
                             }
                         }
@@ -247,81 +258,84 @@ class CheckpointImporter(
 }
 
 internal class TensorWriter {
-    private val bytes = ByteBuffer.allocate(64 * 1024).order(ByteOrder.LITTLE_ENDIAN)
-    private val converted = ByteBuffer.allocate(128 * 1024).order(ByteOrder.LITTLE_ENDIAN)
+    private val source = ByteArray(512 * 1024)
+    private val outputBytes = ByteArray(2 * source.size)
+    private val inputFloats = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+    private val outputFloats = ByteBuffer.wrap(outputBytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
 
-    fun readFloats(input: InputStream, storage: TorchStorage, count: Int): FloatArray {
-        val data = ByteArray(Math.multiplyExact(count, storage.bytesPerElement))
-        DataInputStream(input).readFully(data)
-        val buffer = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-        return FloatArray(count) { readValue(buffer, storage.type) }
+    fun readFloats(input: InputStream, storage: TorchStorage, count: Int) =
+        FloatArray(count).also { readFloats(input, storage, it, count) }
+
+    fun readFloats(input: InputStream, storage: TorchStorage, values: FloatArray, count: Int) {
+        val width = storage.bytesPerElement
+        val encoding = encoding(storage)
+        var offset = 0
+        while (offset < count) {
+            val block = minOf(count - offset, source.size / width)
+            readBlock(input, block * width)
+            convert(block, encoding, false)
+            outputFloats.position(0)
+            outputFloats.get(values, offset, block)
+            offset += block
+        }
     }
 
-    fun writeFloats(values: FloatArray, output: OutputStream, roundToHalf: Boolean) {
-        converted.clear()
-        for (value in values) {
-            writeValue(value, roundToHalf)
-            if (!converted.hasRemaining()) {
-                output.write(converted.array(), 0, converted.position())
-                converted.clear()
-            }
+    fun writeFloats(values: FloatArray, count: Int, output: OutputStream, roundToHalf: Boolean) {
+        var offset = 0
+        while (offset < count) {
+            val block = minOf(count - offset, inputFloats.capacity())
+            inputFloats.position(0)
+            inputFloats.put(values, offset, block)
+            convert(block, FLOAT32, roundToHalf)
+            output.write(outputBytes, 0, block * Float.SIZE_BYTES)
+            offset += block
         }
-        if (converted.position() > 0) output.write(converted.array(), 0, converted.position())
     }
 
     fun write(input: InputStream, output: OutputStream, tensor: TorchTensor, roundToHalf: Boolean, checkCancelled: () -> Unit) {
         val width = tensor.storage.bytesPerElement
-        val needsRounding = roundToHalf && tensor.storage.type != "HalfStorage"
-        val buffer = bytes.array()
-        var remaining = Math.multiplyExact(tensor.elements, width.toLong())
+        val encoding = encoding(tensor.storage)
+        val needsRounding = roundToHalf && encoding != FLOAT16
+        var remaining = tensor.elements
         while (remaining > 0) {
             checkCancelled()
-            val count = minOf(remaining, buffer.size.toLong()).toInt()
-            var read = 0
-            while (read < count) { val n = input.read(buffer, read, count - read); requireUi(n > 0) { UiText("checkpoint_truncated") }; read += n }
-            bytes.clear()
-            converted.clear()
-            repeat(count / width) {
-                writeValue(readValue(bytes, tensor.storage.type), needsRounding)
-            }
-            output.write(converted.array(), 0, converted.position())
+            val count = minOf(remaining, (source.size / width).toLong()).toInt()
+            readBlock(input, count * width)
+            convert(count, encoding, needsRounding)
+            output.write(outputBytes, 0, count * Float.SIZE_BYTES)
             remaining -= count
         }
     }
 
-    private fun readValue(buffer: ByteBuffer, storageType: String): Float {
-        val value = when (storageType) {
-            "HalfStorage" -> HalfPrecision.fp16BitsToFloat(buffer.short.toInt() and 65535)
-            "BFloat16Storage" -> Float.fromBits((buffer.short.toInt() and 65535) shl 16)
-            else -> buffer.float
+    private fun readBlock(input: InputStream, bytes: Int) {
+        var read = 0
+        while (read < bytes) {
+            val n = input.read(source, read, bytes - read)
+            requireUi(n > 0) { UiText("checkpoint_truncated") }
+            read += n
         }
-        requireUi(value.isFinite()) { UiText("checkpoint_nonfinite") }
-        return value
     }
 
-    private fun writeValue(value: Float, roundToHalf: Boolean) {
-        requireUi(value.isFinite()) { UiText("checkpoint_nonfinite") }
-        val stored = if (roundToHalf) {
-            val bits = floatToHalf(value)
-            requireUi(bits and 0x7c00 != 0x7c00) { UiText("checkpoint_fp16_range") }
-            HalfPrecision.fp16BitsToFloat(bits)
-        } else value
-        converted.putFloat(stored)
+    private fun convert(count: Int, encoding: Int, roundToHalf: Boolean) {
+        val result = NativeWeightConversion.convert(source, outputBytes, count, encoding, roundToHalf)
+        requireUi(result == 0) { UiText(if (result == 2) "checkpoint_fp16_range" else "checkpoint_nonfinite") }
+    }
+
+    private fun encoding(storage: TorchStorage) = when (storage.type) {
+        "FloatStorage" -> FLOAT32
+        "HalfStorage" -> FLOAT16
+        "BFloat16Storage" -> BFLOAT16
+        else -> errorUi(UiText("checkpoint_precision_unsupported", storage.type))
     }
 
     companion object {
-        /** IEEE binary16 round-to-nearest, ties-to-even, matching torch.float16. */
-        private fun floatToHalf(value: Float): Int {
-            val bits = value.toRawBits()
-            val sign = (bits ushr 16) and 0x8000
-            val exponent = ((bits ushr 23) and 255) - 127
-            val fraction = bits and 0x7fffff
-            if (exponent > 15) return sign or 0x7c00
-            if (exponent < -25) return sign
-            val shift = if (exponent < -14) -exponent - 1 else 13
-            val mantissa = if (exponent < -14) fraction or 0x800000 else fraction
-            val rounded = (mantissa + (1 shl (shift - 1)) - 1 + ((mantissa ushr shift) and 1)) ushr shift
-            return sign or (if (exponent < -14) rounded else ((exponent + 15) shl 10) + rounded)
-        }
+        private const val FLOAT32 = 0
+        private const val FLOAT16 = 1
+        private const val BFLOAT16 = 2
     }
+}
+
+internal object NativeWeightConversion {
+    init { System.loadLibrary("native_decoder_loop") }
+    external fun convert(source: ByteArray, destination: ByteArray, count: Int, encoding: Int, roundToHalf: Boolean): Int
 }

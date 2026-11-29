@@ -51,6 +51,10 @@ import dev.renakoni.voicebox.bridge.GenerationStage
 import dev.renakoni.voicebox.bridge.ModelRef
 import dev.renakoni.voicebox.bridge.BackendFailure
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -321,6 +325,63 @@ class VoiceBoxBackendService : Service() {
             deleteFileTree(weights)
         }
 
+    internal fun removeUnusedVoiceModel(ref: ModelRef, removeRecord: () -> Unit,
+        onComplete: (Result<Unit>) -> Unit): Boolean = importOnWorker(onComplete, message = R.string.model_removing) { _, _ ->
+        val directory = importedVoiceDirectory(ref)
+        if (directory == null) {
+            removeRecord()
+            return@importOnWorker
+        }
+        // Move the complete import out of discovery before committing its record removal.
+        val staging = Files.createTempDirectory(directory.parentFile!!.toPath(), ".removed-voice-")
+        val original = directory.toPath()
+        val moved = staging.resolve("voice")
+        try {
+            Files.move(original, moved, StandardCopyOption.ATOMIC_MOVE)
+            try {
+                removeRecord()
+            } catch (error: Exception) {
+                runCatching { Files.move(moved, original, StandardCopyOption.ATOMIC_MOVE) }
+                    .onFailure(error::addSuppressed)
+                throw error
+            }
+            try {
+                deleteFileTree(staging.toFile())
+            } catch (error: IOException) {
+                Log.w("VoiceBox", "Could not clean up removed model at $staging", error)
+            }
+        } finally {
+            // If rollback fails, keep the staged model intact.
+            staging.toFile().delete()
+        }
+    }
+
+    private fun importedVoiceDirectory(ref: ModelRef): File? {
+        val provider = modelRepository.provider(ref.backendId)
+        if (!provider.hasVoiceLibrary || provider.officialVoices().any { it.ref == ref }) return null
+        val root: File
+        val marker: String
+        when (ref.backendId) {
+            "gptsovits" -> {
+                if (ref.variant !in setOf("v2", "v2Pro", "v2ProPlus", "v4", "v5turbo")) return null
+                val external = getExternalFilesDir(null)?.canonicalFile ?: return null
+                root = File(external, "CharacterModels/${ref.variant}")
+                marker = "checkpoint-import.json"
+            }
+            QwenModelPackage.BACKEND -> {
+                if (ref.variant != "Q4_K_M") return null
+                root = File(noBackupFilesDir.canonicalFile, "qwen3-voices")
+                marker = "voice.json"
+            }
+            else -> return null
+        }
+        val directory = File(root, ref.modelId)
+        if (ref.modelId.startsWith('.') || directory.name != ref.modelId || directory.parentFile != root ||
+            directory != directory.canonicalFile) return null
+        val metadata = File(directory, marker)
+        return directory.takeIf { Files.isRegularFile(metadata.toPath(), LinkOption.NOFOLLOW_LINKS) }
+    }
+
     /** A null part installs the complete family. The bridge can also be installed independently. */
     fun installModelParts(id: String, part: String?): Boolean {
         val archive = app.bridgePackages.packages.singleOrNull { it.spec.id == id } ?: return false
@@ -456,11 +517,11 @@ class VoiceBoxBackendService : Service() {
             Bundle().apply { putString("uri", uri.toString()) }, GenerationContext()) { _, _ -> }.getString("variant")
     }.get()
 
-    fun importVoiceCheckpoint(name: String, source: VoiceCheckpointSource, onProgress: (UiText) -> Unit,
+    fun importVoiceCheckpoint(name: String, source: VoiceCheckpointSource, onProgress: (UiText, Int?) -> Unit,
         onComplete: (Result<ImportedVoice>) -> Unit): Boolean = importOnWorker(onComplete, onProgress) { context, progress ->
         val provider = modelRepository.provider(source.backendId)
         require(source.format in provider.capabilities.imports) { "Install the ${source.backendId} checkpoint importer" }
-        val result = provider.perform(source.action, source.arguments(name), context) { text, _ -> progress(UiText.literal(text)) }
+        val result = provider.perform(source.action, source.arguments(name), context) { text, percent -> progress(UiText.literal(text), percent) }
         ImportedVoice(ModelRef(provider.id, result.getString("variant")!!, result.getString("id")!!), result.getString("name")!!)
     }
 
@@ -473,10 +534,10 @@ class VoiceBoxBackendService : Service() {
 
     private fun <T> importOnWorker(
         onComplete: (Result<T>) -> Unit,
-        onProgress: (UiText) -> Unit = {},
+        onProgress: (UiText, Int?) -> Unit = { _, _ -> },
         message: Int = R.string.resources_importing,
         context: GenerationContext = GenerationContext(),
-        operation: (GenerationContext, (UiText) -> Unit) -> T,
+        operation: (GenerationContext, (UiText, Int?) -> Unit) -> T,
     ): Boolean {
         if (!generationGate.tryAcquire(context)) return false
         activeDefaults = null
@@ -487,7 +548,7 @@ class VoiceBoxBackendService : Service() {
             val result = runCatching {
                 context.checkCancelled()
                 closeWorkerRuntime()
-                context.run { operation(context) { message -> mainHandler.post { onProgress(message) } } }
+                context.run { operation(context) { message, percent -> mainHandler.post { onProgress(message, percent) } } }
             }
             generationGate.release(context)
             publishState(GenerationStage.IDLE, false, state.requestedBackend,

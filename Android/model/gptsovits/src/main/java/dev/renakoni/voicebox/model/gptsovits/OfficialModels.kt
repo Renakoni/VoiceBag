@@ -12,6 +12,7 @@ import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.bridge.ModelRef
 import android.content.Context
 import dev.renakoni.voicebox.model.gptsovits.checkpoint.CheckpointImporter
+import dev.renakoni.voicebox.model.gptsovits.checkpoint.lora.officialCfmBaseCheckpoint
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -73,10 +74,18 @@ internal class OfficialModelInstaller(private val root: File, private val catalo
         shared.forVoice(model.architecture, cancel, progress)
         if (!repository.inspect(model.requiredFiles).isComplete) {
             val gpt = ModelDownloadFile(catalog.gpt, File(stage, "s1v3.ckpt"))
-            val sovits = ModelDownloadFile(model.sovits, File(stage, "${model.id}.pth"))
+            val base = officialCfmBaseCheckpoint(root, model.architecture)
+            val sovits = ModelDownloadFile(model.sovits, base ?: File(stage, "${model.id}.pth"))
+            val missing = if (base?.isFile == true && base.length() == model.sovits.bytes) listOf(gpt) else listOf(gpt, sovits)
+            val partialBase = base?.let { File(it.parentFile, ".${it.name}.download") }
+            partialBase?.let { Files.deleteIfExists(it.toPath()) }
             progress(UiText("download_selecting_source"), null)
-            downloadModelFiles(listOf(gpt, sovits), cancel) { done, count, percent ->
-                progress(UiText("download_resources", done, count), percent)
+            try {
+                downloadModelFiles(missing, cancel) { done, count, percent ->
+                    progress(UiText("download_resources", done, count), percent)
+                }
+            } finally {
+                partialBase?.let { Files.deleteIfExists(it.toPath()) }
             }
             cancel()
             progress(UiText("download_verified"), null)

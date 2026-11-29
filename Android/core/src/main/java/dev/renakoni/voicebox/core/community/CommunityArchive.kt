@@ -16,10 +16,15 @@ data class CommunityWeightPair(val gpt: String, val sovits: String) {
 }
 data class CommunityReference(val path: String, val transcript: String, val language: String)
 
-/** Extract only the selected files, never unpack paths from an untrusted ZIP. */
-class CommunityArchive(private val file: File, voice: CommunityVoice) {
-    val pairs: List<CommunityWeightPair>
+interface CommunityReferenceSource {
     val references: List<CommunityReference>
+    fun extract(path: String, destination: File, maxBytes: Long, checkCancelled: () -> Unit)
+}
+
+/** Extract only the selected files, never unpack paths from an untrusted ZIP. */
+class CommunityArchive(private val file: File, voice: CommunityVoice) : CommunityReferenceSource {
+    val pairs: List<CommunityWeightPair>
+    override val references: List<CommunityReference>
     val cover: String?
 
     init {
@@ -80,7 +85,7 @@ class CommunityArchive(private val file: File, voice: CommunityVoice) {
         }
     }
 
-    fun extract(path: String, destination: File, maxBytes: Long, checkCancelled: () -> Unit) {
+    override fun extract(path: String, destination: File, maxBytes: Long, checkCancelled: () -> Unit) {
         openZip().use { zip ->
             val entry = requireNotNull(zip.entries().asSequence().firstOrNull { entryName(it).replace('\\', '/') == path })
             requireUi(entry.size in 1..maxBytes) { UiText("community_archive_invalid") }
@@ -102,6 +107,19 @@ class CommunityArchive(private val file: File, voice: CommunityVoice) {
             } catch (error: Exception) {
                 destination.delete()
                 throw error
+            }
+        }
+    }
+
+    internal fun copyReferences(checkCancelled: () -> Unit,
+        write: (CommunityReference, InputStream, Long) -> Unit) {
+        openZip().use { zip ->
+            val entries = zip.entries().asSequence().associateBy { entryName(it).replace('\\', '/') }
+            for (reference in references) {
+                checkCancelled()
+                val entry = entries.getValue(reference.path)
+                if (entry.size !in 1..32L * 1024 * 1024) continue
+                zip.getInputStream(entry).use { input -> write(reference, input, entry.size) }
             }
         }
     }

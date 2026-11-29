@@ -16,7 +16,10 @@ data class StudioVoice(
     val builtIn: Boolean = false,
     val referenceLanguage: String = "auto",
     val avatarPath: String = "",
+    val communityPreset: Boolean = false,
 )
+
+internal data class CommunityReferenceLink(val bundleId: String, val path: String?)
 
 data class StudioOutput(
     val path: String,
@@ -63,7 +66,8 @@ class StudioStore(context: Context) {
             StudioVoice(item.getString("id"), item.getString("name"),
                 ModelRef(item.getString("backend"), item.getString("variant"), item.getString("model")),
                 item.getString("audio"), item.getString("audioName"), item.getString("transcript"),
-                item.getLong("duration"), referenceLanguage = item.getString("referenceLanguage"))
+                item.getLong("duration"), referenceLanguage = item.getString("referenceLanguage"),
+                communityPreset = item.optBoolean("communityPreset"))
         }
     }
 
@@ -74,13 +78,51 @@ class StudioStore(context: Context) {
                 .put("backend", voice.model.backendId).put("variant", voice.model.variant)
                 .put("model", voice.model.modelId).put("audio", voice.audioPath)
                 .put("audioName", voice.audioName).put("transcript", voice.transcript)
-                .put("duration", voice.durationMs).put("referenceLanguage", voice.referenceLanguage))
+                .put("duration", voice.durationMs).put("referenceLanguage", voice.referenceLanguage)
+                .apply { if (voice.communityPreset) put("communityPreset", true) })
         }
         val previous = preferences.getString("voices", null)
         if (!preferences.edit().putString("voices", array.toString()).commit()) {
             // SharedPreferences updates its in-memory value even when the disk write fails.
             preferences.edit().putString("voices", previous).apply()
             error("Could not persist studio voices.")
+        }
+    }
+
+    internal fun isDefaultVoiceHidden(id: String): Boolean =
+        preferences.getBoolean("hidden_default/$id", false)
+
+    internal fun deleteVoice(voice: StudioVoice) {
+        if (!voice.builtIn) {
+            save(voices().filterNot { it.id == voice.id })
+            return
+        }
+        val key = "hidden_default/${voice.id}"
+        if (!preferences.edit().putBoolean(key, true).commit()) {
+            preferences.edit().remove(key).apply()
+            error("Could not hide the default voice.")
+        }
+    }
+
+    internal fun communityReferenceLink(voiceId: String): CommunityReferenceLink? =
+        preferences.getString("community_reference/$voiceId", null)?.let { raw ->
+            runCatching {
+                val link = JSONObject(raw)
+                CommunityReferenceLink(link.getString("bundle"), link.optString("path").ifEmpty { null })
+            }.getOrNull()
+        }
+
+    internal fun saveCommunityReferenceLink(voiceId: String, link: CommunityReferenceLink) {
+        val value = JSONObject().put("bundle", link.bundleId).put("path", link.path.orEmpty())
+        preferences.edit().putString("community_reference/$voiceId", value.toString()).apply()
+    }
+
+    internal fun releaseCommunityReferenceLink(voiceId: String): String? {
+        val bundle = communityReferenceLink(voiceId)?.bundleId
+        preferences.edit().remove("community_reference/$voiceId").apply()
+        return bundle?.takeUnless {
+            preferences.all.keys.asSequence().filter { key -> key.startsWith("community_reference/") }
+                .any { key -> communityReferenceLink(key.removePrefix("community_reference/"))?.bundleId == bundle }
         }
     }
 

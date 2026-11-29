@@ -5,6 +5,7 @@ package dev.renakoni.voicebox.studio
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.studio.community.CommunityReferenceInput
 import dev.renakoni.voicebox.studio.community.CommunityVoicesPage
 import kotlinx.coroutines.delay
 
@@ -230,6 +231,20 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
                 Text(if (editing) { if (vm.importing) resources.getString(R.string.saving) else resources.getString(R.string.save) }
                     else { if (vm.importing) resources.getString(R.string.importing) else resources.getString(R.string.import_action) })
             }
+        }, footer = {
+            val message = vm.importMessage
+            val error = vm.checkpointError
+            if (message != null || error != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .35f))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (message != null) {
+                        RoundedProgress(vm.importPercent)
+                        Text(message.resolve(resources), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    error?.let { ErrorMessage(it, vm::clearCheckpointError) }
+                }
+            }
         }) {
         VoiceAvatarEditor(displayName, draft.avatarPath, enabled, pickAvatar, takeAvatarPhoto)
         OutlinedTextField(displayName, vm::editCheckpointName, label = { Text(resources.getString(R.string.voice_name)) }, singleLine = true,
@@ -260,9 +275,18 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
                         else MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.End)
             }
-            ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
-                pickReference, recordReference) {
-                Text(resources.getString(R.string.reference_audio), style = MaterialTheme.typography.titleMedium)
+            val references = draft.communityReferences
+            if (references != null && references.options.isNotEmpty()) {
+                CommunityReferenceInput(vm, draft.audioPath, draft.audioName, draft.durationMs, references)
+            } else {
+                ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
+                    pickReference, recordReference.takeIf { references == null }) {
+                    Text(resources.getString(R.string.reference_audio), style = MaterialTheme.typography.titleMedium)
+                    if (references != null && draft.audioPath.isBlank()) {
+                        Text(resources.getString(R.string.community_reference_fallback),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, enabled, vm.importLanguages,
                 autoText = draft.transcript, onSelect = vm::editCheckpointLanguage)
@@ -271,11 +295,6 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
                 enabled = enabled, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth())
         }
-        if (vm.importing) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        vm.importMessage?.let { Text(it.resolve(resources), style = MaterialTheme.typography.bodyMedium) }
-        vm.checkpointError?.let { ErrorMessage(it, vm::clearCheckpointError) }
     }
 }
 
@@ -316,9 +335,13 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
                 }
             }
         }
-        ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
-            pickReference, recordReference) {
-            StepTitle("02", resources.getString(if (optional) R.string.reference_audio_optional else R.string.reference_audio))
+        if (draft.communityPreset) {
+            CommunityReferenceInput(vm, draft.audioPath, draft.audioName, draft.durationMs)
+        } else {
+            ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
+                pickReference, recordReference) {
+                StepTitle("02", resources.getString(if (optional) R.string.reference_audio_optional else R.string.reference_audio))
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -345,19 +368,19 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
             Text(resources.getString(R.string.delete_voice), color = MaterialTheme.colorScheme.error)
         }
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
-        title = { Text(resources.getString(R.string.delete_voice_confirmation, draft.name)) },
-        confirmButton = { TextButton(onClick = {
-            vm.voices.firstOrNull { it.id == draft.id }?.let(vm::deleteVoice)
+    if (confirmDelete) {
+        DeleteVoiceDialog(draft.name, enabled = !vm.busy && !vm.fileBusy && !vm.loading,
+            onDismiss = { confirmDelete = false }, onDelete = {
             confirmDelete = false
-            vm.closeEditor()
-        }) { Text(resources.getString(R.string.delete)) } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(resources.getString(R.string.keep)) } })
+            vm.voices.firstOrNull { it.id == draft.id }?.let(vm::deleteVoice)
+        })
+    }
 }
 
 @Composable
 private fun VoiceEditorLayout(title: String, onBack: () -> Unit, backEnabled: Boolean, modifier: Modifier,
-    actions: @Composable RowScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    actions: @Composable RowScope.() -> Unit, footer: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit) {
     val resources = LocalResources.current
     Column(modifier.fillMaxHeight()) {
         TopAppBar(title = { Text(title, style = MaterialTheme.typography.titleLarge) },
@@ -368,6 +391,7 @@ private fun VoiceEditorLayout(title: String, onBack: () -> Unit, backEnabled: Bo
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp), content = content)
+        footer()
     }
 }
 

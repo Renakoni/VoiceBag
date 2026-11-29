@@ -21,7 +21,7 @@ target_compile_definitions(voicebox_japanese PRIVATE HAVE_CONFIG_H DIC_VERSION=1
     CHARSET_UTF_8 MECAB_UTF8_USE_ONLY)
 
 find_library(log-lib log)
-add_library(native_decoder_loop SHARED native_decoder_loop.cpp native_semantic_slicing.cpp qnn_session.cpp lora_merge.cpp)
-set_source_files_properties(lora_merge.cpp PROPERTIES COMPILE_OPTIONS "-O3")
+add_library(native_decoder_loop SHARED native_decoder_loop.cpp native_semantic_slicing.cpp qnn_session.cpp lora_merge.cpp checkpoint_weights.cpp)
+set_source_files_properties(lora_merge.cpp checkpoint_weights.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 target_include_directories(native_decoder_loop PRIVATE third_party/onnxruntime/1.27.0/include)
 target_link_libraries(native_decoder_loop ${log-lib})

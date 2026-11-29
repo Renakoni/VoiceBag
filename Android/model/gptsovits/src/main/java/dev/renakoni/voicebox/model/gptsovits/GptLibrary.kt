@@ -89,7 +89,12 @@ internal class GptLibrary(private val context: Context) : VoiceLibrary {
                     checkCancelled = context::checkCancelled, reference = reference,
                     prepareLoraBase = { variant -> prepareCfmLoraBase(root, variant, catalog, context, ::reportDownload) },
                     newCharacterId = arguments.getString("newCharacterId"), architectureHint = arguments.getString("architectureHint"),
-                    prepareResources = { variant -> shared.forVoice(variant, context::checkCancelled, ::reportDownload) },
+                    prepareResources = { variant ->
+                        shared.forVoice(variant, context::checkCancelled) { label, percent ->
+                            val text = label.resolve(app.resources)
+                            progress(if (percent == null) text else "$text · $percent%", percent)
+                        }
+                    },
                     replace = arguments.getString("id")?.let { ModelRef("gptsovits", value("variant"), it) },
                     gptFilename = arguments.getString("firstName").orEmpty(), sovitsFilename = arguments.getString("secondName").orEmpty())
                 result.putString("id", imported.characterId); result.putString("name", imported.displayName)

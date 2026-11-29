@@ -72,14 +72,16 @@ internal data class ImportTensor(val checkpoint: TorchCheckpoint, val tensor: To
         val rank = delta.a.shape[0].toInt()
         val a = delta.checkpoint.open(delta.a).use { writer.readFloats(it, delta.a.storage, delta.a.elements.toInt()) }
         val b = delta.checkpoint.open(delta.b).use { writer.readFloats(it, delta.b.storage, delta.b.elements.toInt()) }
-        // Keep just a few output rows in memory; cancellation is checked between blocks.
+        // Reuse the output rows and amortize JNI's adapter-array copies across a larger block.
+        val rowsPerBlock = 128
+        val values = FloatArray(minOf(rows, rowsPerBlock) * columns)
         checkpoint.open(tensor).use { input ->
-            for (row in 0 until rows step 32) {
+            for (row in 0 until rows step rowsPerBlock) {
                 checkCancelled()
-                val count = minOf(32, rows - row)
-                val values = writer.readFloats(input, tensor.storage, count * columns)
+                val count = minOf(rowsPerBlock, rows - row)
+                writer.readFloats(input, tensor.storage, values, count * columns)
                 LoraMatrix.merge(values, a, b, row, count, columns, rank)
-                writer.writeFloats(values, output, roundToHalf)
+                writer.writeFloats(values, count * columns, output, roundToHalf)
             }
         }
     }
