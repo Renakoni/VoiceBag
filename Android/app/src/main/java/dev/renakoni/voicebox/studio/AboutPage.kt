@@ -2,7 +2,6 @@
 
 package dev.renakoni.voicebox.studio
 
-import dev.renakoni.voicebox.core.i18n.UiText
 import androidx.compose.ui.platform.LocalResources
 
 import androidx.compose.foundation.Image
@@ -27,7 +26,7 @@ import dev.renakoni.voicebox.R
 internal const val PROJECT_URL = dev.renakoni.voicebox.core.GitHubReleases.projectUrl
 
 @Composable
-internal fun AboutPage(onBack: () -> Unit, onError: (UiText) -> Unit, openLink: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, openLink: (String) -> Unit, modifier: Modifier = Modifier) {
     val resources = LocalResources.current
     Column(modifier.fillMaxHeight()) {
         TopAppBar(title = { Text(resources.getString(R.string.about), style = MaterialTheme.typography.titleLarge) },
@@ -51,7 +50,7 @@ internal fun AboutPage(onBack: () -> Unit, onError: (UiText) -> Unit, openLink: 
             }
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column {
-                    AppUpdateEntry(onError, openLink)
+                    AboutAction(resources.getString(R.string.update_check), resources.getString(R.string.update_release_notes), onCheckUpdate)
                     AboutAction("GitHub", "Renakoni/Voicebox") { openLink(PROJECT_URL) }
                     AboutAction(resources.getString(R.string.report_issue)) { openLink("$PROJECT_URL/issues") }
                     AboutAction(resources.getString(R.string.open_source_license), "AGPL-3.0") { openLink("$PROJECT_URL/blob/main/LICENSE") }

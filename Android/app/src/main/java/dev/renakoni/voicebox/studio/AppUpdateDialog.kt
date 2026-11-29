@@ -18,39 +18,36 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.text.HtmlCompat
 import androidx.core.content.FileProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.renakoni.voicebox.BuildConfig
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.core.i18n.UiText
 
 @Composable
-internal fun AppUpdateEntry(onError: (UiText) -> Unit, openLink: (String) -> Unit) {
-    val vm: AppUpdateViewModel = viewModel()
-    val context = LocalContext.current
-    var show by rememberSaveable { mutableStateOf(false) }
+internal fun AppUpdateDialogHost(vm: AppUpdateViewModel, onError: (UiText) -> Unit, openLink: (String) -> Unit) {
     var installAfterDownload by rememberSaveable { mutableStateOf(false) }
+    if (!vm.show) return
+    val context = LocalContext.current
     val state = vm.state
     val release = vm.release
-    AboutAction(stringResource(R.string.update_check), stringResource(R.string.update_release_notes)) {
-        show = true
-        if (state == UpdateState.Idle || state == UpdateState.Current || state is UpdateState.Failed) vm.check()
-    }
-    if (!show) return
 
     fun install() {
         val ready = vm.state as? UpdateState.Ready ?: return
@@ -78,7 +75,7 @@ internal fun AppUpdateEntry(onError: (UiText) -> Unit, openLink: (String) -> Uni
             requestInstall()
         }
     }
-    AppUpdateDialog(release, state, onDismiss = { show = false }, openLink = openLink) {
+    AppUpdateDialog(release, state, onDismiss = vm::dismiss, openLink = openLink) {
         when {
             state is UpdateState.Ready -> requestInstall()
             release == null -> vm.check()
@@ -125,20 +122,14 @@ private fun AppUpdateDialog(release: AppUpdate?, state: UpdateState, onDismiss: 
                         else -> Unit
                     }
                     if (release != null) {
-                        val codes = SpanStyle(color = colors.onSurfaceVariant, fontWeight = FontWeight.Normal)
                         val versions = buildAnnotatedString {
                             append(BuildConfig.VERSION_NAME)
-                            withStyle(codes) { append(" (${BuildConfig.VERSION_CODE})") }
                             append("  →  ")
                             withStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold)) { append(release.version) }
-                            withStyle(codes) { append(" (${release.code})") }
                         }
                         Surface(color = colors.surfaceContainer, shape = MaterialTheme.shapes.medium) {
                             Text(versions, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12.dp), maxLines = 1,
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
-                        }
-                        if (state is UpdateState.Downloading) {
-                            LinearProgressIndicator(progress = { state.percent / 100f }, modifier = Modifier.fillMaxWidth())
                         }
                         HorizontalDivider()
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -160,17 +151,22 @@ private fun AppUpdateDialog(release: AppUpdate?, state: UpdateState, onDismiss: 
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (newer || state is UpdateState.Failed) {
-                        StudioButton(onConfirm, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !downloading) {
-                            val label = when {
-                                state is UpdateState.Downloading -> stringResource(R.string.update_progress, state.percent)
-                                state is UpdateState.Failed -> stringResource(R.string.update_retry)
-                                else -> stringResource(R.string.update_install_action)
-                            }
-                            if (newer && state !is UpdateState.Failed && !downloading) {
+                    if (state is UpdateState.Downloading) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(StudioControlShape), contentAlignment = Alignment.Center) {
+                            LinearProgressIndicator(progress = { state.percent / 100f },
+                                modifier = Modifier.matchParentSize().clearAndSetSemantics {},
+                                color = colors.tertiaryContainer, trackColor = colors.outlineVariant,
+                                strokeCap = StrokeCap.Butt, gapSize = 0.dp, drawStopIndicator = {})
+                            Text(stringResource(R.string.update_progress, state.percent), Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                color = colors.onSurface, textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                        }
+                    } else if (newer || state is UpdateState.Failed) {
+                        StudioButton(onConfirm, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            if (state !is UpdateState.Failed) {
                                 Icon(painterResource(R.drawable.ic_download), null, Modifier.size(18.dp))
                             }
-                            Text(label)
+                            Text(stringResource(if (state is UpdateState.Failed) R.string.update_retry else R.string.update_install_action))
                         }
                     }
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {

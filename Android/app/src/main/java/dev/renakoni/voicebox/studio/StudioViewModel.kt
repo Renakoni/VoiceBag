@@ -48,6 +48,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.renakoni.voicebox.AppSettingsRepository
 import dev.renakoni.voicebox.AppSettingsRepository.AccelerationMode
+import dev.renakoni.voicebox.gptResourceStatus
 import dev.renakoni.voicebox.BackendServiceListener
 import dev.renakoni.voicebox.BackendServiceState
 import dev.renakoni.voicebox.VoiceBoxBackendService
@@ -362,6 +363,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val discovered = app.installedVoiceModels(providers, mingWeights?.installed == true, qwenWeights.installed)
                     val inputs = discovered.associate { it.ref to modelsRepository.provider(it).referenceInput(it) }
                     val packs = providers.associate { provider -> provider.id to provider.resourcePacks { ensureActive() } }.toMutableMap()
+                    if ("gptsovits" !in packs) {
+                        backendPackages.firstOrNull { it.spec.id == "gptsovits" }?.let { archive ->
+                            packs["gptsovits"] = gptResourceStatus(app, archive.spec.initialResourcePacks)
+                        }
+                    }
                     packs[QwenModelPackage.BACKEND] = listOf(codec)
                     val ready = discovered.map { it.ref }.filter { ref ->
                         packs.getValue(ref.backendId).all { it.installed || (it.variants.isNotEmpty() && ref.variant !in it.variants) }

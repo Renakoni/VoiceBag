@@ -1,6 +1,7 @@
 package dev.renakoni.voicebox.studio
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,12 +83,10 @@ internal fun GlyphTile(modifier: Modifier = Modifier, size: Dp = 40.dp, content:
  * Reads as “how far along” at a glance without a percentage.
  */
 @Composable
-internal fun SegmentMeter(installed: List<Boolean>, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
+internal fun SegmentMeter(states: List<Color>, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().height(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (ready in installed) {
-            val color by animateColorAsState(if (ready) colors.primary else colors.outlineVariant,
-                tween(260), label = "segment")
+        for (state in states) {
+            val color by animateColorAsState(state, tween(260), label = "segment")
             Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(color))
         }
     }

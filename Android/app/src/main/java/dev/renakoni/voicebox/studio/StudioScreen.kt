@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.studio.creation.CreatePage
 
@@ -80,6 +81,7 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
     val openLink: (String) -> Unit = { url ->
         runCatching { uriHandler.openUri(url) }.onFailure { vm.notify(UiText(R.string.link_open_failed)) }
     }
+    val appUpdate: AppUpdateViewModel = viewModel()
     var showingAbout by rememberSaveable { mutableStateOf(false) }
     val closeAbout = { showingAbout = false; vm.tab = StudioTab.SETTINGS }
     val page = when {
@@ -158,11 +160,12 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
                     StudioTab.VOICES -> VoicesPage(vm, Modifier.fillMaxWidth())
                     StudioTab.SETTINGS -> SettingsPage(vm, { showingAbout = true }, { openLink(PROJECT_URL) }, Modifier.fillMaxWidth())
                     StudioTab.MODELS -> ModelsPage(vm, Modifier.fillMaxWidth())
-                    StudioDetail.ABOUT -> AboutPage(closeAbout, vm::notify, openLink, Modifier.fillMaxWidth())
+                    StudioDetail.ABOUT -> AboutPage(closeAbout, appUpdate::open, openLink, Modifier.fillMaxWidth())
                 }
             }
         }
     }
+    AppUpdateDialogHost(appUpdate, vm::notify, openLink)
 }
 
 @Composable

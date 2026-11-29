@@ -53,6 +53,7 @@ android {
     namespace = "dev.renakoni.voicebox"
     ndkVersion = "28.2.13676358"
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/licenseAssets").get().asFile)
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/gptResourceAssets").get().asFile)
     buildFeatures {
         buildConfig = true
         compose = true
@@ -121,7 +122,13 @@ val syncLicenseAssets = tasks.register<Sync>("syncLicenseAssets") {
     from(rootProject.file("../licenses")) { into("third-party") }
     into(layout.buildDirectory.dir("generated/licenseAssets/voicebox-licenses"))
 }
-tasks.named("preBuild").configure { dependsOn(syncLicenseAssets) }
+val syncGptResourceAssets = tasks.register<Sync>("syncGptResourceAssets") {
+    from(rootProject.file("model/gptsovits/src/main/assets")) {
+        include("official-models.json", "official-runtime/resources.lock.json")
+    }
+    into(layout.buildDirectory.dir("generated/gptResourceAssets/gpt-resources"))
+}
+tasks.named("preBuild").configure { dependsOn(syncLicenseAssets, syncGptResourceAssets) }
 
 afterEvaluate {
     tasks.configureEach {

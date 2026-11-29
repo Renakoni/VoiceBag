@@ -101,8 +101,24 @@ internal class AppUpdateViewModel(private val app: Application) : AndroidViewMod
     var state by mutableStateOf<UpdateState>(UpdateState.Idle)
         private set
 
+    var show by mutableStateOf(false)
+        private set
+    private var showWhenAvailable = false
+
     fun checkOnLaunch() {
-        if (state == UpdateState.Idle) check()
+        if (state != UpdateState.Idle) return
+        showWhenAvailable = true
+        check()
+    }
+
+    fun open() {
+        showWhenAvailable = false
+        show = true
+        if (state == UpdateState.Idle || state == UpdateState.Current || state is UpdateState.Failed) check()
+    }
+
+    fun dismiss() {
+        show = false
     }
 
     fun check() {
@@ -113,12 +129,15 @@ internal class AppUpdateViewModel(private val app: Application) : AndroidViewMod
             state = try {
                 val update = withContext(Dispatchers.IO) { AppUpdate.fetch() }
                 release = update
+                if (showWhenAvailable && update != null) show = true
                 if (update == null) UpdateState.Current else UpdateState.Available
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w("VoiceBoxUpdate", "Update check failed", e)
                 UpdateState.Failed(e.userText() ?: UiText(R.string.update_check_failed))
+            } finally {
+                showWhenAvailable = false
             }
         }
     }
