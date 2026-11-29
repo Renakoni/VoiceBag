@@ -24,6 +24,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.VoiceBox">
         <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <activity android:name=".qqvoice.QqVoiceActivity" android:exported="false"
             android:resizeableActivity="true" android:windowSoftInputMode="adjustResize" />
         <activity

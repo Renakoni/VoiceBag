@@ -446,6 +446,7 @@
     <string name="language_not_english">英语模式不支持中文或日文，请将对应语言改为中文或日语。</string>
     <string name="models">模型</string>
     <string name="model_download_all">下载全部</string>
+    <string name="model_install_local_bridge">安装本地桥接包</string>
     <string name="shared_resources_missing">缺少共享资源</string>
     <string name="model_reload">重新读取模型</string>
     <string name="model_parts_ready">已安装 %1$d / %2$d 项</string>

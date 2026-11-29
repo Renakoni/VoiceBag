@@ -5,7 +5,7 @@ enum class SynthesisSettingsLayout { MING, QWEN }
 enum class ReferenceInput { REQUIRED, OPTIONAL, NONE }
 
 interface SynthesisSettingsProvider {
-    val synthesisSettingsLayout: SynthesisSettingsLayout
+    val synthesisSettingsLayout: SynthesisSettingsLayout?
     val requiresOutputLanguage: Boolean get() = true
     fun referenceInput(model: CharacterModel): ReferenceInput = ReferenceInput.REQUIRED
 

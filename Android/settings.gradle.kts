@@ -23,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "VoiceBox"
-include(":app", ":bridge-api", ":core", ":model:gptsovits", ":model:ming", ":model:qwen3")
+include(":app", ":bridge-api", ":core", ":model:gptsovits", ":model:ming", ":model:qwen3", ":model:voxcpm15")

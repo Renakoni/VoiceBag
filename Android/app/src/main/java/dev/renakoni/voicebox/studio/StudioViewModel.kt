@@ -738,6 +738,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun generate() {
+        val tapped = System.nanoTime()
         if (!canGenerate) return
         val voice = selectedVoice ?: return
         val model = modelFor(voice) ?: return
@@ -772,7 +773,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             options = options)
         if (creationSettings.streaming) {
             val directory = File(app.cacheDir, "synthesis-streams/${request.context.requestId}")
-            if (runCatching { streamAudio.start(directory, provider.streamSampleRate) }.isFailure) {
+            val patchStreamStart = tapped.takeIf { model.ref.backendId == "voxcpm15" }
+            if (runCatching { streamAudio.start(directory, provider.streamSampleRate, patchStreamStart) }.isFailure) {
                 generationError = UiText(R.string.generation_failed)
                 return
             }

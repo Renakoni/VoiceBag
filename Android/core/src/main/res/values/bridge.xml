@@ -1,4 +1,5 @@
 <resources>
     <string name="voicebox_message_package" translatable="false">VoiceBox</string>
     <string name="voicebox_literal_message" translatable="false">%1$s</string>
+    <string name="bridge_stage_local">Place %1$s in VoiceBoxImports before installing.</string>
 </resources>

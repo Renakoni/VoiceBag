@@ -2,6 +2,8 @@ package dev.renakoni.voicebox.core
 
 import android.content.Context
 import dev.renakoni.voicebox.bridge.ResourcePack
+import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.core.i18n.requireUi
 import org.json.JSONObject
 import java.io.File
 import java.nio.channels.FileChannel
@@ -22,6 +24,7 @@ class BridgePackageSpec(internal val json: JSONObject) {
     val entry = json.getString("entry")
     val code = json.getString("code")
     val contract = json.getInt("contract")
+    val localOnly = json.optBoolean("localOnly")
     internal val parts = json.getJSONArray("parts").let { items -> List(items.length()) { i ->
         val part = items.getJSONObject(i)
         BridgePart(part.getString("url"), part.getLong("bytes"))
@@ -177,7 +180,11 @@ class BridgePackage(
                 val seen = mutableSetOf<String>()
                 var received = 0L
                 spec.parts.forEach { part ->
-                    stageBridgePart(part, archive, stagedImport(spec, part), checkCancelled) { percent ->
+                    val local = stagedImport(spec, part)
+                    requireUi(!spec.localOnly || local != null) {
+                        UiText(R.string.bridge_stage_local, part.url.substringAfterLast('/'))
+                    }
+                    stageBridgePart(part, archive, local, checkCancelled) { percent ->
                         progress(((received + part.bytes * percent / 100) * 99 / spec.downloadBytes).toInt())
                     }
                     extract(spec, archive, staging, seen, checkCancelled)
