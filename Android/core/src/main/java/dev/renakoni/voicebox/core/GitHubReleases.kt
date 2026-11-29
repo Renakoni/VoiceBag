@@ -38,7 +38,15 @@ object GitHubReleases {
         it.contentLengthLong.also { length -> check(length > 0) { "Missing download size" } }
     }
 
-    fun text(url: String): String = request(url) {
+    fun releaseNotesHtml(tag: String): String? {
+        val release = JSONObject(text("https://api.github.com/repos/$repository/releases/tags/$tag", "application/vnd.github.html+json"))
+        return if (release.isNull("body_html")) null else release.getString("body_html")
+    }
+
+    fun text(url: String): String = text(url, null)
+
+    private fun text(url: String, accept: String?): String = request(url) {
+        if (accept != null) it.setRequestProperty("Accept", accept)
         checkResponse(it)
         it.inputStream.bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }
     }

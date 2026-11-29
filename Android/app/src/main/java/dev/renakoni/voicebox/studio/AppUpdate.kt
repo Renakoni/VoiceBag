@@ -45,7 +45,7 @@ internal data class AppUpdate(val version: String, val code: Int, val notesHtml:
     }
 
     companion object {
-        // GitHub's releases feed renders level-two Markdown headings as HTML.
+        // GitHub renders level-two Markdown headings as HTML.
         private val notesHeading = Regex("<h2\\b[^>]*>(.*?)</h2\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
         fun fetch(): AppUpdate? {
@@ -95,7 +95,8 @@ internal data class AppUpdate(val version: String, val code: Int, val notesHtml:
                     "content" -> if (matchingEntry) return parser.nextText().trim()
                 }
             }
-            return null
+            // Independent bridge releases can push the app tag out of the public feed.
+            return GitHubReleases.releaseNotesHtml(tag)
         }
     }
 }
@@ -129,7 +130,7 @@ internal class AppUpdateViewModel(private val app: Application) : AndroidViewMod
     fun open() {
         showWhenAvailable = false
         show = true
-        if (state == UpdateState.Idle || state == UpdateState.Current || state is UpdateState.Failed) check()
+        if (release == null) check()
     }
 
     fun dismiss() {
