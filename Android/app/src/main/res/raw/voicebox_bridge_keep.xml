@@ -60,6 +60,7 @@
         @string/pack_gpt_vocoder,
         @string/pack_gpt_v4_vocoder,
         @string/sampling_steps,
+        @string/voxcpm_cfg,
         @string/model_lora_unsupported,
         @string/model_v2,
         @string/model_v2_pro,

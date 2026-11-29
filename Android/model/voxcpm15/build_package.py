@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -13,7 +14,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
-RUNTIME_VERSION = 2
+RUNTIME_VERSION = 3
 MODEL_VERSION = 1
 RELEASES = "https://github.com/Renakoni/Voicebox/releases/download"
 
@@ -29,9 +30,14 @@ def replace(source, old, new):
 
 
 def adapt_runner(source):
-    source = replace(source, '#include "flow.h"', '#include "flow.h"\n#include "stream_pcm.h"')
+    source = replace(source, '#include "flow.h"',
+                     '#include "flow.h"\n#include "stream_pcm.h"\n#include <locale>\n#include <sstream>')
     source = replace(source, '            if(serve) {\n                mode.clear();',
-                     '            std::string stream_directory;\n            if(serve) {\n                mode.clear();')
+                     '''            std::string stream_directory;
+            int sampling_steps=10;
+            float cfg=2.0f;
+            if(serve) {
+                mode.clear();''')
     source = replace(source, '''                if(mode=="stream") {
                     pipe.open(dir+"/playback.fifo",std::ios::binary);
                     if(!pipe) throw std::runtime_error("Cannot open playback pipe");
@@ -55,13 +61,17 @@ def adapt_runner(source):
                     responses<<"PROMPT"<<std::endl;
                     continue;
                 }
-                if(mode.compare(0,7,"stream ")==0) {
-                    stream_directory=mode.substr(7);
-                    mode="stream";
-                }
+                std::istringstream fields(mode);
+                fields.imbue(std::locale::classic());
+                if(!(fields>>mode>>sampling_steps>>cfg) ||
+                   sampling_steps<4 || sampling_steps>30 || !(cfg>=1.0f && cfg<=3.0f))
+                    throw std::runtime_error("Invalid VoxCPM synthesis parameters");
+                if(mode=="stream" && !std::getline(fields>>std::ws,stream_directory))
+                    throw std::runtime_error("Missing stream directory");
                 if(mode!="stream" && mode!="offline")''')
     source = replace(source, '            auto started=Clock::now();\n            const auto text=',
                      '''            auto started=Clock::now();
+            if(flow) flow->select_steps(sampling_steps,argv[2]);
             // Clear request-local GGML graphs before prefill can change their tensor shapes.
             if(serve && trial>0) {
                 runtime.reset_request_state();
@@ -89,6 +99,9 @@ def adapt_runner(source):
                      '''                    const double flow_time=elapsed(start);
                     flow_seconds+=flow_time;
                     flow_ms.push_back(flow_time*1000);''')
+    source = replace(source, '''patch=flow?flow->solve(std::move(z),cond,mu):runtime.benchmark_run_unified_cfm(z,mu,cond,10,2.0f);''',
+                     '''patch=flow?flow->solve(std::move(z),cond,mu,cfg)
+                              :runtime.benchmark_run_unified_cfm(z,mu,cond,sampling_steps,cfg);''')
     source = replace(source, '            const double audio=double(pcm.size())/44100;',
                      '''            const double audio=double(pcm.size())/44100;
             std::sort(flow_ms.begin(),flow_ms.end());
@@ -96,7 +109,42 @@ def adapt_runner(source):
             const double median=(flow_ms[(flow_ms.size()-1)/2]+flow_ms[middle])/2;''')
     return replace(source, '                <<",\\"audio\\":"<<audio',
                    '                <<",\\"samples\\":"<<pcm.size()<<",\\"patches\\":"<<flow_ms.size()'
-                   '<<",\\"flow_median_ms\\":"<<median\n                <<",\\"audio\\":"<<audio')
+                   '<<",\\"flow_median_ms\\":"<<median\n'
+                   '                <<",\\"sampling_steps\\":"<<sampling_steps<<",\\"cfg\\":"<<cfg\n'
+                   '                <<",\\"audio\\":"<<audio')
+
+
+def adapt_flow(source):
+    source = replace(source, '{"backend_path","libQnnHtp.so"}',
+                     '{"backend_path",std::getenv("VOX_QNN_BACKEND")}')
+    source = replace(source, '    std::vector<float> times, dt;',
+                     '    std::vector<float> times, dt;\n    int active_steps=10;')
+    source = replace(source, '    std::vector<float> solve(std::vector<float> x, const std::vector<float>& condition, const std::vector<float>& mu) {',
+                     '''    void select_steps(int steps, const std::string& model_dir) {
+        if(steps==active_steps) return;
+        if(steps==10) {
+            times=read_binary<float>(model_dir+"/time.f32");
+            dt=read_binary<float>(model_dir+"/dt.f32");
+            if(times.size()!=9*1024 || dt.size()!=9) throw std::runtime_error("Invalid 10-step schedule");
+        } else {
+            const char* schedules=std::getenv("VOX_FLOW_SCHEDULES");
+            if(!schedules) throw std::runtime_error("Missing HTP schedules");
+            const auto table=read_binary<float>(std::string(schedules)+"/"+std::to_string(steps)+".f32");
+            const size_t time_size=(steps-1)*1024;
+            if(table.size()!=time_size+steps-1) throw std::runtime_error("Invalid HTP schedule");
+            times.assign(table.begin(),table.begin()+time_size);
+            dt.assign(table.begin()+time_size,table.end());
+        }
+        active_steps=steps;
+    }
+    std::vector<float> solve(std::vector<float> x, const std::vector<float>& condition,
+                             const std::vector<float>& mu, float cfg=2.0f) {''')
+    return replace(source, '''            const float scale=dot/(magnitude+1e-8f);
+            for(size_t i=0;i<256;++i)
+                x[i]-=dt[s]*(2.0f*velocity[i]-scale*velocity[256+i]);''',
+                   '''            const float scale=(cfg-1.0f)*(dot/(magnitude+1e-8f));
+            for(size_t i=0;i<256;++i)
+                x[i]-=dt[s]*(cfg*velocity[i]-scale*velocity[256+i]);''')
 
 
 def build_native(args, staging):
@@ -109,9 +157,7 @@ def build_native(args, staging):
     runner = (args.source / "native/runner.cpp").read_text(encoding="utf-8")
     (native / "runner.cpp").write_text(adapt_runner(runner), encoding="utf-8")
     flow = (args.source / "native/flow.h").read_text(encoding="utf-8")
-    flow = replace(flow, '{"backend_path","libQnnHtp.so"}',
-                   '{"backend_path",std::getenv("VOX_QNN_BACKEND")}')
-    (native / "flow.h").write_text(flow, encoding="utf-8")
+    (native / "flow.h").write_text(adapt_flow(flow), encoding="utf-8")
     cmake_file = native / "CMakeLists.txt"
     config = cmake_file.read_text(encoding="utf-8")
     config = replace(config, 'target_link_libraries(vox-engine PUBLIC voxcpm_core ort dl)',
@@ -198,6 +244,8 @@ def main():
     checkout = args.source.parent / "ref/VoxCPM.cpp"
     with tempfile.TemporaryDirectory(dir=output) as directory:
         temp = Path(directory)
+        schedules = temp / "steps"
+        run(sys.executable, ROOT / "export_schedules.py", "--source", args.source, "--output", schedules)
         library = build_native(args, temp)
         run(ANDROID / "gradlew.bat", "-p", ANDROID, ":model:voxcpm15:bundleReleaseAar")
         classes = ROOT / "build/intermediates/aar_main_jar/release/syncReleaseLibJars/classes.jar"
@@ -210,6 +258,7 @@ def main():
             library.name: library,
             "tasks.jar": tasks,
             "assets/models.json": catalog_path,
+            **{f"assets/steps/{path.name}": path for path in sorted(schedules.glob("*.f32"))},
             "licenses/VoxCPM.cpp-LICENSE.txt": checkout / "LICENSE",
             "licenses/VoxCPM.cpp-NOTICE.txt": checkout / "NOTICE",
             "licenses/GGML-LICENSE.txt": checkout / "third_party/ggml/LICENSE",

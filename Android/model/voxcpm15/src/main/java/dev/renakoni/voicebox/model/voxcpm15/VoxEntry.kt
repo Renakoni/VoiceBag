@@ -26,7 +26,7 @@ private class VoxProvider(private val context: Context, private val directory: F
     override fun findReferenceExample(model: CharacterModel): ReferenceExample? = null
     override fun supportsAuxiliaryReferences(model: CharacterModel) = false
     override fun validateOptions(options: Map<String, String>): Map<String, String> {
-        require(options.isEmpty()) { "VoxCPM 1.5 uses the default synthesis settings" }
+        VoxSynthesisOptions(options)
         return options
     }
 
@@ -44,7 +44,15 @@ private class VoxProvider(private val context: Context, private val directory: F
     override fun resourcePacks(cancel: () -> Unit) = resources.packs()
     override fun variantLabel(variant: String) = ""
     override fun resourceHint(variant: String): String? = null
-    override val controls = emptyList<OptionControl>()
+    override val controls: List<OptionControl>
+        get() {
+            val resources = context.resources
+            val app = resources.getResourcePackageName(dev.renakoni.voicebox.core.R.string.voicebox_message_package)
+            // The previous test APK can receive bridge updates before it has the CFG label.
+            return VoxSynthesisOptions.controls.takeIf {
+                resources.getIdentifier("voxcpm_cfg", "string", app) != 0
+            }.orEmpty()
+        }
     override fun studioOptions(values: Map<String, String>) = validateOptions(values)
 
     override fun perform(action: LibraryAction, arguments: Bundle, context: GenerationContext,

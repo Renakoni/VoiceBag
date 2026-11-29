@@ -26,7 +26,7 @@ internal object VoxNative {
 
     external fun hasAdreno(): Boolean
     external fun serve(models: String, libraries: String, work: String, route: String, cache: String,
-        commandFd: Int, reportFd: Int)
+        schedules: String, commandFd: Int, reportFd: Int)
 }
 
 internal class VoxRuntime(private val context: Context, private val directory: File, private val work: File,
@@ -79,7 +79,7 @@ internal class VoxRuntime(private val context: Context, private val directory: F
             command[0].use { input ->
                 report[1].use { output ->
                     VoxNative.serve(resources.root.absolutePath, resources.qnn.absolutePath, work.absolutePath, route,
-                        cache, input.fd, output.fd)
+                        cache, File(directory, "assets/steps").absolutePath, input.fd, output.fd)
                 }
             }
         }, "VoxCPM-engine").also(Thread::start)
@@ -160,6 +160,7 @@ internal class VoxRuntime(private val context: Context, private val directory: F
 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         request.context.checkCancelled()
+        val options = VoxSynthesisOptions(request.options)
         require(request.synthesisText.isNotBlank())
         require(request.auxiliaryReferenceAudioPaths.isEmpty())
         requireUi(request.referenceAudioPath.isBlank() == request.referenceText.isBlank()) { UiText("reference_required") }
@@ -171,7 +172,8 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         callbacks.onStage(GenerationStage.RUNNING_INFERENCE, UiText("stage_generating").resolve(context.resources))
         selectPrompt(request)
         val stream = request.context.streamDirectory
-        command(if (stream == null) "offline" else "stream $stream")
+        val parameters = "${options.samplingSteps} ${options.cfgValue}"
+        command(if (stream == null) "offline $parameters" else "stream $parameters $stream")
         val report = readReport("{\"trial\"")
         readReport("DONE")
         request.context.checkCancelled()

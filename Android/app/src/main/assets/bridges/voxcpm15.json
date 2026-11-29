@@ -7,12 +7,12 @@
   "minAppVersionCode": 16,
   "format": 2,
   "displayName": "VoxCPM 1.5",
-  "version": 2,
+  "version": 3,
   "minSdk": 31,
   "parts": [
     {
-      "url": "https://github.com/Renakoni/Voicebox/releases/download/voxcpm15-runtime-v2/voxcpm15-backend-v2-arm64-v8a.zip",
-      "bytes": 3617510
+      "url": "https://github.com/Renakoni/Voicebox/releases/download/voxcpm15-runtime-v3/voxcpm15-backend-v3-arm64-v8a.zip",
+      "bytes": 5362065
     }
   ],
   "initialResourcePacks": [
@@ -24,9 +24,35 @@
     }
   ],
   "files": {
-    "libvoicebox_voxcpm15.so": 3581864,
-    "tasks.jar": 20588,
+    "libvoicebox_voxcpm15.so": 3587440,
+    "tasks.jar": 22315,
     "assets/models.json": 885,
+    "assets/steps/11.f32": 41000,
+    "assets/steps/12.f32": 45100,
+    "assets/steps/13.f32": 49200,
+    "assets/steps/14.f32": 53300,
+    "assets/steps/15.f32": 57400,
+    "assets/steps/16.f32": 61500,
+    "assets/steps/17.f32": 65600,
+    "assets/steps/18.f32": 69700,
+    "assets/steps/19.f32": 73800,
+    "assets/steps/20.f32": 77900,
+    "assets/steps/21.f32": 82000,
+    "assets/steps/22.f32": 86100,
+    "assets/steps/23.f32": 90200,
+    "assets/steps/24.f32": 94300,
+    "assets/steps/25.f32": 98400,
+    "assets/steps/26.f32": 102500,
+    "assets/steps/27.f32": 106600,
+    "assets/steps/28.f32": 110700,
+    "assets/steps/29.f32": 114800,
+    "assets/steps/30.f32": 118900,
+    "assets/steps/4.f32": 12300,
+    "assets/steps/5.f32": 16400,
+    "assets/steps/6.f32": 20500,
+    "assets/steps/7.f32": 24600,
+    "assets/steps/8.f32": 28700,
+    "assets/steps/9.f32": 32800,
     "licenses/VoxCPM.cpp-LICENSE.txt": 11553,
     "licenses/VoxCPM.cpp-NOTICE.txt": 514,
     "licenses/GGML-LICENSE.txt": 1099,

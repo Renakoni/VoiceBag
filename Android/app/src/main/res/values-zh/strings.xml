@@ -501,6 +501,7 @@
     <string name="engine_v4_resources">请在「模型」中安装通用资源和 V4 声码器，或导入资源包。</string>
     <string name="settings_acoustic">声学合成</string>
     <string name="sampling_steps">采样步数</string>
+    <string name="voxcpm_cfg">引导强度（CFG）</string>
     <string name="model_v4">V4</string>
     <string name="model_v4_lora">V4 LoRA</string>
     <string name="pack_gpt_v4_vocoder">V4 声码器</string>

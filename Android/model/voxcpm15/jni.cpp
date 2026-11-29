@@ -43,7 +43,7 @@ Java_dev_renakoni_voicebox_model_voxcpm15_VoxNative_hasAdreno(JNIEnv*, jobject) 
 extern "C" JNIEXPORT void JNICALL
 Java_dev_renakoni_voicebox_model_voxcpm15_VoxNative_serve(
         JNIEnv* env, jobject, jstring models, jstring libraries, jstring work, jstring route,
-        jstring cache, jint command_fd, jint report_fd) {
+        jstring cache, jstring schedules, jint command_fd, jint report_fd) {
     std::ofstream reports("/proc/self/fd/" + std::to_string(report_fd));
     if (!(getauxval(AT_HWCAP2) & HWCAP2_I8MM)) {
         reports << "ERROR VoxCPM 1.5 requires Arm I8MM" << std::endl;
@@ -71,6 +71,7 @@ Java_dev_renakoni_voicebox_model_voxcpm15_VoxNative_serve(
         Ort::InitApi(api);
         setenv("VOX_QNN_BACKEND", (libs + "/libQnnHtp.so").c_str(), 1);
         setenv("VOX_FLOW_CACHE", from_java(env, cache).c_str(), 1);
+        setenv("VOX_FLOW_SCHEDULES", from_java(env, schedules).c_str(), 1);
         setenv("ADSP_LIBRARY_PATH", (libs + ";/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp;/dsp").c_str(), 1);
     }
     std::vector<std::string> args = {"voxcpm", root + "/official/q8-vae-f16.gguf", root + "/htp",
