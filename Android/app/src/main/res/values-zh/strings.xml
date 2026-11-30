@@ -486,6 +486,7 @@
     <string name="qwen_audio_codec">音频编解码器</string>
     <string name="install_missing_model_parts">请在模型页安装%1$s</string>
     <string name="reference_transcript_optional">参考音频原文（选填）</string>
+    <string name="vox_default_voice_hint">两项都留空时，使用 VoxCPM 默认音色。</string>
     <string name="use_audio_filename">识别文件名</string>
     <string name="reference_audio_optional">参考音频（选填）</string>
     <string name="transcript_needs_audio">请添加与原文对应的参考音频，或将原文留空。</string>

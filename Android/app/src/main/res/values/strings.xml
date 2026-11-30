@@ -497,6 +497,7 @@
     <string name="qwen_audio_codec">Audio codec</string>
     <string name="install_missing_model_parts">Install %1$s from Models</string>
     <string name="reference_transcript_optional">Reference transcript (optional)</string>
+    <string name="vox_default_voice_hint">Leave both fields empty to use the default VoxCPM voice.</string>
     <string name="use_audio_filename">Use filename</string>
     <string name="reference_audio_optional">Reference audio (optional)</string>
     <string name="transcript_needs_audio">Add the audio that matches the transcript, or leave the transcript blank.</string>

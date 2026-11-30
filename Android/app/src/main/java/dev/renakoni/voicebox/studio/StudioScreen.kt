@@ -5,6 +5,7 @@ package dev.renakoni.voicebox.studio
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.requiresPairedReference
 import dev.renakoni.voicebox.studio.community.CommunityReferenceInput
 import dev.renakoni.voicebox.studio.community.CommunityVoicesPage
 import kotlinx.coroutines.delay
@@ -307,7 +308,8 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
     val resources = LocalResources.current
     val focus = LocalFocusManager.current
     val editing = vm.voices.any { it.id == draft.id }
-    val optional = vm.optionalCloneReference(draft.modelRef)
+    val audioOptional = vm.optionalReference(draft.modelRef)
+    val transcriptOptional = draft.transcriptOptional(audioOptional)
     var confirmDelete by remember { mutableStateOf(false) }
     VoiceEditorLayout(if (editing) resources.getString(R.string.edit_voice) else resources.getString(R.string.clone_voice), vm::closeEditor, !vm.fileBusy, modifier,
         actions = {
@@ -343,12 +345,12 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
         } else {
             ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
                 pickReference, recordReference) {
-                StepTitle("02", resources.getString(if (optional) R.string.reference_audio_optional else R.string.reference_audio))
+                StepTitle("02", resources.getString(if (audioOptional) R.string.reference_audio_optional else R.string.reference_audio))
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StepTitle("03", resources.getString(if (optional) R.string.reference_transcript_optional else R.string.enter_transcript),
+                StepTitle("03", resources.getString(if (transcriptOptional) R.string.reference_transcript_optional else R.string.enter_transcript),
                     Modifier.weight(1f))
                 val enabled = draft.audioPath.isNotBlank() && draft.audioName.isNotBlank() && !vm.fileBusy && !vm.busy
                 StudioButton(onClick = {
@@ -359,9 +361,14 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
                         color = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                 }
             }
-            if (!optional) LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, !vm.fileBusy, vm.languages(draft.modelRef),
+            if (!transcriptOptional) LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, !vm.fileBusy, vm.languages(draft.modelRef),
                 autoText = draft.transcript, onSelect = { vm.edit(draft.copy(referenceLanguage = it)) })
             OutlinedTextField(draft.transcript, { vm.edit(draft.copy(transcript = it)) },
+                placeholder = {
+                    if (transcriptOptional && draft.modelRef?.requiresPairedReference == true) {
+                        Text(resources.getString(R.string.vox_default_voice_hint))
+                    }
+                },
                 minLines = 3, maxLines = 6,
                 enabled = !vm.fileBusy, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth())

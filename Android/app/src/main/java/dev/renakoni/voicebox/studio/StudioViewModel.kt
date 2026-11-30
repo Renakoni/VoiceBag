@@ -79,7 +79,10 @@ import java.util.UUID
 data class VoiceDraft(val id: String = UUID.randomUUID().toString(), val name: String = "",
     val modelRef: ModelRef? = null, val audioPath: String = "", val audioName: String = "",
     val transcript: String = "", val durationMs: Long = 0, val referenceLanguage: String = "auto", val avatarPath: String = "",
-    val communityPreset: Boolean = false)
+    val communityPreset: Boolean = false) {
+    fun transcriptOptional(audioOptional: Boolean) =
+        audioOptional && (audioPath.isBlank() || modelRef?.requiresPairedReference != true)
+}
 
 internal enum class CheckpointFormat(val capability: VoiceImport, val title: String, val firstLabel: Int, val secondLabel: Int,
     val firstExtension: String, val secondExtension: String) {
@@ -144,7 +147,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun languages(ref: ModelRef?) = capabilities[ref?.backendId]?.languages.orEmpty()
     private var referenceInputs by mutableStateOf(emptyMap<ModelRef, ReferenceInput>())
     fun optionalReference(ref: ModelRef?) = referenceInputs[ref] == ReferenceInput.OPTIONAL
-    fun optionalCloneReference(ref: ModelRef?) = optionalReference(ref) && ref?.requiresPairedReference == false
     fun acceptsReference(ref: ModelRef) = referenceInputs[ref] != ReferenceInput.NONE
     val cloneModels get() = models.filter { acceptsReference(it.ref) }
     private fun importVariantLabel(variant: String) = importProvider?.variantLabel(variant)
@@ -636,7 +638,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             editorError = UiText(R.string.voice_fields_required)
             return
         }
-        if (!optionalCloneReference(value.modelRef) && (value.audioPath.isBlank() || value.transcript.isBlank())) {
+        val audioOptional = optionalReference(value.modelRef)
+        if ((!audioOptional && value.audioPath.isBlank()) || (!value.transcriptOptional(audioOptional) && value.transcript.isBlank())) {
             editorError = UiText(R.string.reference_required)
             return
         }
