@@ -2,6 +2,7 @@ package dev.renakoni.voicebox.api
 
 import android.util.Log
 import dev.renakoni.voicebox.BackendServiceState
+import dev.renakoni.voicebox.requiresPairedReference
 import dev.renakoni.voicebox.bridge.CharacterModel
 import dev.renakoni.voicebox.bridge.ExecutionBackend
 import dev.renakoni.voicebox.bridge.GenerationRequest
@@ -250,6 +251,7 @@ class LocalHttpApiServer(
             return HttpResponse(400, errorJson("This voice uses its trained speaker and takes no reference audio or transcript."))
         val usesReference = referenceInput != ReferenceInput.NONE && bridge.usesReference(model, options)
         val optional = referenceInput == ReferenceInput.OPTIONAL
+        val pairedReference = model.ref.requiresPairedReference
         val payload = if (useVoiceDefaults) {
             val reference = if (usesReference && !optional && active == null && (input.referenceAudioPath.isBlank() || input.referenceText.isBlank()))
                 runCatching { bridge.referenceExample(model) }.getOrNull() else null
@@ -261,7 +263,7 @@ class LocalHttpApiServer(
                 backendName = input.backendName.ifBlank { active?.backend?.name.orEmpty() },
                 language = language,
                 promptLanguage = input.promptLanguage.ifBlank { active?.promptLanguage ?: referenceLanguage ?: language },
-                referenceAudioPath = if (optional && explicitAudio) input.referenceAudioPath else
+                referenceAudioPath = if (optional && (explicitAudio || (pairedReference && explicitTranscript))) input.referenceAudioPath else
                     input.referenceAudioPath.ifBlank { active?.referenceAudioPath ?: reference?.audioFile?.absolutePath.orEmpty() },
                 referenceText = if (optional && (explicitAudio || explicitTranscript)) input.referenceText else
                     input.referenceText.ifBlank { active?.referenceText ?: reference?.referenceText.orEmpty() },
@@ -274,7 +276,8 @@ class LocalHttpApiServer(
             if (requiresLanguage && payload.language.isBlank()) add("language")
             if (payload.text.isBlank()) add("text")
             if (usesReference && (!optional || payload.referenceText.isNotBlank()) && payload.referenceAudioPath.isBlank()) add("referenceAudioPath")
-            if (usesReference && !optional && payload.referenceText.isBlank()) add("referenceText")
+            val needsTranscript = !optional || (pairedReference && payload.referenceAudioPath.isNotBlank())
+            if (usesReference && needsTranscript && payload.referenceText.isBlank()) add("referenceText")
         }
         if (required.isNotEmpty()) return HttpResponse(400, errorJson("Missing required fields: ${required.joinToString()}"))
         bridge.languageError(model, payload.language, payload.text)?.let { return HttpResponse(400, errorJson(it)) }

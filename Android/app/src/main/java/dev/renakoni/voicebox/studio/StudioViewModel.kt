@@ -20,6 +20,7 @@ import dev.renakoni.voicebox.studio.community.CommunityBrowser
 import dev.renakoni.voicebox.studio.community.CommunityReferences
 import dev.renakoni.voicebox.studio.community.CommunitySelection
 import dev.renakoni.voicebox.VoiceBoxApplication
+import dev.renakoni.voicebox.requiresPairedReference
 
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.BuildConfig
@@ -143,7 +144,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun languages(ref: ModelRef?) = capabilities[ref?.backendId]?.languages.orEmpty()
     private var referenceInputs by mutableStateOf(emptyMap<ModelRef, ReferenceInput>())
     fun optionalReference(ref: ModelRef?) = referenceInputs[ref] == ReferenceInput.OPTIONAL
-    fun optionalCloneReference(ref: ModelRef?) = ref?.backendId != "voxcpm15" && optionalReference(ref)
+    fun optionalCloneReference(ref: ModelRef?) = optionalReference(ref) && ref?.requiresPairedReference == false
     fun acceptsReference(ref: ModelRef) = referenceInputs[ref] != ReferenceInput.NONE
     val cloneModels get() = models.filter { acceptsReference(it.ref) }
     private fun importVariantLabel(variant: String) = importProvider?.variantLabel(variant)

@@ -4,11 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import dev.renakoni.voicebox.bridge.CharacterModel
+import dev.renakoni.voicebox.bridge.ModelRef
 import dev.renakoni.voicebox.core.BackendRegistry
 import dev.renakoni.voicebox.core.BridgePackages
 import dev.renakoni.voicebox.core.InstalledBackend
 import dev.renakoni.voicebox.core.i18n.UiLanguageContext
 import java.io.File
+
+internal val ModelRef.requiresPairedReference: Boolean get() = backendId == "voxcpm15"
 
 class VoiceBoxApplication : Application() {
     val bridgePackages by lazy { BridgePackages(this) }
