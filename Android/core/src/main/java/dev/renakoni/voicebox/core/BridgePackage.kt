@@ -35,8 +35,8 @@ class BridgePackageSpec(internal val json: JSONObject) {
         json.optJSONArray("initialResourcePacks")?.let { entries ->
             List(entries.length()) { index ->
                 val pack = entries.getJSONObject(index)
-                val htpBytes = pack.optLong("hexagonV75Bytes")
-                val bytes = pack.getLong("bytes") + if (htpBytes > 0 && DeviceFacts.hexagonArch == 75) htpBytes else 0L
+                val extraBytes = pack.optJSONObject("hexagonBytes")?.optLong(DeviceFacts.hexagonArch.toString()) ?: 0L
+                val bytes = pack.getLong("bytes") + extraBytes
                 ResourcePack(pack.getString("id"), pack.getString("titleKey"), bytes, bytes, false, emptySet())
             }
         }.orEmpty()

@@ -25,7 +25,8 @@ internal object VoxNative {
         System.load(File(directory, "libvoicebox_voxcpm15.so").absolutePath)
     }
 
-    external fun hasAdreno(): Boolean
+    external fun probeGpu(source: String): Boolean
+    external fun probeHtp(libraries: String, graph: String): Boolean
     external fun serve(models: String, libraries: String, work: String, route: String, cache: String,
         schedules: String, commandFd: Int, reportFd: Int)
 }
@@ -33,10 +34,10 @@ internal object VoxNative {
 internal class VoxRuntime(private val context: Context, private val directory: File, private val work: File,
     private val resources: VoxResources,
     override val backend: ExecutionBackend, private val htp: Boolean) : BackendRuntime {
-    private val route = if (htp) "htp" else if (backend == ExecutionBackend.WEBGPU) "adreno" else "cpu"
+    private val route = if (htp) "htp" else if (backend == ExecutionBackend.WEBGPU) "opencl" else "cpu"
     override val runtimeLabel = when (route) {
-        "htp" -> "CPU + Adreno + HTP"
-        "adreno" -> "CPU + Adreno"
+        "htp" -> "CPU + OpenCL + HTP"
+        "opencl" -> "CPU + OpenCL"
         else -> "CPU"
     }
     private var engine: Thread? = null
@@ -53,7 +54,7 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         val build = buildString {
             appendLine(Build.FINGERPRINT)
             val source = File(resources.root, "htp/velocity.onnx")
-            (listOf(source) + resources.qnnLibraries.keys.sorted().map { File(qnn, it) }).forEach {
+            (listOf(source) + resources.qnnLibraries.sorted().map { File(qnn, it) }).forEach {
                 appendLine("${it.name}:${it.length()}:${it.lastModified()}")
             }
         }
@@ -71,7 +72,7 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         if (engine?.isAlive == true) return
         close()
         VoxNative.load(directory)
-        val qnn = if (htp) resources.qnn else null
+        val qnn = if (htp) checkNotNull(resources.qnn) { "Missing VoxCPM HTP resources" } else null
         val cache = qnn?.let(::contextCache)?.absolutePath.orEmpty()
         val command = ParcelFileDescriptor.createPipe()
         val report = ParcelFileDescriptor.createPipe()

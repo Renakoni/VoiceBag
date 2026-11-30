@@ -21,16 +21,28 @@ internal class VoxResources(private val app: Context) {
     private val official = archive("official")
     val voiceDirectory get() = official.directory
     val missingOfficialFiles get() = official.missing
-    val hasAdrenoDecoder get() = basic.installed
-    val qnnLibraries = qnnRuntime.files.filterKeys { it.endsWith(".so") }
-    private val hasSharedQnn get() = qnnLibraries.all { (name, size) -> File(sharedQnn, name).length() == size }
-    val qnn get() = if (hasSharedQnn) sharedQnn else qnnRuntime.directory
-    val hasHtp get() = supportsHtp && htp.installed && (hasSharedQnn || qnnRuntime.installed)
-    private val supportsHtp get() = DeviceFacts.hexagonArch == 75
+    val decoderKernel get() = File(basic.directory, "audio.cl").takeIf { basic.installed }
+    val qnnLibraries by lazy {
+        val prefix = "libQnnHtpV${DeviceFacts.hexagonArch}"
+        qnnRuntime.files.keys.filter { it.endsWith(".so") && !it.startsWith("libQnnHtpV") } +
+            listOf("${prefix}Stub.so", "${prefix}Skel.so")
+    }
+    private val hasPackagedPair get() = qnnLibraries.all(qnnRuntime.files::containsKey)
+    private val hasSharedQnn get() = DeviceFacts.hexagonArch > 0 && qnnLibraries.all { name ->
+        val file = File(sharedQnn, name)
+        val expected = qnnRuntime.files[name]
+        file.isFile && (if (expected == null) file.length() > 0L else file.length() == expected)
+    }
+    val qnn: File? get() = when {
+        !htp.installed -> null
+        hasSharedQnn -> sharedQnn
+        hasPackagedPair && qnnRuntime.installed -> qnnRuntime.directory
+        else -> null
+    }
     private val basicArchives get() = when {
-        !supportsHtp -> listOf(basic)
         hasSharedQnn -> listOf(basic, htp)
-        else -> listOf(basic, htp, qnnRuntime)
+        hasPackagedPair -> listOf(basic, htp, qnnRuntime)
+        else -> listOf(basic)
     }
 
     fun packs(): List<ResourcePack> {

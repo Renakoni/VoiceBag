@@ -91,6 +91,8 @@ def verify_package(spec, data):
                       "licenses/VoxCPM.cpp-NOTICE.txt"} | {f"assets/steps/{n}.f32" for n in range(4, 31) if n != 10}
             if int(spec["version"]) >= 4:
                 assets.update({"licenses/Khronos-OpenCL-LICENSE.txt", "licenses/ONNXRuntime-LICENSE.txt"})
+            if int(spec["version"]) >= 5:
+                assets.add("provider-probe.onnx")
         elif backend == "qwen3":
             require(abi == "arm64-v8a", "Expected Qwen ARM64 package")
             libs = QWEN_LIBS

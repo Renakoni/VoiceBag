@@ -31,11 +31,16 @@ private class VoxProvider(private val context: Context, private val directory: F
     }
 
     override fun executionModes(): Set<ExecutionBackend> {
+        val kernel = resources.decoderKernel ?: return setOf(ExecutionBackend.CPU)
         VoxNative.load(directory)
-        return if (resources.hasAdrenoDecoder && VoxNative.hasAdreno()) ExecutionBackend.entries.toSet() else setOf(ExecutionBackend.CPU)
+        return if (VoxNative.probeGpu(kernel.readText())) ExecutionBackend.entries.toSet() else setOf(ExecutionBackend.CPU)
     }
 
-    override fun accelerationInfo() = AccelerationInfo(available = resources.hasHtp)
+    override fun accelerationInfo(): AccelerationInfo {
+        val qnn = resources.qnn ?: return AccelerationInfo(available = false)
+        VoxNative.load(directory)
+        return AccelerationInfo(available = VoxNative.probeHtp(qnn.absolutePath, File(directory, "provider-probe.onnx").absolutePath))
+    }
     override fun createRuntime(execution: ExecutionBackend): BackendRuntime =
         VoxRuntime(context, directory, work, resources, execution, execution == ExecutionBackend.WEBGPU && allowNpu)
 

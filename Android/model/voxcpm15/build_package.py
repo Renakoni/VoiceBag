@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -14,7 +15,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
-RUNTIME_VERSION = 4
+RUNTIME_VERSION = 5
 MODEL_VERSION = 1
 RELEASES = "https://github.com/Renakoni/Voicebox/releases/download"
 NATIVE_INPUTS = ("CMakeLists.txt", "audio_gpu.h", "cli.cpp", "packed_weights.h", "reference.h", "runner.cpp", "flow.h")
@@ -32,7 +33,16 @@ def replace(source, old, new):
 
 def adapt_runner(source):
     source = replace(source, '#include "flow.h"',
-                     '#include "flow.h"\n#include "stream_pcm.h"\n#include <locale>\n#include <sstream>')
+                     '#include "flow.h"\n#include "stream_pcm.h"\n#include "cpu_affinity.h"\n#include <locale>\n#include <sstream>')
+    threads = source[source.index('        int threads=std::getenv("VOX_THREADS")'):source.index('        auto pool_cfg=')]
+    source = replace(source, threads, '')
+    threads = replace(threads, 'if(!sched_getaffinity(0,sizeof(allowed),&allowed)) threads=std::min(threads,int(CPU_COUNT(&allowed)));',
+                     '''if(!sched_getaffinity(0,sizeof(allowed),&allowed)) {
+            threads=std::min(threads,int(CPU_COUNT(&allowed)));
+            prefer_performance_cores(allowed,threads);
+        }''')
+    start = source.index('        if(std::getenv("VOX_BIG_CORES"))')
+    source = source[:start] + threads + source[source.index('        if(argc!=8)', start):]
     source = replace(source, '            if(serve) {\n                mode.clear();',
                      '''            std::string stream_directory;
             int sampling_steps=10;
@@ -155,8 +165,9 @@ def build_native(args, staging):
     native.mkdir(parents=True, exist_ok=True)
     for name in NATIVE_INPUTS:
         shutil.copyfile(args.source / "native" / name, native / name)
-    for name in ("jni.cpp", "stream_pcm.h"):
+    for name in ("jni.cpp", "stream_pcm.h", "cpu_affinity.h"):
         shutil.copyfile(ROOT / name, native / name)
+    shutil.copyfile(ROOT.parent / "ming/provider_probe.h", native / "provider_probe.h")
     runner = (args.source / "native/runner.cpp").read_text(encoding="utf-8")
     (native / "runner.cpp").write_text(adapt_runner(runner), encoding="utf-8")
     flow = (args.source / "native/flow.h").read_text(encoding="utf-8")
@@ -166,7 +177,7 @@ def build_native(args, staging):
     config = replace(config, 'target_link_libraries(vox-engine PUBLIC voxcpm_core ort dl)',
                      'target_link_libraries(vox-engine PUBLIC voxcpm_core dl)\n'
                      'target_compile_definitions(vox-engine PUBLIC ORT_API_MANUAL_INIT)')
-    cmake_file.write_text(config + '\ntarget_include_directories(voxspeak PRIVATE "${CL_RUNTIME}/third_party" "${ORT_INCLUDE}")\n'
+    cmake_file.write_text(config + '\ntarget_include_directories(voxspeak PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CL_RUNTIME}/third_party" "${ORT_INCLUDE}")\n'
                          'set_target_properties(voxspeak PROPERTIES OUTPUT_NAME voicebox_voxcpm15)\n', encoding="utf-8")
 
     cmake = args.sdk / "cmake/3.22.1/bin"
@@ -217,23 +228,13 @@ def build_model_data(source, output):
     return catalog
 
 
-def build_htp_runtime(ming_package, output):
-    """Reuse the released ORT/QNN binaries and notices for the Hexagon V75 route."""
-    libraries = ("libonnxruntime-qnn.so", "libQnnHtp.so", "libQnnHtpPrepare.so",
-                 "libQnnSystem.so", "libQnnHtpV75Stub.so", "libQnnHtpV75Skel.so")
-    notices = ("Qualcomm-LICENSE.pdf", "Qualcomm-NOTICE.txt", "ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt")
-    entries = {}
-    name = "voxcpm15-htp-runtime-v4-arm64-v8a.zip"
-    with zipfile.ZipFile(ming_package) as source, zipfile.ZipFile(output / name, "w") as target:
-        for entry in [*("qnn/" + lib for lib in libraries), *("licenses/" + notice for notice in notices)]:
-            original = source.getinfo(entry)
-            relative = entry.removeprefix("qnn/")
-            info = zipfile.ZipInfo(relative)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            with source.open(original) as reader, target.open(info, "w") as writer:
-                shutil.copyfileobj(reader, writer, length=1024 * 1024)
-            entries[relative] = original.file_size
-    return dict(url=f"{RELEASES}/voxcpm15-runtime-v4/{name}", bytes=(output / name).stat().st_size, files=entries)
+def htp_runtime(archive):
+    release = re.fullmatch(r"voxcpm15-htp-runtime-(v[0-9]+)-arm64-v8a\.zip", archive.name)
+    if not release:
+        raise ValueError(f"Expected a released VoxCPM HTP runtime archive: {archive.name}")
+    with zipfile.ZipFile(archive) as package:
+        files = {info.filename: info.file_size for info in package.infolist()}
+    return dict(url=f"{RELEASES}/voxcpm15-runtime-{release[1]}/{archive.name}", bytes=archive.stat().st_size, files=files)
 
 
 def main():
@@ -244,7 +245,7 @@ def main():
     parser.add_argument("--sdk", type=Path, default=os.environ.get("ANDROID_HOME"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--data-only", action="store_true")
-    parser.add_argument("--ming-runtime", type=Path, help="Published ming-backend-v6-arm64-v8a.zip (ORT 1.27.0, QNN 2.42.0)")
+    parser.add_argument("--qnn-runtime", type=Path, help="Published VoxCPM HTP runtime companion")
     parser.add_argument("--data-catalog", type=Path, help="Reuse a model catalog produced with --data-only")
     args = parser.parse_args()
     args.source = args.source.resolve()
@@ -258,9 +259,14 @@ def main():
     if args.data_only:
         return
     if "qnn" not in models:
-        if args.ming_runtime is None:
-            parser.error("--ming-runtime is required to build the V75 runtime component")
-        models["qnn"] = build_htp_runtime(args.ming_runtime, output)
+        if args.qnn_runtime is None:
+            parser.error("--qnn-runtime is required with a data catalog that omits the runtime companion")
+        models["qnn"] = htp_runtime(args.qnn_runtime)
+    qnn_files = models["qnn"]["files"]
+    arches = [m[1] for name in qnn_files if (m := re.fullmatch(r"libQnnHtpV([0-9]+)Stub\.so", name))
+              and f"libQnnHtpV{m[1]}Skel.so" in qnn_files]
+    if not arches:
+        raise ValueError("The QNN runtime has no matching Stub/Skel pair")
     if args.opencl is None or args.ort_include is None:
         parser.error("--opencl and --ort-include are required to build the bridge")
     args.opencl = args.opencl.resolve()
@@ -284,6 +290,7 @@ def main():
         files = {
             library.name: library,
             "tasks.jar": tasks,
+            "provider-probe.onnx": ROOT.parent / "gptsovits/src/main/assets/device-acceleration/probe.onnx",
             "assets/models.json": catalog_path,
             **{f"assets/steps/{path.name}": path for path in sorted(schedules.glob("*.f32"))},
             "licenses/VoxCPM.cpp-LICENSE.txt": checkout / "LICENSE",
@@ -300,7 +307,8 @@ def main():
         catalog = dict(manifest, format=2, displayName="VoxCPM 1.5", version=RUNTIME_VERSION, minSdk=31,
                        parts=[{"url": f"{RELEASES}/voxcpm15-runtime-v{RUNTIME_VERSION}/{name}", "bytes": archive.stat().st_size}],
                        initialResourcePacks=[dict(id="basic", titleKey="voxcpm_basic_resources",
-                                                  bytes=models["basic"]["bytes"], hexagonV75Bytes=models["htp"]["bytes"] + models["qnn"]["bytes"])],
+                                                  bytes=models["basic"]["bytes"], hexagonBytes={
+                                                      arch: models["htp"]["bytes"] + models["qnn"]["bytes"] for arch in arches})],
                        files={relative: path.stat().st_size for relative, path in files.items()})
         archive.replace(output / name)
         (output / "voxcpm15.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
