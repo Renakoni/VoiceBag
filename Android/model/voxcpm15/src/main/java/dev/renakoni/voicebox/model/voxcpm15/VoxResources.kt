@@ -17,7 +17,10 @@ internal class VoxResources(private val app: Context) {
     private val catalog = app.openBackendAsset("models.json").bufferedReader().use { JSONObject(it.readText()) }
     private val basic = archive("basic")
     private val htp = archive("htp")
-    private val qnnRuntime = archive("qnn")
+    private val qnnRuntime by lazy {
+        val variant = catalog.getJSONObject("qnnVariants").optJSONObject(DeviceFacts.hexagonArch.toString())
+        Archive(File(root, "qnn"), variant ?: catalog.getJSONObject("qnn"))
+    }
     private val official = archive("official")
     val voiceDirectory get() = official.directory
     val missingOfficialFiles get() = official.missing

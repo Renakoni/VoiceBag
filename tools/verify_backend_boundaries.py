@@ -93,6 +93,8 @@ def verify_package(spec, data):
                 assets.update({"licenses/Khronos-OpenCL-LICENSE.txt", "licenses/ONNXRuntime-LICENSE.txt"})
             if int(spec["version"]) >= 5:
                 assets.add("provider-probe.onnx")
+            if int(spec["version"]) >= 6:
+                libs.update({"int8mm/libvoicebox_voxcpm15.so", "libvox_cpu_features.so"})
         elif backend == "qwen3":
             require(abi == "arm64-v8a", "Expected Qwen ARM64 package")
             libs = QWEN_LIBS
@@ -147,7 +149,7 @@ def main():
                     require(not original.startswith(MODEL_CLASSES), "Host R8 mapped a backend class: " + original)
         native = {Path(n).name for n in app.namelist() if n.startswith("lib/")}
         require(not (native & ((GPT_LIBS - {"libc++_shared.so"}) | {Path(n).name for n in QWEN_LIBS})
-                     or "libvoicebox_voxcpm15.so" in native or any(n.startswith(("libming-", "libggml-htp-")) for n in native)),
+                     or native & {"libvoicebox_voxcpm15.so", "libvox_cpu_features.so"} or any(n.startswith(("libming-", "libggml-htp-")) for n in native)),
                 "Host includes backend native code")
         require(not any(entry.filename.startswith("assets/backend-packages/") for entry in members),
                 "Host bundles bridge packages")

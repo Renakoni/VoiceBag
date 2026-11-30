@@ -15,7 +15,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
-RUNTIME_VERSION = 5
+RUNTIME_VERSION = 6
 MODEL_VERSION = 1
 RELEASES = "https://github.com/Renakoni/Voicebox/releases/download"
 NATIVE_INPUTS = ("CMakeLists.txt", "audio_gpu.h", "cli.cpp", "packed_weights.h", "reference.h", "runner.cpp", "flow.h")
@@ -165,41 +165,52 @@ def build_native(args, staging):
     native.mkdir(parents=True, exist_ok=True)
     for name in NATIVE_INPUTS:
         shutil.copyfile(args.source / "native" / name, native / name)
-    for name in ("jni.cpp", "stream_pcm.h", "cpu_affinity.h"):
+    for name in ("jni.cpp", "stream_pcm.h", "cpu_affinity.h", "cpu_features.c"):
         shutil.copyfile(ROOT / name, native / name)
     shutil.copyfile(ROOT.parent / "ming/provider_probe.h", native / "provider_probe.h")
     runner = (args.source / "native/runner.cpp").read_text(encoding="utf-8")
     (native / "runner.cpp").write_text(adapt_runner(runner), encoding="utf-8")
     flow = (args.source / "native/flow.h").read_text(encoding="utf-8")
     (native / "flow.h").write_text(adapt_flow(flow), encoding="utf-8")
+    packed = native / "packed_weights.h"
+    packed.write_text(replace(packed.read_text(encoding="utf-8"), 'if(std::getenv("VOX_PLAIN_WEIGHTS"))',
+                              'if(!ggml_cpu_has_matmul_int8() || std::getenv("VOX_PLAIN_WEIGHTS"))'), encoding="utf-8")
     cmake_file = native / "CMakeLists.txt"
     config = cmake_file.read_text(encoding="utf-8")
     config = replace(config, 'target_link_libraries(vox-engine PUBLIC voxcpm_core ort dl)',
                      'target_link_libraries(vox-engine PUBLIC voxcpm_core dl)\n'
                      'target_compile_definitions(vox-engine PUBLIC ORT_API_MANUAL_INIT)')
     cmake_file.write_text(config + '\ntarget_include_directories(voxspeak PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" "${CL_RUNTIME}/third_party" "${ORT_INCLUDE}")\n'
-                         'set_target_properties(voxspeak PROPERTIES OUTPUT_NAME voicebox_voxcpm15)\n', encoding="utf-8")
+                         'set_target_properties(voxspeak PROPERTIES OUTPUT_NAME voicebox_voxcpm15)\n'
+                         'add_library(vox_cpu_features SHARED cpu_features.c)\n', encoding="utf-8")
 
     cmake = args.sdk / "cmake/3.22.1/bin"
-    build = staging / "build"
     ndk = args.sdk / "ndk/28.2.13676358"
-    run(cmake / "cmake.exe", "-S", native, "-B", build, "-G", "Ninja",
-        f"-DCMAKE_MAKE_PROGRAM={cmake / 'ninja.exe'}",
-        f"-DCMAKE_TOOLCHAIN_FILE={ndk / 'build/cmake/android.toolchain.cmake'}",
-        f"-DVOX_SOURCE={args.source.parent / 'ref/VoxCPM.cpp'}", f"-DCL_RUNTIME={args.opencl}",
-        f"-DORT_INCLUDE={args.ort_include}",
-        "-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16+i8mm", f"-DANDROID_ABI={ABI}",
-        "-DANDROID_PLATFORM=android-30", "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
-    run(cmake / "cmake.exe", "--build", build, "--parallel", "6", "--target", "voxspeak")
-    library = build / "libvoicebox_voxcpm15.so"
-    run(ndk / "toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe", "--strip-unneeded", library)
-    return library
+    files = {}
+    for variant, arch in (("", "armv8-a"), ("int8mm/", "armv8-a+dotprod+fp16+i8mm")):
+        build = staging / "build" / (variant or "baseline")
+        run(cmake / "cmake.exe", "-S", native, "-B", build, "-G", "Ninja",
+            f"-DCMAKE_MAKE_PROGRAM={cmake / 'ninja.exe'}",
+            f"-DCMAKE_TOOLCHAIN_FILE={ndk / 'build/cmake/android.toolchain.cmake'}",
+            f"-DVOX_SOURCE={args.source.parent / 'ref/VoxCPM.cpp'}", f"-DCL_RUNTIME={args.opencl}",
+            f"-DORT_INCLUDE={args.ort_include}", f"-DGGML_CPU_ARM_ARCH={arch}", f"-DANDROID_ABI={ABI}",
+            "-DANDROID_PLATFORM=android-30", "-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release")
+        targets = ["voxspeak"] if variant else ["voxspeak", "vox_cpu_features"]
+        run(cmake / "cmake.exe", "--build", build, "--parallel", "6", "--target", *targets)
+        files[variant + "libvoicebox_voxcpm15.so"] = build / "libvoicebox_voxcpm15.so"
+        if not variant:
+            files["libvox_cpu_features.so"] = build / "libvox_cpu_features.so"
+    strip = ndk / "toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe"
+    run(strip, "--strip-unneeded", *files.values())
+    return files
 
 
 def write_archive(archive, files):
     with zipfile.ZipFile(archive, "w") as package:
         for relative, path in sorted(files.items()):
             info = zipfile.ZipInfo(relative)
+            if relative.endswith(".so"):
+                info.compress_type = zipfile.ZIP_DEFLATED
             info.file_size = path.stat().st_size
             with path.open("rb") as source, package.open(info, "w") as target:
                 shutil.copyfileobj(source, target, length=1024 * 1024)
@@ -237,6 +248,31 @@ def htp_runtime(archive):
     return dict(url=f"{RELEASES}/voxcpm15-runtime-{release[1]}/{archive.name}", bytes=archive.stat().st_size, files=files)
 
 
+def htp_variants(existing, ming_runtime, output):
+    # Preserve the published companion. Each other DSP needs only its own pair and the same common libraries.
+    common = [name for name in existing["files"] if not name.startswith("libQnnHtpV")]
+    variants = {}
+    with zipfile.ZipFile(ming_runtime) as source:
+        for stub in sorted(source.namelist()):
+            match = re.fullmatch(r"qnn/libQnnHtpV([0-9]+)Stub\.so", stub)
+            if not match or stub.removeprefix("qnn/") in existing["files"]:
+                continue
+            arch = match[1]
+            name = f"voxcpm15-htp-v{arch}-runtime-v{RUNTIME_VERSION}-{ABI}.zip"
+            entries = {}
+            with zipfile.ZipFile(output / name, "w", zipfile.ZIP_DEFLATED) as target:
+                for relative in [*common, stub.removeprefix("qnn/"), stub.removeprefix("qnn/").replace("Stub", "Skel")]:
+                    entry = source.getinfo(relative if relative.startswith("licenses/") else "qnn/" + relative)
+                    if relative in common and entry.file_size != existing["files"][relative]:
+                        raise ValueError(f"Mismatched shared QNN component: {relative}")
+                    with source.open(entry) as reader, target.open(relative, "w") as writer:
+                        shutil.copyfileobj(reader, writer, length=1024 * 1024)
+                    entries[relative] = entry.file_size
+            variants[arch] = dict(url=f"{RELEASES}/voxcpm15-runtime-v{RUNTIME_VERSION}/{name}",
+                                  bytes=(output / name).stat().st_size, files=entries)
+    return variants
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True, help="Validated voxcpm-android directory")
@@ -246,6 +282,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--data-only", action="store_true")
     parser.add_argument("--qnn-runtime", type=Path, help="Published VoxCPM HTP runtime companion")
+    parser.add_argument("--ming-runtime", type=Path, help="Ming v6 bridge containing the matching ORT/QNN distribution")
     parser.add_argument("--data-catalog", type=Path, help="Reuse a model catalog produced with --data-only")
     args = parser.parse_args()
     args.source = args.source.resolve()
@@ -267,6 +304,11 @@ def main():
               and f"libQnnHtpV{m[1]}Skel.so" in qnn_files]
     if not arches:
         raise ValueError("The QNN runtime has no matching Stub/Skel pair")
+    if args.ming_runtime is None:
+        parser.error("--ming-runtime is required to package the other QNN architectures")
+    models["qnnVariants"] = htp_variants(models["qnn"], args.ming_runtime, output)
+    htp_bytes = {arch: models["htp"]["bytes"] + models["qnn"]["bytes"] for arch in arches}
+    htp_bytes.update({arch: models["htp"]["bytes"] + part["bytes"] for arch, part in models["qnnVariants"].items()})
     if args.opencl is None or args.ort_include is None:
         parser.error("--opencl and --ort-include are required to build the bridge")
     args.opencl = args.opencl.resolve()
@@ -279,7 +321,7 @@ def main():
         temp = Path(directory)
         schedules = temp / "steps"
         run(sys.executable, ROOT / "export_schedules.py", "--source", args.source, "--output", schedules)
-        library = build_native(args, temp)
+        libraries = build_native(args, temp)
         run(ANDROID / "gradlew.bat", "-p", ANDROID, ":model:voxcpm15:bundleReleaseAar")
         classes = ROOT / "build/intermediates/aar_main_jar/release/syncReleaseLibJars/classes.jar"
         tasks = temp / "tasks.jar"
@@ -288,7 +330,7 @@ def main():
         catalog_path = temp / "models.json"
         catalog_path.write_text(json.dumps(models, indent=2) + "\n", encoding="utf-8")
         files = {
-            library.name: library,
+            **libraries,
             "tasks.jar": tasks,
             "provider-probe.onnx": ROOT.parent / "gptsovits/src/main/assets/device-acceleration/probe.onnx",
             "assets/models.json": catalog_path,
@@ -307,8 +349,7 @@ def main():
         catalog = dict(manifest, format=2, displayName="VoxCPM 1.5", version=RUNTIME_VERSION, minSdk=31,
                        parts=[{"url": f"{RELEASES}/voxcpm15-runtime-v{RUNTIME_VERSION}/{name}", "bytes": archive.stat().st_size}],
                        initialResourcePacks=[dict(id="basic", titleKey="voxcpm_basic_resources",
-                                                  bytes=models["basic"]["bytes"], hexagonBytes={
-                                                      arch: models["htp"]["bytes"] + models["qnn"]["bytes"] for arch in arches})],
+                                                  bytes=models["basic"]["bytes"], hexagonBytes=htp_bytes)],
                        files={relative: path.stat().st_size for relative, path in files.items()})
         archive.replace(output / name)
         (output / "voxcpm15.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")

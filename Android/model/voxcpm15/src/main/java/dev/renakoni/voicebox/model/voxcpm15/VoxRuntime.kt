@@ -22,9 +22,12 @@ import java.util.UUID
 
 internal object VoxNative {
     fun load(directory: File) {
-        System.load(File(directory, "libvoicebox_voxcpm15.so").absolutePath)
+        System.load(File(directory, "libvox_cpu_features.so").absolutePath)
+        val kernels = if (hasFastKernels()) File(directory, "int8mm") else directory
+        System.load(File(kernels, "libvoicebox_voxcpm15.so").absolutePath)
     }
 
+    private external fun hasFastKernels(): Boolean
     external fun probeGpu(source: String): Boolean
     external fun probeHtp(libraries: String, graph: String): Boolean
     external fun serve(models: String, libraries: String, work: String, route: String, cache: String,
