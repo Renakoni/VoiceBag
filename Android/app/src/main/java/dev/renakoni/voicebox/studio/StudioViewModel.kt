@@ -675,7 +675,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     avatars.save(voice.id, value.avatarPath)
                     if (old != null && old != voice.audioPath && previous.none { it.id != voice.id && it.audioPath == old }) {
-                        File(old).takeIf { it.parentFile == referenceRoot }?.delete()
+                        deleteSavedReference(old)
                     }
                     deleteDraftFile(value.audioPath)
                     voice
@@ -709,7 +709,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     try {
                         avatars.save(voice.id, "")
                         if (remaining.none { it.audioPath == voice.audioPath }) {
-                            File(voice.audioPath).takeIf { it.parentFile == referenceRoot }?.delete()
+                            deleteSavedReference(voice.audioPath)
                         }
                         store.releaseCommunityReferenceLink(voice.id)?.let { communityReferenceBundle(it).delete() }
                     } catch (error: Exception) {
@@ -1397,6 +1397,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun clearEditorError() { editorError = null }
     fun clearGenerationError() { generationError = null }
     fun clearPortError() { apiPortError = null }
+
+    private fun deleteSavedReference(path: String) {
+        val recording = File(path)
+        if (recording.parentFile != referenceRoot) return
+        recording.delete()
+        File(app.cacheDir, "voxcpm15-voices").listFiles { _, name ->
+            name.startsWith("${recording.name}-") && name.endsWith(".f32")
+        }?.forEach { it.delete() }
+    }
 
     private fun deleteDraftFile(path: String) {
         File(path).takeIf { it.parentFile == referenceRoot && it.name.startsWith("draft-") }?.delete()

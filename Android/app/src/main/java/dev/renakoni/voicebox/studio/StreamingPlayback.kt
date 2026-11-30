@@ -90,6 +90,7 @@ internal class StreamingPlayback(
         var acknowledged = 0
         var written = 0L
         var clip: ByteBuffer? = null
+        var endOfInput = false
         val clipEnds = ArrayDeque<Long>()
         var firstHead = true
         while (true) {
@@ -104,24 +105,22 @@ internal class StreamingPlayback(
                 acknowledged++
                 clipEnds.removeFirst()
             }
-            if (patchStreamStart == null && acknowledged > firstAcknowledgement) withContext(Dispatchers.IO) {
+            if (acknowledged > firstAcknowledgement) withContext(Dispatchers.IO) {
                 for (index in firstAcknowledgement until acknowledged) {
                     File(directory, "played-$index").createNewFile()
                 }
             }
-            val drained = complete && clipEnds.isEmpty()
-            if (clip == null && !state.paused) {
-                val bytes = withContext(Dispatchers.IO) {
-                    File(directory, "$next.pcm").takeIf(File::isFile)?.readBytes()
+            val synthesisFinished = complete
+            if (clip == null && !endOfInput && (!state.paused || (synthesisFinished && played >= written))) {
+                clip = withContext(Dispatchers.IO) {
+                    File(directory, "$next.pcm").takeIf(File::isFile)?.readBytes()?.let(ByteBuffer::wrap)
                 }
-                if (bytes == null && drained) {
-                    if (patchStreamStart != null && player != null) {
-                        Log.i("VoxCPM", "played_frames=$played underruns=${player.underrunCount}")
-                    }
-                    return
+                endOfInput = synthesisFinished && clip == null
+            }
+            if (endOfInput && played >= written) {
+                if (patchStreamStart != null && player != null) {
+                    Log.i("VoxCPM", "played_frames=$played underruns=${player.underrunCount}")
                 }
-                clip = bytes?.let(ByteBuffer::wrap)
-            } else if (clip == null && drained && withContext(Dispatchers.IO) { !File(directory, "$next.pcm").isFile }) {
                 return
             }
             val buffer = clip
@@ -145,7 +144,7 @@ internal class StreamingPlayback(
                     check(count >= 0 && count % 2 == 0) { "AudioTrack write failed ($count)" }
                     written += count / 2
                     if (!buffer.hasRemaining()) {
-                        clipEnds.addLast(written)
+                        if (patchStreamStart == null) clipEnds.addLast(written)
                         next++
                         clip = null
                     }

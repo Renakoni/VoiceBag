@@ -261,16 +261,28 @@ fun installSizedModelArchive(context: Context, url: String, bytes: Long, files: 
     require(files.isNotEmpty() && files.all { (path, size) -> BridgePackageSpec.safePath(path) && size >= 0 })
     val root = requireNotNull(target.parentFile)
     check(root.mkdirs() || root.isDirectory)
-    requireUi(root.usableSpace > bytes + files.values.sum()) { UiText("download_storage_full") }
+    val local = modelImportDirectory(context)?.resolve(url.substringAfterLast('/'))?.takeIf { it.isFile && it.length() == bytes }
+    val downloadBytes = if (local == null) bytes else 0L
+    val totalBytes = downloadBytes + files.values.sum()
+    requireUi(root.usableSpace > totalBytes) { UiText("download_storage_full") }
+    var lastPercent = -1
+    fun report(completed: Long) {
+        val percent = (completed * 99 / totalBytes.coerceAtLeast(1)).toInt()
+        if (percent != lastPercent) { lastPercent = percent; progress(percent) }
+    }
     val temporary = Files.createTempDirectory(root.toPath(), ".resource-").toFile()
     try {
-        val archive = File(temporary, "download.zip")
-        val name = url.substringAfterLast('/')
-        val local = modelImportDirectory(context)?.resolve(name)?.takeIf { it.isFile && it.length() == bytes }
-        stageBridgePart(BridgePart(url, bytes), archive, local, checkCancelled) { progress(it.coerceAtMost(99)) }
+        report(0)
+        val archive = local ?: File(temporary, "download.zip").also { download ->
+            stageBridgePart(BridgePart(url, bytes), download, null, checkCancelled) { report(bytes * it / 100) }
+        }
         val staging = File(temporary, "data").also { check(it.mkdir()) }
         val seen = mutableSetOf<String>()
-        extractArchive(files, archive, staging, seen, checkCancelled)
+        var completed = downloadBytes
+        extractArchive(files, archive, staging, seen, checkCancelled) { count ->
+            completed += count
+            report(completed)
+        }
         require(seen == files.keys) { "Incomplete model resource package" }
         checkCancelled()
         deleteFileTree(target)
@@ -282,7 +294,7 @@ fun installSizedModelArchive(context: Context, url: String, bytes: Long, files: 
 }
 
 private fun extractArchive(files: Map<String, Long>, archive: File, staging: File, seen: MutableSet<String>,
-    checkCancelled: () -> Unit) {
+    checkCancelled: () -> Unit, onWrite: ((Int) -> Unit)? = null) {
     ZipFile(archive).use { zip ->
         val buffer = ByteArray(128 * 1024)
         for (entry in zip.entries()) {
@@ -303,6 +315,7 @@ private fun extractArchive(files: Map<String, Long>, archive: File, staging: Fil
                     copied += count
                     require(copied <= expected) { "Runtime file exceeds expected size" }
                     output.write(buffer, 0, count)
+                    onWrite?.invoke(count)
                 }
                 output.fd.sync()
             } }

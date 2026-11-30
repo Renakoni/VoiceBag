@@ -118,8 +118,14 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
         if (archive.active != null) configuredRuntime(execution, probeIfMissing = false) else null
 
     override fun perform(action: LibraryAction, arguments: Bundle, context: GenerationContext,
-        progress: (String, Int?) -> Unit): Bundle =
-        WorkerRuntime(this.context, id, ExecutionBackend.CPU, settings(), false).operate(action, arguments, context, progress)
+        progress: (String, Int?) -> Unit): Bundle {
+        if (id == "voxcpm15" && (action == LibraryAction.INSTALL_RESOURCES || action == LibraryAction.REMOVE_RESOURCES) &&
+            arguments.getString("pack") != "official") {
+            // The basic pack supplies the OpenCL kernel, HTP graph and optional QNN libraries.
+            accelerationKey = null
+        }
+        return WorkerRuntime(this.context, id, ExecutionBackend.CPU, settings(), false).operate(action, arguments, context, progress)
+    }
 
     override fun validateOptions(options: Map<String, String>) = requireNotNull(metadata()).validateOptions(options)
     override fun createRuntime(execution: ExecutionBackend): BackendRuntime =
