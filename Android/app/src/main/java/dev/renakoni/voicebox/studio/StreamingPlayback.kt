@@ -104,7 +104,7 @@ internal class StreamingPlayback(
                 acknowledged++
                 clipEnds.removeFirst()
             }
-            if (acknowledged > firstAcknowledgement) withContext(Dispatchers.IO) {
+            if (patchStreamStart == null && acknowledged > firstAcknowledgement) withContext(Dispatchers.IO) {
                 for (index in firstAcknowledgement until acknowledged) {
                     File(directory, "played-$index").createNewFile()
                 }
@@ -153,7 +153,7 @@ internal class StreamingPlayback(
                 if (startAfterWrite && written > 0) player.play()
             }
             publish(state.copy(elapsedMs = played * 1000 / sampleRate, playing = !state.paused && played < written))
-            delay(if (patchStreamStart != null && firstHead && !state.paused) 5 else 20)
+            delay(if (patchStreamStart != null && firstHead && written > 0 && !state.paused) 5 else 20)
         }
     }
 

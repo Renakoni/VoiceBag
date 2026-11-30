@@ -33,7 +33,7 @@ def require(condition, message):
 def check_sources():
     dependencies = {"app": {"core"}, "core": {"bridge-api"}, "bridge-api": set(),
                     "model/gptsovits": {"core", "bridge-api"}, "model/ming": {"core", "bridge-api"},
-                    "model/qwen3": {"core", "bridge-api"}}
+                    "model/qwen3": {"core", "bridge-api"}, "model/voxcpm15": {"core", "bridge-api"}}
     for name, allowed in dependencies.items():
         module = ANDROID / name
         gradle = (module / "build.gradle.kts").read_text(encoding="utf-8")
@@ -84,6 +84,13 @@ def verify_package(spec, data):
             libs = GPT_LIBS
             audit = json.loads((ANDROID / "model/gptsovits/bridge-assets.json").read_bytes())
             assets = {"assets/" + path for path in audit}
+        elif backend == "voxcpm15":
+            require(abi == "arm64-v8a", "Expected VoxCPM ARM64 package")
+            libs = {"libvoicebox_voxcpm15.so"}
+            assets = {"assets/models.json", "licenses/GGML-LICENSE.txt", "licenses/VoxCPM.cpp-LICENSE.txt",
+                      "licenses/VoxCPM.cpp-NOTICE.txt"} | {f"assets/steps/{n}.f32" for n in range(4, 31) if n != 10}
+            if int(spec["version"]) >= 4:
+                assets.update({"licenses/Khronos-OpenCL-LICENSE.txt", "licenses/ONNXRuntime-LICENSE.txt"})
         elif backend == "qwen3":
             require(abi == "arm64-v8a", "Expected Qwen ARM64 package")
             libs = QWEN_LIBS
@@ -111,7 +118,8 @@ def verify_package(spec, data):
         require("L" + spec["entry"].replace(".", "/") + ";" in classes, f"{backend}: missing entry")
         owned = {"ming": ("Ldev/renakoni/voicebox/model/ming/", "Ldev/ming/local/"),
                  "gptsovits": ("Ldev/renakoni/voicebox/model/gptsovits/", "Lai/onnxruntime/"),
-                 "qwen3": ("Ldev/renakoni/voicebox/model/qwen3/", "Lcom/qwen3/android/")}
+                 "qwen3": ("Ldev/renakoni/voicebox/model/qwen3/", "Lcom/qwen3/android/"),
+                 "voxcpm15": ("Ldev/renakoni/voicebox/model/voxcpm15/",)}
         forbidden = PARENT_CLASSES + tuple(prefix for owner, prefixes in owned.items() if owner != backend for prefix in prefixes)
         require(not any(name.startswith(forbidden) for name in classes), f"{backend}: duplicate or foreign classes")
     return dict(abi=abi, bytes=len(data), classes=len(classes), assets=len(assets))
@@ -121,6 +129,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("apk", "gpt", "ming", "qwen3"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--voxcpm15", type=Path, help="VoxCPM bridge for APKs that offer VoxCPM 1.5")
     parser.add_argument("--mapping", type=Path, help="R8 mapping.txt from this APK's build")
     args = parser.parse_args()
     check_sources()
@@ -136,7 +145,7 @@ def main():
                     require(not original.startswith(MODEL_CLASSES), "Host R8 mapped a backend class: " + original)
         native = {Path(n).name for n in app.namelist() if n.startswith("lib/")}
         require(not (native & ((GPT_LIBS - {"libc++_shared.so"}) | {Path(n).name for n in QWEN_LIBS})
-                     or any(n.startswith(("libming-", "libggml-htp-")) for n in native)),
+                     or "libvoicebox_voxcpm15.so" in native or any(n.startswith(("libming-", "libggml-htp-")) for n in native)),
                 "Host includes backend native code")
         require(not any(entry.filename.startswith("assets/backend-packages/") for entry in members),
                 "Host bundles bridge packages")
@@ -145,13 +154,18 @@ def main():
         weights = json.loads(app.read("assets/qwen3-models.json"))
         require(set(weights) == {"qwen-talker-0.6b-base-Q4_K_M.gguf", "qwen-tokenizer-12hz-F32.gguf"},
                 "Qwen requires exactly the Q4 Talker and F32 codec")
-        for backend, path in (("gptsovits", args.gpt), ("ming", args.ming), ("qwen3", args.qwen3)):
+        packages = {"gptsovits": args.gpt, "ming": args.ming, "qwen3": args.qwen3}
+        if "assets/bridges/voxcpm15.json" in app.namelist():
+            require(args.voxcpm15, "Pass --voxcpm15 for this APK")
+            packages["voxcpm15"] = args.voxcpm15
+        for backend, path in packages.items():
             spec = json.loads(app.read(f"assets/bridges/{backend}.json"))
             require(spec["id"] == backend, "Backend catalog misidentified")
             data = path.read_bytes()
             parts = spec["parts"]
             require(len(parts) == 1 and parts[0]["bytes"] == len(data), f"{backend}: catalog package size differs")
-            require(hashlib.sha256(data).hexdigest() == parts[0]["sha256"], f"{backend}: catalog package checksum differs")
+            if backend != "voxcpm15":
+                require(hashlib.sha256(data).hexdigest() == parts[0]["sha256"], f"{backend}: catalog package checksum differs")
             url = parts[0]["url"]
             require(url.startswith("https://") and url.rsplit("/", 1)[-1] == path.name,
                     f"{backend}: catalog URL differs")

@@ -8,6 +8,7 @@ import dev.renakoni.voicebox.bridge.*
 import dev.renakoni.voicebox.core.MediaAudioDecoder
 import dev.renakoni.voicebox.core.OutputStorage
 import dev.renakoni.voicebox.core.WavFileWriter
+import dev.renakoni.voicebox.core.deleteFileTree
 import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.requireUi
 import org.json.JSONObject
@@ -46,21 +47,21 @@ internal class VoxRuntime(private val context: Context, private val directory: F
     private var activePrompt: Prompt? = null
     private var recentRecording: Recording? = null
 
-    private fun contextCache(): File {
-        val cache = File(context.codeCacheDir, "voxcpm15/${directory.name}").also { it.mkdirs() }
+    private fun contextCache(qnn: File): File {
+        val cache = File(context.codeCacheDir, "voxcpm15").also { it.mkdirs() }
         val identity = File(cache, "device-build")
-        val update = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
         val build = buildString {
             appendLine(Build.FINGERPRINT)
-            appendLine(update)
             val source = File(resources.root, "htp/velocity.onnx")
-            (listOf(source) + resources.qnnLibraries.map { File(resources.qnn, it) }).forEach {
+            (listOf(source) + resources.qnnLibraries.keys.sorted().map { File(qnn, it) }).forEach {
                 appendLine("${it.name}:${it.length()}:${it.lastModified()}")
             }
         }
         val graph = File(cache, "velocity.onnx")
         if (!identity.isFile || identity.readText() != build) {
             Files.deleteIfExists(graph.toPath())
+            // Older bridges kept a compiled graph for every installation slot.
+            cache.listFiles(File::isDirectory).orEmpty().forEach(::deleteFileTree)
             identity.writeText(build)
         }
         return graph
@@ -70,7 +71,8 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         if (engine?.isAlive == true) return
         close()
         VoxNative.load(directory)
-        val cache = if (htp) contextCache().absolutePath else ""
+        val qnn = if (htp) resources.qnn else null
+        val cache = qnn?.let(::contextCache)?.absolutePath.orEmpty()
         val command = ParcelFileDescriptor.createPipe()
         val report = ParcelFileDescriptor.createPipe()
         commands = ParcelFileDescriptor.AutoCloseOutputStream(command[1]).bufferedWriter()
@@ -78,7 +80,7 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         engine = Thread({
             command[0].use { input ->
                 report[1].use { output ->
-                    VoxNative.serve(resources.root.absolutePath, resources.qnn.absolutePath, work.absolutePath, route,
+                    VoxNative.serve(resources.root.absolutePath, qnn?.absolutePath.orEmpty(), work.absolutePath, route,
                         cache, File(directory, "assets/steps").absolutePath, input.fd, output.fd)
                 }
             }

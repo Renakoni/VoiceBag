@@ -40,20 +40,17 @@ private class VoxProvider(private val context: Context, private val directory: F
         VoxRuntime(context, directory, work, resources, execution, execution == ExecutionBackend.WEBGPU && allowNpu)
 
     override fun officialVoices() = listOf(OfficialVoice(model.ref, model.displayName, ""))
-    override fun recoverInstallations() = Unit
+    override fun recoverInstallations() = resources.recoverInstallations()
     override fun resourcePacks(cancel: () -> Unit) = resources.packs()
     override fun variantLabel(variant: String) = ""
     override fun resourceHint(variant: String): String? = null
-    override val controls: List<OptionControl>
-        get() {
-            val resources = context.resources
-            val app = resources.getResourcePackageName(dev.renakoni.voicebox.core.R.string.voicebox_message_package)
-            // The previous test APK can receive bridge updates before it has the CFG label.
-            return VoxSynthesisOptions.controls.takeIf {
-                resources.getIdentifier("voxcpm_cfg", "string", app) != 0
-            }.orEmpty()
-        }
-    override fun studioOptions(values: Map<String, String>) = validateOptions(values)
+    override val controls: List<OptionControl> by lazy {
+        val resources = context.resources
+        val app = resources.getResourcePackageName(dev.renakoni.voicebox.core.R.string.voicebox_message_package)
+        // The previous test APK can receive bridge updates before it has the CFG label.
+        VoxSynthesisOptions.controls.takeIf { resources.getIdentifier("voxcpm_cfg", "string", app) != 0 }.orEmpty()
+    }
+    override fun studioOptions(values: Map<String, String>) = values
 
     override fun perform(action: LibraryAction, arguments: Bundle, context: GenerationContext,
         progress: (String, Int?) -> Unit): Bundle {

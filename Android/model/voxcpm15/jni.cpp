@@ -54,7 +54,8 @@ Java_dev_renakoni_voicebox_model_voxcpm15_VoxNative_serve(
     const auto scratch = from_java(env, work);
     const auto mode = from_java(env, route);
     setenv("VOX_BIG_CORES", "1", 1);
-    if (mode != "cpu") setenv("VOX_CL_AUDIO", (root + "/basic").c_str(), 1);
+    if (mode == "cpu") unsetenv("VOX_CL_AUDIO");
+    else setenv("VOX_CL_AUDIO", (root + "/basic").c_str(), 1);
     std::unique_ptr<void, decltype(&dlclose)> ort(nullptr, &dlclose);
     if (mode == "htp") {
         ort.reset(dlopen((libs + "/libonnxruntime-qnn.so").c_str(), RTLD_NOW | RTLD_LOCAL));
