@@ -7,12 +7,12 @@
   "minAppVersionCode": 16,
   "format": 2,
   "displayName": "VoxCPM 1.5",
-  "version": 6,
+  "version": 7,
   "minSdk": 31,
   "parts": [
     {
-      "url": "https://github.com/Renakoni/Voicebox/releases/download/voxcpm15-runtime-v6/voxcpm15-backend-v6-arm64-v8a.zip",
-      "bytes": 4714099
+      "url": "https://github.com/Renakoni/Voicebox/releases/download/voxcpm15-runtime-v7/voxcpm15-backend-v7-arm64-v8a.zip",
+      "bytes": 4714165
     }
   ],
   "initialResourcePacks": [
@@ -31,9 +31,9 @@
     }
   ],
   "files": {
-    "libvoicebox_voxcpm15.so": 3564656,
+    "libvoicebox_voxcpm15.so": 3564688,
     "libvox_cpu_features.so": 4280,
-    "int8mm/libvoicebox_voxcpm15.so": 3597200,
+    "int8mm/libvoicebox_voxcpm15.so": 3597216,
     "tasks.jar": 24610,
     "provider-probe.onnx": 234,
     "assets/models.json": 4762,

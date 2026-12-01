@@ -15,7 +15,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
-RUNTIME_VERSION = 6
+RUNTIME_VERSION = 7
 MODEL_VERSION = 1
 RELEASES = "https://github.com/Renakoni/Voicebox/releases/download"
 NATIVE_INPUTS = ("CMakeLists.txt", "audio_gpu.h", "cli.cpp", "packed_weights.h", "reference.h", "runner.cpp", "flow.h")
@@ -32,6 +32,10 @@ def replace(source, old, new):
 
 
 def adapt_runner(source):
+    # GGML treats a sequence of one patch as a 2D tensor. Use the matching LocEnc graph.
+    source = replace(source, 'voice_embedding=runtime.benchmark_run_locenc_sequence_to_lm_projection(prompt,voice);',
+                     '''voice_embedding=voice==1 ? runtime.benchmark_run_locenc_patch_to_lm_embed(prompt)
+                                 : runtime.benchmark_run_locenc_sequence_to_lm_projection(prompt,voice);''')
     source = replace(source, '#include "flow.h"',
                      '#include "flow.h"\n#include "stream_pcm.h"\n#include "cpu_affinity.h"\n#include <locale>\n#include <sstream>')
     threads = source[source.index('        int threads=std::getenv("VOX_THREADS")'):source.index('        auto pool_cfg=')]
@@ -304,9 +308,10 @@ def main():
               and f"libQnnHtpV{m[1]}Skel.so" in qnn_files]
     if not arches:
         raise ValueError("The QNN runtime has no matching Stub/Skel pair")
-    if args.ming_runtime is None:
-        parser.error("--ming-runtime is required to package the other QNN architectures")
-    models["qnnVariants"] = htp_variants(models["qnn"], args.ming_runtime, output)
+    if args.ming_runtime is not None:
+        models["qnnVariants"] = htp_variants(models["qnn"], args.ming_runtime, output)
+    elif not models.get("qnnVariants"):
+        parser.error("--ming-runtime is required when the catalog omits the other QNN architectures")
     htp_bytes = {arch: models["htp"]["bytes"] + models["qnn"]["bytes"] for arch in arches}
     htp_bytes.update({arch: models["htp"]["bytes"] + part["bytes"] for arch, part in models["qnnVariants"].items()})
     if args.opencl is None or args.ort_include is None:
