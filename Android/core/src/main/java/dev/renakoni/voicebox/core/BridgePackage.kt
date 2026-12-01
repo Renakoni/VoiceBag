@@ -4,6 +4,7 @@ import android.content.Context
 import dev.renakoni.voicebox.bridge.ResourcePack
 import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.requireUi
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.nio.channels.FileChannel
@@ -61,12 +62,19 @@ class BridgePackageSpec(internal val json: JSONObject) {
     }
 
     fun verifyManifest(manifest: JSONObject) {
-        require(manifest.getString("id") == id && manifest.getInt("contract") == contract &&
-            manifest.getString("entry") == entry && manifest.getString("abi") == abi &&
-            manifest.getString("code") == code &&
-            (contract < 2 || manifest.getLong("minAppVersionCode") == minAppVersionCode)) {
-            "Bridge manifest differs from the application catalog"
+        requireUi(manifest.optString("id") == id && manifest.optInt("contract") == contract &&
+            manifest.optString("entry") == entry && manifest.optString("abi") == abi &&
+            manifest.optString("code") == code &&
+            (contract < 2 || manifest.optLong("minAppVersionCode") == minAppVersionCode)) {
+            UiText("model_incomplete")
         }
+    }
+
+    internal fun verifyManifest(file: File) {
+        requireUi(file.length() <= 16_384) { UiText("model_incomplete") }
+        val manifest = try { JSONObject(file.readText()) } catch (_: JSONException) { null }
+        requireUi(manifest != null) { UiText("model_incomplete") }
+        verifyManifest(manifest)
     }
 
     companion object {
@@ -174,24 +182,24 @@ class BridgePackage(
             }
             clearInstallations(previous?.directory)
             val revisions = File(root, spec.revision)
-            require(root.usableSpace > spec.files.values.sum() + spec.parts.maxOf { it.bytes })
             val id = UUID.randomUUID().toString()
             val staging = File(root, ".stage-$id").also { check(it.mkdir()) }
             val archive = File(root, ".download")
             try {
                 val seen = mutableSetOf<String>()
                 var received = 0L
-                spec.parts.forEach { part ->
-                    stageBridgePart(part, archive, stagedImport(spec, part), checkCancelled) { percent ->
+                spec.parts.forEachIndexed { index, part ->
+                    val remainingBytes = spec.files.entries.sumOf { if (it.key in seen) 0L else it.value }
+                    useArchive(part, stagedImport(spec, part), archive, remainingBytes, checkCancelled, { percent ->
                         progress(((received + part.bytes * percent / 100) * 99 / spec.downloadBytes).toInt())
+                    }) { source ->
+                        extractArchive(spec.files, source, staging, seen, index == spec.parts.lastIndex, checkCancelled) { names ->
+                            if ("bridge.json" in names) spec.verifyManifest(File(staging, "bridge.json"))
+                        }
                     }
-                    extractArchive(spec.files, archive, staging, seen, checkCancelled)
                     received += part.bytes
-                    Files.delete(archive.toPath())
+                    Files.deleteIfExists(archive.toPath())
                 }
-                require(seen == spec.files.keys) { "Incomplete bridge package" }
-                require(File(staging, "bridge.json").length() <= 16_384)
-                spec.verifyManifest(JSONObject(File(staging, "bridge.json").readText()))
                 check(File(staging, spec.code).setReadOnly()) { "Cannot protect bridge DEX" }
                 revisions.mkdirs()
                 checkCancelled()
@@ -262,28 +270,27 @@ fun installSizedModelArchive(context: Context, url: String, bytes: Long, files: 
     val root = requireNotNull(target.parentFile)
     check(root.mkdirs() || root.isDirectory)
     val local = modelImportDirectory(context)?.resolve(url.substringAfterLast('/'))?.takeIf { it.isFile && it.length() == bytes }
-    val downloadBytes = if (local == null) bytes else 0L
-    val totalBytes = downloadBytes + files.values.sum()
-    requireUi(root.usableSpace > totalBytes) { UiText("download_storage_full") }
+    val unpackedBytes = files.values.sum()
+    var downloadBytes = if (local == null) bytes else 0L
     var lastPercent = -1
     fun report(completed: Long) {
-        val percent = (completed * 99 / totalBytes.coerceAtLeast(1)).toInt()
+        val percent = (completed * 99 / (downloadBytes + unpackedBytes).coerceAtLeast(1)).toInt()
         if (percent != lastPercent) { lastPercent = percent; progress(percent) }
     }
     val temporary = Files.createTempDirectory(root.toPath(), ".resource-").toFile()
     try {
         report(0)
-        val archive = local ?: File(temporary, "download.zip").also { download ->
-            stageBridgePart(BridgePart(url, bytes), download, null, checkCancelled) { report(bytes * it / 100) }
-        }
         val staging = File(temporary, "data").also { check(it.mkdir()) }
-        val seen = mutableSetOf<String>()
-        var completed = downloadBytes
-        extractArchive(files, archive, staging, seen, checkCancelled) { count ->
-            completed += count
-            report(completed)
+        useArchive(BridgePart(url, bytes), local, File(temporary, "download.zip"), unpackedBytes, checkCancelled, { percent ->
+            downloadBytes = bytes
+            report(bytes * percent / 100)
+        }) { source ->
+            var completed = downloadBytes
+            extractArchive(files, source, staging, mutableSetOf(), true, checkCancelled, onWrite = { count ->
+                completed += count
+                report(completed)
+            })
         }
-        require(seen == files.keys) { "Incomplete model resource package" }
         checkCancelled()
         deleteFileTree(target)
         Files.move(staging.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -293,33 +300,54 @@ fun installSizedModelArchive(context: Context, url: String, bytes: Long, files: 
     }
 }
 
+private fun useArchive(part: BridgePart, local: File?, download: File, unpackedBytes: Long,
+    checkCancelled: () -> Unit, progress: (Int) -> Unit, extract: (File) -> Unit) {
+    checkCancelled()
+    if (local != null) {
+        requireUi(download.parentFile!!.usableSpace >= unpackedBytes) { UiText("download_storage_full") }
+        if (downloadSourceFailure { extract(local) } == null) return
+        checkCancelled()
+    }
+    downloadPart(part, download, checkCancelled, progress, unpackedBytes) { extract(download) }
+}
+
 private fun extractArchive(files: Map<String, Long>, archive: File, staging: File, seen: MutableSet<String>,
-    checkCancelled: () -> Unit, onWrite: ((Int) -> Unit)? = null) {
-    ZipFile(archive).use { zip ->
-        val buffer = ByteArray(128 * 1024)
-        for (entry in zip.entries()) {
-            checkCancelled()
-            require(seen.add(entry.name)) {
-                "Invalid or duplicate runtime path"
-            }
-            val expected = requireNotNull(files[entry.name]) { "Unexpected runtime file" }
-            require(entry.size == expected) { "Runtime file size mismatch" }
-            val target = File(staging, entry.name)
-            target.parentFile!!.mkdirs()
-            var copied = 0L
-            zip.getInputStream(entry).use { input -> target.outputStream().use { output ->
-                while (true) {
-                    checkCancelled()
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    copied += count
-                    require(copied <= expected) { "Runtime file exceeds expected size" }
-                    output.write(buffer, 0, count)
-                    onWrite?.invoke(count)
+    lastPart: Boolean, checkCancelled: () -> Unit, onWrite: ((Int) -> Unit)? = null, validate: (Set<String>) -> Unit = {}) {
+    val added = mutableSetOf<String>()
+    var accepted = false
+    try {
+        readDownloadSource { ZipFile(archive) }.use { zip ->
+            val buffer = ByteArray(128 * 1024)
+            for (entry in zip.entries()) {
+                checkCancelled()
+                val expected = files[entry.name]
+                requireUi(expected != null && entry.size == expected && entry.name !in seen && added.add(entry.name)) {
+                    UiText("model_incomplete")
                 }
-                output.fd.sync()
-            } }
-            require(copied == expected) { "Truncated runtime file" }
+                val target = File(staging, entry.name)
+                target.parentFile!!.mkdirs()
+                var copied = 0L
+                readDownloadSource { zip.getInputStream(entry) }.use { input -> target.outputStream().use { output ->
+                    while (true) {
+                        checkCancelled()
+                        val count = readDownloadSource { input.read(buffer) }
+                        if (count < 0) break
+                        copied += count
+                        requireUi(copied <= expected) { UiText("download_size_mismatch") }
+                        output.write(buffer, 0, count)
+                        onWrite?.invoke(count)
+                    }
+                    output.fd.sync()
+                } }
+                requireUi(copied == expected) { UiText("download_size_mismatch") }
+            }
         }
+        requireUi(!lastPart || seen.size + added.size == files.size) { UiText("model_incomplete") }
+        validate(added)
+        seen.addAll(added)
+        accepted = true
+    } finally {
+        // A failed source must not leave files in the next attempt or remove an earlier part.
+        if (!accepted) added.forEach { Files.deleteIfExists(File(staging, it).toPath()) }
     }
 }

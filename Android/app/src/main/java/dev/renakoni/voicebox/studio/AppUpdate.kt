@@ -205,6 +205,10 @@ internal class AppUpdateViewModel(private val app: Application) : AndroidViewMod
                         val directory = File(app.cacheDir, "app-updates").apply { mkdirs() }
                         // Only a fully validated download is published under this release-specific name.
                         val apk = File(directory, "Voicebox-${update.code}-${update.apk.sha256}.apk")
+                        directory.listFiles().orEmpty().forEach { file ->
+                            val code = file.name.removePrefix("Voicebox-").takeWhile(Char::isDigit).toIntOrNull()
+                            if (file.name.startsWith("download-") || (code != null && code <= BuildConfig.VERSION_CODE)) file.delete()
+                        }
                         if (apk.isFile && apk.length() == update.apk.bytes) return@withContext apk
                         Files.deleteIfExists(apk.toPath())
                         val part = File.createTempFile("download-", ".apk", directory)

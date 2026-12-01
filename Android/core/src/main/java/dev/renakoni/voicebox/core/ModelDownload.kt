@@ -46,9 +46,11 @@ fun stageModelFile(source: ModelDownload, target: File, imports: File?, checkCan
     if (local != null && local.isFile && local.length() == source.bytes) {
         checkCancelled()
         prepareDownloadTarget(target, source.bytes)
-        if (local.inputStream().use { copyDownload(it, target, source.bytes, source.sha256, checkCancelled, progress) }) return
-        // Release the rejected staged copy before checking free space for the online package.
-        Files.delete(target.toPath())
+        if (downloadSourceFailure {
+            readDownloadSource { local.inputStream() }.use {
+                copyDownload(it, target, source.bytes, source.sha256, checkCancelled, progress)
+            }
+        } == null) return
     }
     downloadModelFile(source, target, checkCancelled, progress = progress)
 }
@@ -56,6 +58,10 @@ fun stageModelFile(source: ModelDownload, target: File, imports: File?, checkCan
 private fun prepareDownloadTarget(target: File, bytes: Long) {
     val directory = requireNotNull(target.absoluteFile.parentFile)
     requireUi(directory.mkdirs() || directory.isDirectory) { UiText("download_directory_failed") }
+    if (directory.usableSpace >= bytes) return
+    // A retry can reclaim space held by its own partial file.
+    requireUi(target.isFile) { UiText("download_storage_full") }
+    Files.delete(target.toPath())
     requireUi(directory.usableSpace >= bytes) { UiText("download_storage_full") }
 }
 
@@ -134,9 +140,7 @@ private fun downloadPinned(source: ModelDownload, target: File, checkCancelled: 
     checkCancelled()
     prepareDownloadTarget(target, source.bytes)
     downloadFromSources(urls, source.bytes, checkCancelled) { input ->
-        requireUi(copyDownload(input, target, source.bytes, source.sha256, checkCancelled, progress)) {
-            UiText("download_checksum_failed")
-        }
+        copyDownload(input, target, source.bytes, source.sha256, checkCancelled, progress)
     }
 }
 
@@ -144,18 +148,24 @@ private fun downloadFromSources(urls: List<String>, bytes: Long, checkCancelled:
     var failure: Exception? = null
     for (url in urls) {
         checkCancelled()
-        try {
-            downloadFromUrl(url, bytes, checkCancelled, consume)
-            return
-        } catch (error: UncheckedIOException) {
-            failure = error.cause
-        } catch (error: LocalizedArgumentException) {
-            failure = error
-        }
+        failure = downloadSourceFailure { downloadFromUrl(url, bytes, checkCancelled, consume) } ?: return
         checkCancelled()
     }
     throw requireNotNull(failure)
 }
+
+internal inline fun downloadSourceFailure(action: () -> Unit): Exception? = try {
+    action()
+    null
+} catch (error: UncheckedIOException) {
+    requireNotNull(error.cause)
+} catch (error: LocalizedArgumentException) {
+    error
+}
+
+// Keep input failures recoverable without retrying output writes or cancellations.
+internal inline fun <T> readDownloadSource(read: () -> T): T =
+    try { read() } catch (error: IOException) { throw UncheckedIOException(error) }
 
 private fun orderedSources(original: List<String>, bytes: Long, checkCancelled: () -> Unit,
     preferred: MutableMap<List<String>, Int>? = null): List<String> {
@@ -201,7 +211,7 @@ internal data class BridgePart(val url: String, val bytes: Long)
 fun downloadSizedFile(url: String, bytes: Long, target: File, context: GenerationContext,
     progress: (Int) -> Unit) {
     try {
-        context.run { stageBridgePart(BridgePart(url, bytes), target, null, context::checkCancelled, progress) }
+        context.run { downloadPart(BridgePart(url, bytes), target, context::checkCancelled, progress) }
         context.checkCancelled()
     } catch (error: Exception) {
         target.delete()
@@ -210,13 +220,13 @@ fun downloadSizedFile(url: String, bytes: Long, target: File, context: Generatio
     }
 }
 
-internal fun stageBridgePart(part: BridgePart, target: File, local: File?, checkCancelled: () -> Unit, progress: (Int) -> Unit) {
-    prepareDownloadTarget(target, part.bytes)
-    fun copy(input: java.io.InputStream) {
-        requireUi(copyDownload(input, target, part.bytes, null, checkCancelled, progress)) { UiText("download_size_mismatch") }
+internal fun downloadPart(part: BridgePart, target: File, checkCancelled: () -> Unit, progress: (Int) -> Unit,
+    unpackedBytes: Long = 0, accept: () -> Unit = {}) {
+    prepareDownloadTarget(target, part.bytes + unpackedBytes)
+    downloadFromSources(orderedSources(listOf(part.url), part.bytes, checkCancelled), part.bytes, checkCancelled) { input ->
+        copyDownload(input, target, part.bytes, null, checkCancelled, progress)
+        accept()
     }
-    if (local != null) local.inputStream().use(::copy)
-    else downloadFromSources(orderedSources(listOf(part.url), part.bytes, checkCancelled), part.bytes, checkCancelled, ::copy)
 }
 
 private fun downloadFromUrl(url: String, bytes: Long, checkCancelled: () -> Unit, consume: (java.io.InputStream) -> Unit) {
@@ -251,7 +261,7 @@ private fun downloadFromUrl(url: String, bytes: Long, checkCancelled: () -> Unit
 }
 
 private fun copyDownload(input: java.io.InputStream, target: File, bytes: Long, sha256: String?,
-    checkCancelled: () -> Unit, progress: (Int) -> Unit): Boolean {
+    checkCancelled: () -> Unit, progress: (Int) -> Unit) {
     val digest = sha256?.let { MessageDigest.getInstance("SHA-256") }
     var total = 0L
     var lastPercent = 0
@@ -260,8 +270,7 @@ private fun copyDownload(input: java.io.InputStream, target: File, bytes: Long, 
         val buffer = ByteArray(128 * 1024)
         while (true) {
             checkCancelled()
-            // Only a source read failure is recoverable by trying another mirror. Disk writes propagate directly.
-            val count = try { input.read(buffer) } catch (error: IOException) { throw UncheckedIOException(error) }
+            val count = readDownloadSource { input.read(buffer) }
             if (count < 0) break
             total += count
             requireUi(total <= bytes) { UiText("download_size_mismatch") }
@@ -272,5 +281,6 @@ private fun copyDownload(input: java.io.InputStream, target: File, bytes: Long, 
         }
     }
     checkCancelled()
-    return total == bytes && (digest == null || digest.digest().toHexString() == sha256)
+    requireUi(total == bytes) { UiText("download_size_mismatch") }
+    if (digest != null) requireUi(digest.digest().toHexString() == sha256) { UiText("download_checksum_failed") }
 }

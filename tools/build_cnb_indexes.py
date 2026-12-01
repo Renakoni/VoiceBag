@@ -60,7 +60,9 @@ def main():
     parser.add_argument("directory", type=Path, help="Local checkout of the downloads branch")
     directory = parser.parse_args().directory
     published = list(releases())
-    app, = (r for r in published if r["is_latest"] and re.fullmatch(r"v\d+\.\d+\.\d+", r["tag_name"]))
+    apps = (r for r in published if re.fullmatch(r"v\d+\.\d+\.\d+", r["tag_name"]))
+    # CNB may give the repository-wide latest marker to a separately published bridge.
+    app = max(apps, key=lambda r: (r["is_latest"], [int(n) for n in r["tag_name"][1:].split(".")]))
     bridges = []
     for release in published:
         tag = release["tag_name"]

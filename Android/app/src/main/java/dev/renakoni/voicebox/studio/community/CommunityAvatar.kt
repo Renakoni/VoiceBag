@@ -123,6 +123,7 @@ internal class CommunityAvatarCache(cacheDir: File, private val scope: Coroutine
             val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val size = info.size
+                if (preSized) require(info.mimeType == "image/webp" && maxOf(size.width, size.height) <= 160)
                 val scale = minOf(1.0, 160.0 / maxOf(size.width, size.height))
                 decoder.setTargetSize((size.width * scale).roundToInt().coerceAtLeast(1),
                     (size.height * scale).roundToInt().coerceAtLeast(1))
