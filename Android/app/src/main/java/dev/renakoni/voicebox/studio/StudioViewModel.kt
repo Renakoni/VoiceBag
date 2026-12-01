@@ -110,6 +110,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     var resourcePacks by mutableStateOf<Map<String, List<ResourcePack>>>(emptyMap()); private set
     internal var mingVoiceWeights by mutableStateOf<ResourcePack?>(null); private set
     internal var qwenVoiceWeights by mutableStateOf<ResourcePack?>(null); private set
+    internal var officialVoiceWeights by mutableStateOf<Map<ModelRef, ResourcePack>>(emptyMap()); private set
     internal val mingName get() = backendPackages.first { it.spec.id == MingModelPackage.BACKEND }.spec.displayName
     private var capabilities by mutableStateOf(emptyMap<String, BackendCapabilities>())
     private val selectedCapabilities get() = capabilities[selectedVoice?.model?.backendId]
@@ -331,7 +332,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val bridgeStates: Map<String, BridgeInstallState>,
         val capabilities: Map<String, BackendCapabilities>, val packs: Map<String, List<ResourcePack>>,
         val presets: Map<ModelRef, List<SynthesisVoicePreset>>, val referenceInputs: Map<ModelRef, ReferenceInput>,
-        val mingVoiceWeights: ResourcePack?, val qwenVoiceWeights: ResourcePack?)
+        val mingVoiceWeights: ResourcePack?, val qwenVoiceWeights: ResourcePack?,
+        val officialVoiceWeights: Map<ModelRef, ResourcePack>)
 
     internal fun checkBridgeOffers(): Job {
         val previous = bridgeOfferCheck
@@ -362,6 +364,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val providers = modelsRepository.providers.filter { states[it.id]?.usable == true }
                     val qwenWeights = app.qwenModelPackage.pack(QwenModelPackage.TALKER) { ensureActive() }
                     val catalog = providers.flatMap { it.officialVoices() }
+                    val voiceWeights = catalog.mapNotNull { voice ->
+                        modelsRepository.provider(voice.ref.backendId).officialVoicePack(voice.ref)?.let { voice.ref to it }
+                    }.toMap()
                     val ming = app.mingModelPackage
                     val mingWeights = if (states[MingModelPackage.BACKEND]?.usable == true || modelPreview) ming.officialPack() else null
                     val codec = app.qwenModelPackage.pack(QwenModelPackage.CODEC) { ensureActive() }
@@ -374,8 +379,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                     packs[QwenModelPackage.BACKEND] = listOf(codec)
+                    val optionalPacks = backendPackages.associate { it.spec.id to it.spec.optionalResourcePackIds }
                     val ready = discovered.map { it.ref }.filter { ref ->
-                        packs.getValue(ref.backendId).all { it.installed || (it.variants.isNotEmpty() && ref.variant !in it.variants) }
+                        packs.getValue(ref.backendId).all {
+                            it.installed || it.id in optionalPacks.getValue(ref.backendId) ||
+                                (it.variants.isNotEmpty() && ref.variant !in it.variants)
+                        }
                     }.toSet()
                     val defaults = discovered.mapNotNull { model ->
                         val id = defaultVoiceId(model.ref)
@@ -398,7 +407,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val presets = discovered.associate { it.ref to modelsRepository.provider(it).voicePresets(it) }
                     ResourcesSnapshot(discovered, voices, ready, catalog, auxiliary, states,
                         providers.associate { it.id to it.capabilities }, packs + (MingModelPackage.BACKEND to ming.modelPacks()),
-                        presets, inputs, mingWeights, qwenWeights)
+                        presets, inputs, mingWeights, qwenWeights, voiceWeights)
                 }
                 models = data.models
                 referenceInputs = data.referenceInputs
@@ -411,6 +420,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 resourcePacks = data.packs
                 mingVoiceWeights = data.mingVoiceWeights
                 qwenVoiceWeights = data.qwenVoiceWeights
+                officialVoiceWeights = data.officialVoiceWeights
                 capabilities = data.capabilities
                 if (!canBrowseCommunity) community.close()
                 restoreVoiceSelection()
@@ -779,7 +789,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (creationSettings.streaming) {
             val directory = File(app.cacheDir, "synthesis-streams/${request.context.requestId}")
             val patchStreamStart = tapped.takeIf { model.ref.backendId == "voxcpm15" }
-            if (runCatching { streamAudio.start(directory, provider.streamSampleRate, patchStreamStart) }.isFailure) {
+            if (runCatching {
+                    streamAudio.start(directory, provider.streamSampleRate, patchStreamStart, provider.streamPrebufferFragments)
+                }.isFailure) {
                 generationError = UiText(R.string.generation_failed)
                 return
             }
@@ -802,6 +814,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     when (result.code) {
                         "MING_CLONE_RESOURCES_REQUIRED" -> {
                             notify(UiText(R.string.ming_clone_resources_required))
+                            tab = StudioTab.MODELS
+                        }
+                        "COSYVOICE_CLONE_ENCODERS_REQUIRED" -> {
+                            notify(UiText(R.string.cosyvoice_clone_encoders_required))
                             tab = StudioTab.MODELS
                         }
                         "EMPTY_SEMANTIC" -> generationError = UiText(R.string.generation_empty)
@@ -1143,7 +1159,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun editOfficial(official: OfficialVoice) {
-        if (busy || fileBusy) return
+        if (busy || fileBusy || !acceptsReference(official.ref)) return
         val model = modelFor(official) ?: return
         val voice = voiceFor(official)
         if (official.ref.backendId in setOf(QwenModelPackage.BACKEND, "voxcpm15")) {

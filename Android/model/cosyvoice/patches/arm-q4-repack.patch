@@ -1,0 +1,93 @@
+diff --git a/src/cosyvoice-loader.cpp b/src/cosyvoice-loader.cpp
+index cb447f9..afefbb0 100644
+--- a/src/cosyvoice-loader.cpp
++++ b/src/cosyvoice-loader.cpp
+@@ -1,10 +1,12 @@
+ #include "cosyvoice-model.h"
+ #include "cosyvoice-loader.h"
+ #include "cosyvoice-kv-cache.h"
++#include <ggml-cpu.h>
+ 
+ #include <tuple>
+ #include <algorithm>
+ #include <charconv>
++#include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+ #include <limits>
+@@ -822,15 +824,50 @@ void cosyvoice_model_3::load(gguf_loader& loader)
+     auto buft = ggml_backend_get_default_buffer_type(backend);
+     auto alignment = ggml_backend_buft_get_alignment(buft);
+ 
++    ggml_backend_buffer_type_t repack_type = nullptr;
++    const auto device = ggml_backend_get_device(backend);
++    if (std::getenv("COSYVOICE_REPACK_CPU_Q4") && ggml_backend_dev_type(device) == GGML_BACKEND_DEVICE_TYPE_CPU
++        && ggml_cpu_has_neon() && (ggml_cpu_has_matmul_int8() || ggml_cpu_has_dotprod()))
++    {
++        const auto registry = ggml_backend_dev_backend_reg(device);
++        const auto get_extra = reinterpret_cast<ggml_backend_dev_get_extra_bufts_t>(
++            ggml_backend_reg_get_proc_address(registry, "ggml_backend_dev_get_extra_bufts"));
++        if (get_extra)
++            for (auto extra = get_extra(device); *extra; ++extra)
++                if (std::strcmp(ggml_backend_buft_name(*extra), "CPU_REPACK") == 0)
++                    repack_type = *extra;
++    }
++    const auto can_repack = [&](const ggml_tensor* tensor) {
++        return repack_type && tensor->type == GGML_TYPE_Q4_0 && ggml_n_dims(tensor) == 2 && tensor->ne[1] % 4 == 0;
++    };
++
+     const int mel_dim = flow.decoder.estimator.mel_dim;
+     size_t mem_size = get_aligned_size(sizeof(float) * half_dim, alignment)
+         + get_aligned_size(sizeof(float) * (hift.nfft / 2 + 1), alignment)
+         + get_aligned_size(sizeof(float) * (hift.nfft / 2 + 1) * hift.nfft, alignment) * 2
+         + get_aligned_size(sizeof(int) * shared->params.n_batch, alignment) * shared->params.n_workers;
++    size_t repack_size = 0;
+     for (const auto& [name, tensor] : tensors)
+         if (tensor != &llm.embed_tokens_weight
+             && tensor != &llm.speech_embedding_weight)
+-            mem_size += get_aligned_size(ggml_backend_buft_get_alloc_size(buft, *tensor), alignment);
++        {
++            if (can_repack(*tensor))
++                repack_size += get_aligned_size(ggml_backend_buft_get_alloc_size(repack_type, *tensor),
++                                               ggml_backend_buft_get_alignment(repack_type));
++            else
++                mem_size += get_aligned_size(ggml_backend_buft_get_alloc_size(buft, *tensor), alignment);
++        }
++
++    ggml_backend_buffer_ptr repack_buffer;
++    char* repack_base = nullptr;
++    if (repack_size != 0)
++    {
++        repack_buffer.reset(ggml_backend_buft_alloc_buffer(repack_type, repack_size));
++        if (!repack_buffer)
++            throw std::runtime_error("Failed to allocate repacked LLM weights");
++        repack_base = static_cast<char*>(ggml_backend_buffer_get_base(repack_buffer.get()));
++        std::fprintf(stderr, "LLM CPU_REPACK bytes: %zu\n", repack_size);
++    }
+ 
+     // Split the packed weights over as many buffers as needed: some backends
+     // cannot create a single allocation above a device limit (reported through
+@@ -948,6 +985,13 @@ void cosyvoice_model_3::load(gguf_loader& loader)
+             ggml_backend_tensor_alloc(shared->cpu_buffer.get(), new_tensor, cpu_buffer_base);
+             set_cpu_tensor(new_tensor, ggml_get_data(*tensor), tensor_size);
+         }
++        else if (can_repack(*tensor))
++        {
++            ggml_backend_tensor_alloc(repack_buffer.get(), new_tensor, repack_base);
++            ggml_backend_tensor_set(new_tensor, ggml_get_data(*tensor), 0, tensor_size);
++            repack_base += get_aligned_size(ggml_backend_buft_get_alloc_size(repack_type, new_tensor),
++                                            ggml_backend_buft_get_alignment(repack_type));
++        }
+         else
+         {
+             alloc_device_tensor(new_tensor);
+@@ -1018,6 +1062,9 @@ void cosyvoice_model_3::load(gguf_loader& loader)
+     hift.m_source.l_sin_gen.rand_ini = ggml_new_tensor_1d(shared->ctx.get(), GGML_TYPE_F32, hift.nb_harmonics + 1);
+     alloc_device_tensor(hift.m_source.l_sin_gen.rand_ini);
+ 
++    if (repack_buffer)
++        device_buffers.push_back(std::move(repack_buffer));
++
+     if (device_buffers.size() > 1)
+         cosyvoice_call_ggml_log_callback(
+             GGML_LOG_LEVEL_INFO,

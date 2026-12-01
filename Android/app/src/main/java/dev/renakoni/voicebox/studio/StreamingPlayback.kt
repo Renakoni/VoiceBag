@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.Build
 import android.os.Handler
@@ -52,7 +53,8 @@ internal class StreamingPlayback(
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    fun start(target: File, sampleRate: Int, patchStreamStart: Long? = null) {
+    fun start(target: File, sampleRate: Int, patchStreamStart: Long? = null, prebufferFragments: Int = 1) {
+        val started = System.nanoTime()
         check(directory == null && target.mkdirs())
         directory = target
         complete = false
@@ -60,7 +62,7 @@ internal class StreamingPlayback(
         update(state)
         job = scope.launch {
             try {
-                play(target, sampleRate, patchStreamStart)
+                play(target, sampleRate, patchStreamStart, prebufferFragments, started)
                 stop()
             } catch (error: CancellationException) {
                 throw error
@@ -85,7 +87,8 @@ internal class StreamingPlayback(
         publish(state.copy(paused = true, playing = false))
     }
 
-    private suspend fun play(directory: File, sampleRate: Int, patchStreamStart: Long?) {
+    private suspend fun play(directory: File, sampleRate: Int, patchStreamStart: Long?,
+        prebufferFragments: Int, started: Long) {
         var next = 0
         var acknowledged = 0
         var written = 0L
@@ -93,8 +96,16 @@ internal class StreamingPlayback(
         var endOfInput = false
         val clipEnds = ArrayDeque<Long>()
         var firstHead = true
+        var timestamp = if (prebufferFragments > 1) AudioTimestamp() else null
         while (true) {
             var player = track
+            timestamp?.let {
+                if (player?.getTimestamp(it) == true) {
+                    val firstMs = (it.nanoTime - started) / 1e6 - it.framePosition * 1000.0 / sampleRate
+                    Log.i("VoiceBoxStream", "request=${directory.name} first_playback_ms=$firstMs")
+                    timestamp = null
+                }
+            }
             val played = player?.playbackHeadPosition?.toLong()?.and(0xffffffffL) ?: 0L
             if (patchStreamStart != null && firstHead && played > 0) {
                 firstHead = false
@@ -113,7 +124,10 @@ internal class StreamingPlayback(
             val synthesisFinished = complete
             if (clip == null && !endOfInput && (!state.paused || (synthesisFinished && played >= written))) {
                 clip = withContext(Dispatchers.IO) {
-                    File(directory, "$next.pcm").takeIf(File::isFile)?.readBytes()?.let(ByteBuffer::wrap)
+                    val buffered = next > 0 || synthesisFinished || prebufferFragments <= 1 ||
+                        File(directory, "${prebufferFragments - 1}.pcm").isFile
+                    if (buffered) File(directory, "$next.pcm").takeIf(File::isFile)?.readBytes()?.let(ByteBuffer::wrap)
+                    else null
                 }
                 endOfInput = synthesisFinished && clip == null
             }
@@ -135,7 +149,7 @@ internal class StreamingPlayback(
                 var startAfterWrite = false
                 if (player.playState != AudioTrack.PLAYSTATE_PLAYING) {
                     if (audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                        startAfterWrite = patchStreamStart != null && written == 0L
+                        startAfterWrite = (patchStreamStart != null || prebufferFragments > 1) && written == 0L
                         if (!startAfterWrite) player.play()
                     } else pause()
                 }

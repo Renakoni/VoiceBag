@@ -42,6 +42,9 @@ class BridgePackageSpec(internal val json: JSONObject) {
         }.orEmpty()
     }
     val downloadBytes get() = parts.sumOf { it.bytes }
+    val optionalResourcePackIds = json.optJSONArray("optionalResourcePacks")?.let { entries ->
+        (0 until entries.length()).map(entries::getString).toSet()
+    }.orEmpty()
     internal fun matchesHost(base: BridgePackageSpec, hostAbi: String, sdk: Int, appVersion: Long) =
         id == base.id && contract == base.contract && abi == hostAbi && minSdk <= sdk && minAppVersionCode <= appVersion
 

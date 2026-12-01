@@ -42,6 +42,7 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
     val hasVoiceLibrary get() = library() != null
     override fun recoverInstallations() { library()?.recoverInstallations() }
     override fun officialVoices() = library()?.officialVoices().orEmpty()
+    fun officialVoicePack(ref: ModelRef) = (metadata() as? OfficialVoicePackageProvider)?.officialVoicePack(ref)
     override fun variantLabel(variant: String) = library()?.variantLabel(variant) ?: ""
     override fun resourcePacks(cancel: () -> Unit) = library()?.resourcePacks(cancel).orEmpty()
     override fun resourceHint(variant: String) = library()?.resourceHint(variant)
@@ -50,6 +51,7 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
     val synthesisSettingsLayout get() = (metadata() as? SynthesisSettingsProvider)?.synthesisSettingsLayout
     val supportsStreaming get() = metadata() is StreamingSynthesisProvider
     val streamSampleRate get() = (metadata() as StreamingSynthesisProvider).streamSampleRate
+    val streamPrebufferFragments get() = (metadata() as? BufferedStreamingSynthesisProvider)?.streamPrebufferFragments ?: 1
     fun referenceInput(model: CharacterModel) =
         (metadata() as? SynthesisSettingsProvider)?.referenceInput(model) ?: ReferenceInput.REQUIRED
     val requiresOutputLanguage get() = (metadata() as? SynthesisSettingsProvider)?.requiresOutputLanguage ?: true

@@ -1,0 +1,56 @@
+{
+  "contract": 1,
+  "id": "cosyvoice",
+  "entry": "dev.renakoni.voicebox.model.cosyvoice.CosyEntry",
+  "code": "tasks.jar",
+  "abi": "arm64-v8a",
+  "minAppVersionCode": 17,
+  "minSdk": 31,
+  "sourceCommit": "81ce60cd682ff44b8ab4a9226c097b4aff64d1f6",
+  "adapterSourceSha256": "cc9844f09bb26d34f2d7e5d0e54fb254f98480091b37e85393e679d94384e189",
+  "ggmlSourceCommit": "d9fe7bff3d2bf4d077e25c654486d02c321734aa",
+  "format": 2,
+  "displayName": "Fun-CosyVoice3-0.5B",
+  "version": 1,
+  "revision": "98e1b91e43c5ce70dbfe9881568ad8a7f40445ca5870f30586d6993390a05a1e",
+  "parts": [
+    {
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/cosyvoice-runtime-v1/cosyvoice-backend-v1-arm64-v8a.zip",
+      "bytes": 52456725,
+      "sha256": "98e1b91e43c5ce70dbfe9881568ad8a7f40445ca5870f30586d6993390a05a1e"
+    }
+  ],
+  "files": {
+    "assets/models.json": 5558,
+    "bridge.json": 412,
+    "libMNN.so": 2566896,
+    "libMNN_CL.so": 2249416,
+    "libQnnHtp.so": 2642248,
+    "libQnnHtpPrepare.so": 83686128,
+    "libQnnHtpV75Skel.so": 16320864,
+    "libQnnHtpV75Stub.so": 638216,
+    "libQnnSystem.so": 2689368,
+    "libc++_shared.so": 1253544,
+    "libonnxruntime.so": 21105856,
+    "libvoicebox_cosyvoice.so": 3320064,
+    "licenses/MNN-LICENSE.txt": 11546,
+    "licenses/ONNXRuntime-LICENSE.txt": 1094,
+    "licenses/ONNXRuntime-NOTICE.txt": 331175,
+    "licenses/Qualcomm-LICENSE.pdf": 147577,
+    "licenses/Qualcomm-NOTICE.txt": 129238,
+    "licenses/Voicebox-LICENSE.txt": 34255,
+    "licenses/cosyvoice.cpp-LICENSE.txt": 1085,
+    "licenses/ggml-LICENSE.txt": 1099,
+    "tasks.jar": 24832
+  },
+  "initialResourcePacks": [
+    {
+      "id": "encoders",
+      "titleKey": "cosyvoice_clone_encoders",
+      "bytes": 997754926
+    }
+  ],
+  "optionalResourcePacks": [
+    "encoders"
+  ]
+}

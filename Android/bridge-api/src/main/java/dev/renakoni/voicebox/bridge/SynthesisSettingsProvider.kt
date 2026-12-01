@@ -21,3 +21,7 @@ interface SynthesisSettingsProvider {
 interface StreamingSynthesisProvider {
     val streamSampleRate: Int get() = 44100
 }
+
+interface BufferedStreamingSynthesisProvider : StreamingSynthesisProvider {
+    val streamPrebufferFragments: Int
+}

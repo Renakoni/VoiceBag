@@ -1,0 +1,53 @@
+diff --git a/convert_model_to_gguf.py b/convert_model_to_gguf.py
+index 502e3f5..8963aa6 100644
+--- a/convert_model_to_gguf.py
++++ b/convert_model_to_gguf.py
+@@ -218,28 +218,34 @@ def fold_parametrizations_weight_norm_state_dict(state_dict: dict, dim: int = 0)
+ 
+ def convert_cosyvoice_to_gguf(yaml_config_path: str, llm_model_path: str, blank_llm_path: str, flow_model_path: str, hift_model_path: str, gguf_model_path: str, tag: str, ftype: tuple[torch.dtype, gguf.GGMLQuantizationType, gguf.LlamaFileType]):
+     # Load YAML configuration
+-    with open(yaml_config_path, 'r') as f:
++    with open(yaml_config_path, 'r', encoding='utf-8') as f:
+         config = yaml.safe_load(f)
+ 
+     # Load LLM model checkpoint
+-    llm_state_dict = torch.load(llm_model_path, map_location='cpu')
++    llm_state_dict = torch.load(llm_model_path, map_location='cpu', mmap=True, weights_only=True)
+     llm_state_dict = {k.replace('llm.model.model.', ''): v for k, v in llm_state_dict.items()}
+     llm_state_dict.pop('llm.model.lm_head.weight', None)
+ 
+     # Load Flow model checkpoint
+-    flow_state_dict = torch.load(flow_model_path, map_location='cpu')
++    flow_state_dict = torch.load(flow_model_path, map_location='cpu', mmap=True, weights_only=True)
+ 
+     # Load HiFT model checkpoint
+-    hift_state_dict = torch.load(hift_model_path, map_location='cpu')
++    hift_state_dict = torch.load(hift_model_path, map_location='cpu', mmap=True, weights_only=True)
+     hift_state_dict = fold_parametrizations_weight_norm_state_dict(hift_state_dict, dim=0)
+ 
+     state_dict = {**llm_state_dict, **flow_state_dict, **hift_state_dict}
+-    gguf_model = gguf.GGUFWriter(gguf_model_path, "cosyvoice3" + (f"-{tag}" if tag else ""))
++    gguf_model = gguf.GGUFWriter(gguf_model_path, "cosyvoice3" + (f"-{tag}" if tag else ""), use_temp_file=True)
+     gguf_model.add_file_type(ftype[2])
+ 
+     for key, value in state_dict.items():
+         raw_dtype = None
+-        if value.ndim == 2:
++        if key in hift_state_dict:
++            value = value.float().numpy()
++        elif key in flow_state_dict and value.ndim == 2:
++            value = value.half().numpy()
++        elif key == 'embed_tokens.weight':
++            value = value.half().numpy()
++        elif value.ndim == 2:
+             if ftype[1] not in [None, gguf.GGMLQuantizationType.F32, gguf.GGMLQuantizationType.F16]:
+                 try:
+                     value = gguf.quantize(value.float().numpy(), ftype[1])
+@@ -313,6 +319,7 @@ def convert_cosyvoice_to_gguf(yaml_config_path: str, llm_model_path: str, blank_
+     gguf_model.write_header_to_file()
+     gguf_model.write_kv_data_to_file()
+     gguf_model.write_tensors_to_file()
++    gguf_model.close()
+ 
+ 
+ def main():
