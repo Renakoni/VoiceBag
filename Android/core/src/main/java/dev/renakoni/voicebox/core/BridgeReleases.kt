@@ -6,10 +6,7 @@ import org.json.JSONObject
 
 internal class BridgeReleases(private val packages: List<BridgePackage>,
     private val listPublished: () -> List<JSONObject> = GitHubReleases::published,
-    private val readCatalog: (String) -> String = { url ->
-        try { GitHubReleases.text(url) }
-        catch (error: Exception) { GitHubReleases.text(DownloadSources.candidates(listOf(url)).last()) }
-    },
+    private val readCatalog: (String) -> String = GitHubReleases::indexText,
     private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private var lastCheck: Long? = null
     private var releases = emptyList<JSONObject>()
@@ -50,12 +47,11 @@ internal fun latestCompatibleBridge(base: BridgePackageSpec, releases: List<JSON
         val directory = "${GitHubReleases.releasesUrl}/download/$prefix$version"
         val catalogName = catalog.getString("name")
         val mirror = "${DownloadSources.cnbReleases}/download/$prefix$version/$catalogName"
-        val spec = try {
-            val url = if (catalog.optString("browser_download_url") == mirror) mirror else "$directory/$catalogName"
-            readCatalog(catalog.getLong("id"), url)
-        } catch (error: Exception) {
-            continue
-        }
+        val url = if (catalog.optString("browser_download_url") == mirror) mirror else "$directory/$catalogName"
+        val assetId = catalog.optString("id").toLongOrNull() ?: continue
+        val spec = DownloadSources.candidates(listOf(url)).firstNotNullOfOrNull { source ->
+            try { readCatalog(assetId, source) } catch (_: Exception) { null }
+        } ?: continue
         if (spec.version != version || !accepts(spec)) continue
         if (spec.parts.all { part ->
             val name = part.url.substringAfterLast('/')

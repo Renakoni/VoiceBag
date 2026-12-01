@@ -7,6 +7,7 @@ object DownloadSources {
     private const val genie = "https://huggingface.co/High-Logic/Genie/resolve/52b17272e0b7032415e85ad37b551db2386b1810/"
     private const val gpt = "https://huggingface.co/lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5/"
     private const val dictionary = "https://github.com/r9y9/open_jtalk/releases/download/v1.11.1/open_jtalk_dic_utf_8-1.11.tar.gz"
+    private const val azurLane = "https://huggingface.co/Moear/AzurLane-GPT-SoVITS-v2ProPlus/resolve/f7bd0f4a0067bea12f456b39b816bb98ed187245/"
 
     internal fun githubUrl(url: String) = if (url.startsWith("$legacyReleases/download/"))
         GitHubReleases.releasesUrl + url.removePrefix(legacyReleases) else url
@@ -20,6 +21,8 @@ object DownloadSources {
                     add(cnbReleases + url.removePrefix(GitHubReleases.releasesUrl))
                 url.startsWith("$cnbReleases/download/") ->
                     add(GitHubReleases.releasesUrl + url.removePrefix(cnbReleases))
+                url.startsWith(azurLane) ->
+                    add("$cnbReleases/download/community-azurlane-v1/${url.substringAfterLast('/')}")
                 url.startsWith(genie) || url.startsWith(gpt) || url == dictionary -> {
                     val name = when (url) {
                         "${gpt}gsv-v4-pretrained/vocoder.pth" -> "v4-vocoder.pth"

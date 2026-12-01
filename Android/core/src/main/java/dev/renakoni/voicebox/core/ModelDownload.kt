@@ -1,6 +1,7 @@
 package dev.renakoni.voicebox.core
 
 import dev.renakoni.voicebox.bridge.GenerationContext
+import dev.renakoni.voicebox.core.i18n.LocalizedArgumentException
 import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.requireUi
 import okhttp3.Call
@@ -11,6 +12,7 @@ import okhttp3.Response
 
 import java.io.File
 import java.io.IOException
+import java.io.UncheckedIOException
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -22,6 +24,7 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 private val downloadClient by lazy {
@@ -74,7 +77,7 @@ fun downloadModelFiles(files: List<ModelDownloadFile>, checkCancelled: () -> Uni
         val preferredMirrors = mutableMapOf<List<String>, Int>()
         val routes = files.map { file ->
             checkActive()
-            orderedSources(listOf(file.source.url) + file.source.mirrors, ::checkActive, preferredMirrors)
+            orderedSources(listOf(file.source.url) + file.source.mirrors, file.source.bytes, ::checkActive, preferredMirrors)
         }
         checkActive()
         val received = LongArray(files.size)
@@ -123,67 +126,73 @@ fun downloadModelFiles(files: List<ModelDownloadFile>, checkCancelled: () -> Uni
 fun downloadModelFile(source: ModelDownload, target: File, checkCancelled: () -> Unit,
     ordered: List<String> = listOf(source.url) + source.mirrors,
     progress: (Int) -> Unit) {
-    downloadPinned(source, target, checkCancelled, orderedSources(ordered, checkCancelled), progress)
+    downloadPinned(source, target, checkCancelled, orderedSources(ordered, source.bytes, checkCancelled), progress)
 }
 
 private fun downloadPinned(source: ModelDownload, target: File, checkCancelled: () -> Unit,
     urls: List<String>, progress: (Int) -> Unit) {
     checkCancelled()
     prepareDownloadTarget(target, source.bytes)
-    downloadFromSources(urls, checkCancelled) { input ->
+    downloadFromSources(urls, source.bytes, checkCancelled) { input ->
         requireUi(copyDownload(input, target, source.bytes, source.sha256, checkCancelled, progress)) {
             UiText("download_checksum_failed")
         }
     }
 }
 
-private fun downloadFromSources(urls: List<String>, checkCancelled: () -> Unit, consume: (java.io.InputStream) -> Unit) {
+private fun downloadFromSources(urls: List<String>, bytes: Long, checkCancelled: () -> Unit, consume: (java.io.InputStream) -> Unit) {
     var failure: Exception? = null
     for (url in urls) {
         checkCancelled()
         try {
-            downloadFromUrl(url, checkCancelled, consume)
+            downloadFromUrl(url, bytes, checkCancelled, consume)
             return
-        } catch (error: Exception) {
-            checkCancelled()
-            if (error is java.util.concurrent.CancellationException) throw error
+        } catch (error: UncheckedIOException) {
+            failure = error.cause
+        } catch (error: LocalizedArgumentException) {
             failure = error
         }
+        checkCancelled()
     }
     throw requireNotNull(failure)
 }
 
-private fun orderedSources(original: List<String>, checkCancelled: () -> Unit,
+private fun orderedSources(original: List<String>, bytes: Long, checkCancelled: () -> Unit,
     preferred: MutableMap<List<String>, Int>? = null): List<String> {
     checkCancelled()
     val urls = DownloadSources.candidates(original)
     if (urls.size < 2) return urls
-    val index = preferred?.getOrPut(urls.map { URL(it).authority }) { preferredMirror(urls, checkCancelled) }
-        ?: preferredMirror(urls, checkCancelled)
+    val index = preferred?.getOrPut(urls.map { URL(it).authority }) { preferredMirror(urls, bytes, checkCancelled) }
+        ?: preferredMirror(urls, bytes, checkCancelled)
     return listOf(urls[index]) + urls.filterIndexed { i, _ -> i != index }
 }
 
-private fun preferredMirror(urls: List<String>, checkCancelled: () -> Unit): Int {
-    val calls = urls.map { mirrorClient.newCall(Request.Builder().url(it).head().build()) }
-    val pool = Executors.newFixedThreadPool(urls.size)
-    val completion = ExecutorCompletionService<Int?>(pool)
+private fun Response.offersFile(bytes: Long): Boolean {
+    val length = header("Content-Length")?.toLongOrNull()
+    return code == 200 && !header("Content-Type")?.substringBefore(';').equals("text/html", ignoreCase = true) &&
+        (length == null || length == bytes)
+}
+
+private fun preferredMirror(urls: List<String>, bytes: Long, checkCancelled: () -> Unit): Int {
+    val calls = urls.map { mirrorClient.newCall(Request.Builder().url(it).head().header("Accept-Encoding", "identity").build()) }
+    val results = LinkedBlockingQueue<Int>()
     try {
-        calls.forEachIndexed { index, call -> completion.submit(Callable {
-            try { call.execute().use { if (it.isSuccessful) index else null } }
-            catch (_: IOException) { null }
+        calls.forEachIndexed { index, call -> call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) { results.add(-1) }
+            override fun onResponse(call: Call, response: Response) {
+                response.use { results.add(if (it.offersFile(bytes)) index else -1) }
+            }
         }) }
         var remaining = calls.size
         while (remaining > 0) {
             checkCancelled()
-            val response = completion.poll(100, TimeUnit.MILLISECONDS) ?: continue
+            val index = results.poll(100, TimeUnit.MILLISECONDS) ?: continue
             remaining--
-            val winner = response.get()
-            if (winner != null) return winner
+            if (index >= 0) return index
         }
         return 0
     } finally {
         calls.forEach(Call::cancel)
-        pool.shutdownNow()
     }
 }
 
@@ -207,10 +216,10 @@ internal fun stageBridgePart(part: BridgePart, target: File, local: File?, check
         requireUi(copyDownload(input, target, part.bytes, null, checkCancelled, progress)) { UiText("download_size_mismatch") }
     }
     if (local != null) local.inputStream().use(::copy)
-    else downloadFromSources(orderedSources(listOf(part.url), checkCancelled), checkCancelled, ::copy)
+    else downloadFromSources(orderedSources(listOf(part.url), part.bytes, checkCancelled), part.bytes, checkCancelled, ::copy)
 }
 
-private fun downloadFromUrl(url: String, checkCancelled: () -> Unit, consume: (java.io.InputStream) -> Unit) {
+private fun downloadFromUrl(url: String, bytes: Long, checkCancelled: () -> Unit, consume: (java.io.InputStream) -> Unit) {
     val request = Request.Builder().url(url).header("User-Agent", "VoiceBox/${BuildConfig.VERSION_NAME}").build()
     val call = downloadClient.newCall(request)
     val headers = CompletableFuture<Response>()
@@ -223,7 +232,7 @@ private fun downloadFromUrl(url: String, checkCancelled: () -> Unit, consume: (j
     try {
         checkCancelled()
         call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { headers.completeExceptionally(e) }
+            override fun onFailure(call: Call, e: IOException) { headers.completeExceptionally(UncheckedIOException(e)) }
             override fun onResponse(call: Call, response: Response) {
                 if (!headers.complete(response)) response.close()
             }
@@ -231,7 +240,7 @@ private fun downloadFromUrl(url: String, checkCancelled: () -> Unit, consume: (j
         val response = try { headers.join() } catch (error: CompletionException) { throw error.cause ?: error }
         response.use {
             checkCancelled()
-            requireUi(it.code == 200) { UiText("download_service_unavailable") }
+            requireUi(it.offersFile(bytes)) { UiText("download_service_unavailable") }
             consume(it.body.byteStream())
         }
         complete = true
@@ -251,7 +260,8 @@ private fun copyDownload(input: java.io.InputStream, target: File, bytes: Long, 
         val buffer = ByteArray(128 * 1024)
         while (true) {
             checkCancelled()
-            val count = input.read(buffer)
+            // Only a source read failure is recoverable by trying another mirror. Disk writes propagate directly.
+            val count = try { input.read(buffer) } catch (error: IOException) { throw UncheckedIOException(error) }
             if (count < 0) break
             total += count
             requireUi(total <= bytes) { UiText("download_size_mismatch") }

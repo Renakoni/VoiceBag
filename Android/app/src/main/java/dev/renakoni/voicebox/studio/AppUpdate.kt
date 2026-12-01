@@ -23,6 +23,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import org.json.JSONObject
@@ -32,6 +34,7 @@ import java.nio.file.StandardCopyOption
 import java.util.Properties
 
 private const val APP_RELEASES_URL = GitHubReleases.releasesUrl
+private val apkDownloadLock = Mutex()
 
 internal data class AppUpdate(val version: String, val code: Int, val notesHtml: String?, val apk: ModelDownload) {
     val releaseUrl get() = apk.url.substringBefore("/download/") + "/tag/v$version"
@@ -197,22 +200,27 @@ internal class AppUpdateViewModel(private val app: Application) : AndroidViewMod
         state = UpdateState.Downloading(0)
         viewModelScope.launch {
             state = try {
-                val file = withContext(Dispatchers.IO) {
-                    val directory = File(app.cacheDir, "app-updates").apply { mkdirs() }
-                    val part = File.createTempFile("download-", ".apk", directory)
-                    val apk = File(directory, "Voicebox-${update.code}.apk")
-                    try {
-                        downloadModelFile(update.apk, part, { ensureActive() }) { state = UpdateState.Downloading(it) }
-                        @Suppress("DEPRECATION")
-                        val info = app.packageManager.getPackageArchiveInfo(part.path, 0)
-                        requireUi(info != null && info.packageName == app.packageName &&
-                            info.longVersionCode == update.code.toLong() && info.versionName == update.version) {
-                            UiText(R.string.update_package_mismatch)
+                val file = apkDownloadLock.withLock {
+                    withContext(Dispatchers.IO) {
+                        val directory = File(app.cacheDir, "app-updates").apply { mkdirs() }
+                        // Only a fully validated download is published under this release-specific name.
+                        val apk = File(directory, "Voicebox-${update.code}-${update.apk.sha256}.apk")
+                        if (apk.isFile && apk.length() == update.apk.bytes) return@withContext apk
+                        Files.deleteIfExists(apk.toPath())
+                        val part = File.createTempFile("download-", ".apk", directory)
+                        try {
+                            downloadModelFile(update.apk, part, { ensureActive() }) { state = UpdateState.Downloading(it) }
+                            @Suppress("DEPRECATION")
+                            val info = app.packageManager.getPackageArchiveInfo(part.path, 0)
+                            requireUi(info != null && info.packageName == app.packageName &&
+                                info.longVersionCode == update.code.toLong() && info.versionName == update.version) {
+                                UiText(R.string.update_package_mismatch)
+                            }
+                            Files.move(part.toPath(), apk.toPath(), StandardCopyOption.ATOMIC_MOVE)
+                            apk
+                        } finally {
+                            part.delete()
                         }
-                        Files.move(part.toPath(), apk.toPath(), StandardCopyOption.ATOMIC_MOVE)
-                        apk
-                    } finally {
-                        part.delete()
                     }
                 }
                 UpdateState.Ready(file)
