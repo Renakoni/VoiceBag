@@ -31,5 +31,6 @@ internal object CosyNative {
     @JvmStatic external fun close(handle: Long)
     @JvmStatic external fun setVoice(handle: Long, voice: String)
     @JvmStatic external fun extract(models: String, wav: String, transcript: String, output: String)
-    @JvmStatic external fun synthesize(handle: Long, text: ByteArray, mode: String, output: Sink): Double
+    @JvmStatic external fun synthesize(handle: Long, text: ByteArray, instruction: ByteArray, mode: String, speed: Float,
+        seed: Int, topK: Int, topP: Float, output: Sink): Double
 }

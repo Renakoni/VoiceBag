@@ -24,7 +24,7 @@ public:
                      const std::string &hift_backend, const std::filesystem::path &opencl_cache = {},
                      bool streaming = false);
     ~AcousticPipeline();
-    AcousticResult synthesize(std::span<const int> tokens);
+    AcousticResult synthesize(std::span<const int> tokens, float speed);
     AcousticResult infer_mel(std::span<const int> tokens, bool finalize);
     void render_pcm(AcousticResult &result, std::size_t from_frame = 0);
     std::size_t prompt_token_count() const;

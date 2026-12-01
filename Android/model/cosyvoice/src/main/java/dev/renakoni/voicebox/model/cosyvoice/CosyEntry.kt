@@ -49,7 +49,7 @@ private class CosyProvider(private val context: Context, private val directory: 
         CosyRuntime(context, directory, work, resources, example.ref, execution, allowNpu && htp, cpuThreads)
 
     override fun validateOptions(options: Map<String, String>): Map<String, String> {
-        require(options.isEmpty()) { "CosyVoice does not accept synthesis options" }
+        CosySynthesisOptions(options)
         return options
     }
 
@@ -62,7 +62,7 @@ private class CosyProvider(private val context: Context, private val directory: 
         return listOf(resources.encoderPack())
     }
     override fun resourceHint(variant: String) = null
-    override val controls: List<OptionControl> = emptyList()
+    override val controls = CosySynthesisOptions.controls
     override fun studioOptions(values: Map<String, String>) = validateOptions(values)
 
     override fun perform(action: LibraryAction, arguments: Bundle, context: GenerationContext,

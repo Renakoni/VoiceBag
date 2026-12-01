@@ -89,6 +89,9 @@ internal class CosyRuntime(private val context: Context, private val directory: 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         request.context.checkCancelled()
         require(request.auxiliaryReferenceAudioPaths.isEmpty() && request.synthesisText.isNotBlank())
+        val stream = request.context.streamDirectory?.let(::File)
+        val options = CosySynthesisOptions(request.options)
+        val speed = if (stream == null) options.speed else 1f
         val start = SystemClock.elapsedRealtimeNanos()
         callbacks.onStage(GenerationStage.INITIALIZING_BACKEND,
             UiText("prototype_stage_initializing_backend", "CosyVoice").resolve(context.resources))
@@ -109,7 +112,6 @@ internal class CosyRuntime(private val context: Context, private val directory: 
             }
         }
         val setupMs = (SystemClock.elapsedRealtimeNanos() - start) / 1e6
-        val stream = request.context.streamDirectory?.let(::File)
         val modes = when {
             backend == ExecutionBackend.CPU -> listOf(Mode.CPU)
             stream != null -> listOf(Mode.STREAM_GPU, Mode.CPU)
@@ -118,6 +120,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         }
         val scratch = File(work, "cosyvoice.wav")
         val text = request.synthesisText.toByteArray()
+        val instruction = options.instruction.toByteArray()
         var failure: IllegalStateException? = null
         for (mode in modes.filterNot { it in unavailable }) {
             request.context.checkCancelled()
@@ -131,7 +134,8 @@ internal class CosyRuntime(private val context: Context, private val directory: 
                 RandomAccessFile(scratch, "rw").use { file ->
                     file.setLength(0)
                     file.seek(44)
-                    val elapsed = CosyNative.synthesize(handle, text, mode.nativeId) { pcm ->
+                    val elapsed = CosyNative.synthesize(handle, text, instruction, mode.nativeId,
+                        speed, options.seed, options.topK, options.topP) { pcm ->
                         if (request.context.cancellationReason != null) return@synthesize false
                         if (chunks == 0) firstPcmMs = (SystemClock.elapsedRealtimeNanos() - start) / 1e6
                         if (stream != null) {
@@ -160,7 +164,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
                 request.context.checkCancelled()
                 if (mode == Mode.CPU || (stream != null && chunks != 0)) throw error
                 Log.w(TAG, "${mode.label} failed before playback. Trying the next synthesis mode.", error)
-                unavailable += mode
+                if (request.options.isEmpty()) unavailable += mode
                 failure = error
                 continue
             }

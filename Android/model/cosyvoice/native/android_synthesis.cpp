@@ -17,7 +17,7 @@ namespace {
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 constexpr const char *tag = "CosyVoiceNative";
-constexpr int seed = 1986;
+constexpr int default_seed = 1986;
 
 double elapsed_ms(Clock::time_point start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
@@ -28,6 +28,15 @@ std::string string_arg(JNIEnv *jni, jstring arg) {
     if (!value) throw std::runtime_error("Cannot read Java string");
     std::string result(value);
     jni->ReleaseStringUTFChars(arg, value);
+    return result;
+}
+
+std::string utf8_arg(JNIEnv *jni, jbyteArray arg) {
+    std::string result(jni->GetArrayLength(arg), '\0');
+    jni->GetByteArrayRegion(arg, 0, static_cast<jsize>(result.size()), reinterpret_cast<jbyte *>(result.data()));
+    if (jni->ExceptionCheck() || result.find('\0') != std::string::npos) {
+        throw std::invalid_argument("Synthesis requires UTF-8 text");
+    }
     return result;
 }
 
@@ -63,7 +72,7 @@ struct Synthesizer {
         cosyvoice_context_params_v4_t params{};
         auto &base = params.base_params.base_params.base_params;
         cosyvoice_init_default_context_params(&base);
-        base.seed = seed;
+        base.seed = default_seed;
         base.llm_kv_cache_type = COSYVOICE_KV_CACHE_TYPE_F32;
         base.inference_buffer_policy = COSYVOICE_INFERENCE_BUFFER_POLICY_DEDICATED;
         params.base_params.base_params.n_workers = 1;
@@ -208,25 +217,30 @@ extern "C" JNIEXPORT void JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_Cos
 }
 
 extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_CosyNative_synthesize(
-    JNIEnv *jni, jclass, jlong handle, jbyteArray bytes, jstring requested, jobject output) {
+    JNIEnv *jni, jclass, jlong handle, jbyteArray bytes, jbyteArray instruction, jstring requested, jfloat speed, jint seed,
+    jint top_k, jfloat top_p, jobject output) {
     try {
         auto &session = *reinterpret_cast<Synthesizer *>(handle);
         const auto mode = string_arg(jni, requested);
         const auto setup = Clock::now();
         session.set_mode(mode);
         const auto setup_ms = elapsed_ms(setup);
-        std::string text(jni->GetArrayLength(bytes), '\0');
-        jni->GetByteArrayRegion(bytes, 0, static_cast<jsize>(text.size()), reinterpret_cast<jbyte *>(text.data()));
-        if (jni->ExceptionCheck() || text.empty() || text.find('\0') != std::string::npos) {
-            throw std::invalid_argument("Synthesis requires UTF-8 text");
-        }
+        const auto text = utf8_arg(jni, bytes);
+        const auto directive = utf8_arg(jni, instruction);
+        if (text.empty()) throw std::invalid_argument("Synthesis requires UTF-8 text");
         const auto sink_class = jni->GetObjectClass(output);
         const auto method = jni->GetMethodID(sink_class, "push", "([F)Z");
         jni->DeleteLocalRef(sink_class);
         if (!method) throw std::runtime_error("Cannot initialize the PCM sink");
 
         const auto engine = session.engine.get();
-        cosyvoice_set_sampler_seed(engine, seed);
+        cosyvoice_generation_config_t config{};
+        cosyvoice_get_default_generation_config(engine, &config);
+        config.sampling.top_k = top_k;
+        config.sampling.top_p = top_p;
+        if (!cosyvoice_set_generation_config(engine, &config) || !cosyvoice_set_sampler_seed(engine, seed)) {
+            throw std::invalid_argument("Invalid CosyVoice sampling settings");
+        }
         cosyvoice_llm_clear_accepted_tokens(engine);
         std::unique_ptr<cosyvoice_tokenization_result, decltype(&cosyvoice_tokenization_result_free)> ids(
             cosyvoice_tokenization_result_create(), cosyvoice_tokenization_result_free);
@@ -236,22 +250,42 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
         PcmSink sink{jni, output, method, Clock::now()};
         bool ok = true;
         if (mode == "stream-cpu") {
-            ok = cosyvoice_tts_zero_shot_stream(session.stream.get(), text.c_str(), 1.f, PcmSink::add, &sink);
-        } else if (mode == "stream-gpu") {
-            const auto result = synthesize_stream(*session.acoustic, engine, session.prompt.get(), {tokens, count},
-                                                 PcmSink::add, &sink);
-            __android_log_print(ANDROID_LOG_INFO, tag, "conditioner_ms=%.3f flow_prepare_ms=%.3f flow_ms=%.3f hift_ms=%.3f",
-                result.conditioner_ms, result.flow_resize_ms, result.flow_ms, result.hift_ms);
+            const auto stream = session.stream.get();
+            if (speed == 1.f) {
+                ok = directive.empty() ? cosyvoice_tts_zero_shot_stream(stream, text.c_str(), speed, PcmSink::add, &sink)
+                    : cosyvoice_tts_instruct_stream(stream, text.c_str(), directive.c_str(), speed, PcmSink::add, &sink);
+            } else {
+                cosyvoice_generated_speech speech{};
+                ok = directive.empty() ? cosyvoice_tts_zero_shot(stream, text.c_str(), speed, &speech)
+                    : cosyvoice_tts_instruct(stream, text.c_str(), directive.c_str(), speed, &speech);
+                if (ok) ok = PcmSink::add(speech.data, speech.length, &sink);
+            }
         } else {
-            ok = cosyvoice_llm_job(engine, tokens, count, session.prompt.get());
-            const auto llm_ms = elapsed_ms(sink.start);
-            if (ok && cosyvoice_llm_get_n_accepted_tokens(engine)) {
-                auto result = session.acoustic->synthesize({cosyvoice_llm_get_accepted_tokens(engine),
-                                                            cosyvoice_llm_get_n_accepted_tokens(engine)});
-                ok = PcmSink::add(result.pcm.data(), result.pcm.size(), &sink);
-                __android_log_print(ANDROID_LOG_INFO, tag,
-                    "llm_ms=%.3f conditioner_ms=%.3f flow_prepare_ms=%.3f flow_ms=%.3f hift_prepare_ms=%.3f hift_ms=%.3f",
-                    llm_ms, result.conditioner_ms, result.flow_resize_ms, result.flow_ms, result.hift_prepare_ms, result.hift_ms);
+            decltype(session.prompt) instructed(nullptr, cosyvoice_prompt_free);
+            if (!directive.empty()) {
+                const auto prefix = cosyvoice_get_instruction_prefix(engine);
+                const auto prompt_text = prefix && *prefix ? std::string(prefix) + " " + directive : directive;
+                // Keep the cached zero-shot prompt for requests with no instruction.
+                instructed.reset(cosyvoice_prompt_set(engine, session.prompt.get(), COSYVOICE_INFERENCE_MODE_INSTRUCT,
+                    prompt_text.c_str(), prompt_text.size(), false));
+            }
+            const auto prompt = instructed ? instructed.get() : session.prompt.get();
+            if (mode == "stream-gpu") {
+                const auto result = synthesize_stream(*session.acoustic, engine, prompt, {tokens, count},
+                                                      PcmSink::add, &sink);
+                __android_log_print(ANDROID_LOG_INFO, tag, "conditioner_ms=%.3f flow_prepare_ms=%.3f flow_ms=%.3f hift_ms=%.3f",
+                    result.conditioner_ms, result.flow_resize_ms, result.flow_ms, result.hift_ms);
+            } else {
+                ok = cosyvoice_llm_job(engine, tokens, count, prompt);
+                const auto llm_ms = elapsed_ms(sink.start);
+                if (ok && cosyvoice_llm_get_n_accepted_tokens(engine)) {
+                    auto result = session.acoustic->synthesize({cosyvoice_llm_get_accepted_tokens(engine),
+                                                                cosyvoice_llm_get_n_accepted_tokens(engine)}, speed);
+                    ok = PcmSink::add(result.pcm.data(), result.pcm.size(), &sink);
+                    __android_log_print(ANDROID_LOG_INFO, tag,
+                        "llm_ms=%.3f conditioner_ms=%.3f flow_prepare_ms=%.3f flow_ms=%.3f hift_prepare_ms=%.3f hift_ms=%.3f",
+                        llm_ms, result.conditioner_ms, result.flow_resize_ms, result.flow_ms, result.hift_prepare_ms, result.hift_ms);
+                }
             }
         }
         if (!ok || !sink.samples) throw std::runtime_error("CosyVoice synthesis interrupted or failed");

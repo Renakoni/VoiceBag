@@ -39,7 +39,7 @@ internal class CreationSettings(
     val usesOutputLanguage get() = provider?.usesOutputLanguage(options) ?: true
     val sampleLanguage get() = if (usesOutputLanguage) outputLanguage.ifBlank { preset?.language.orEmpty() } else ""
     private val allControls get() = provider?.controls.orEmpty()
-    private val hiddenOptions get() = model.hiddenOptions(selectedModel()?.variant, allControls)
+    private val hiddenOptions get() = model.hiddenOptions(selectedModel()?.variant, allControls, streaming)
     val optionControls get() = hiddenOptions.let { hidden -> allControls.filterNot { it.name in hidden } }
     val presets get() = presetsFor(selectedModel())
     fun presetsFor(ref: ModelRef?) = presetsByModel[ref].orEmpty()

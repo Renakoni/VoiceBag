@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <stdexcept>
 
@@ -272,8 +273,25 @@ AcousticPipeline::AcousticPipeline(const fs::path &directory, cosyvoice_prompt_s
 
 AcousticPipeline::~AcousticPipeline() = default;
 
-AcousticResult AcousticPipeline::synthesize(std::span<const int> tokens) {
+AcousticResult AcousticPipeline::synthesize(std::span<const int> tokens, float speed) {
     auto result = infer_mel(tokens, true);
+    if (speed != 1.f) {
+        const auto frames = result.mel.size() / channels;
+        const auto resized_frames = std::max<std::size_t>(1, static_cast<std::size_t>(frames / speed));
+        std::vector<float> resized(channels * resized_frames);
+        const auto scale = static_cast<double>(frames) / resized_frames;
+        for (std::size_t frame = 0; frame < resized_frames; ++frame) {
+            const auto position = std::clamp((frame + 0.5) * scale - 0.5, 0., static_cast<double>(frames - 1));
+            const auto left = static_cast<std::size_t>(position);
+            const auto right = std::min(left + 1, frames - 1);
+            const auto fraction = static_cast<float>(position - left);
+            for (std::size_t channel = 0; channel < channels; ++channel) {
+                resized[channel * resized_frames + frame] = std::lerp(
+                    result.mel[channel * frames + left], result.mel[channel * frames + right], fraction);
+            }
+        }
+        result.mel = std::move(resized);
+    }
     render_pcm(result);
     return result;
 }
