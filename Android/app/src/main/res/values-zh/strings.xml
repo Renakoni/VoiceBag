@@ -177,12 +177,12 @@
     <string name="update_current">已是最新版本。</string>
     <string name="update_check_failed">检查更新失败。</string>
     <string name="update_retry">重试</string>
-    <string name="update_github">前往 GitHub</string>
+    <string name="update_release_page">查看发布页</string>
     <string name="update_available">发现新版本</string>
     <string name="update_release_notes">更新日志</string>
     <string name="update_no_release">暂无可用的新版本。</string>
     <string name="update_no_notes">此版本未提供更新日志。</string>
-    <string name="update_notes_on_github">可前往 GitHub 查看完整更新日志。</string>
+    <string name="update_notes_on_release_page">可在发布页查看完整更新日志。</string>
     <string name="update_manual">手动下载</string>
     <string name="update_later">稍后再说</string>
     <string name="update_close">关闭</string>

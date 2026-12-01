@@ -74,11 +74,7 @@ fun downloadModelFiles(files: List<ModelDownloadFile>, checkCancelled: () -> Uni
         val preferredMirrors = mutableMapOf<List<String>, Int>()
         val routes = files.map { file ->
             checkActive()
-            val urls = listOf(file.source.url) + file.source.mirrors
-            if (urls.size == 1) urls else {
-                val index = preferredMirrors.getOrPut(urls.map { URL(it).authority }) { preferredMirror(urls, ::checkActive) }
-                listOf(urls[index]) + urls.filterIndexed { i, _ -> i != index }
-            }
+            orderedSources(listOf(file.source.url) + file.source.mirrors, ::checkActive, preferredMirrors)
         }
         checkActive()
         val received = LongArray(files.size)
@@ -92,7 +88,7 @@ fun downloadModelFiles(files: List<ModelDownloadFile>, checkCancelled: () -> Uni
             checkActive()
             val temporary = File(file.target.parentFile, ".${file.target.name}.download")
             batch.run {
-                downloadModelFile(file.source, temporary, ::checkActive, routes[index]) { percent ->
+                downloadPinned(file.source, temporary, ::checkActive, routes[index]) { percent ->
                     synchronized(received) {
                         received[index] = file.source.bytes * percent / 100
                         publish()
@@ -127,17 +123,26 @@ fun downloadModelFiles(files: List<ModelDownloadFile>, checkCancelled: () -> Uni
 fun downloadModelFile(source: ModelDownload, target: File, checkCancelled: () -> Unit,
     ordered: List<String> = listOf(source.url) + source.mirrors,
     progress: (Int) -> Unit) {
+    downloadPinned(source, target, checkCancelled, orderedSources(ordered, checkCancelled), progress)
+}
+
+private fun downloadPinned(source: ModelDownload, target: File, checkCancelled: () -> Unit,
+    urls: List<String>, progress: (Int) -> Unit) {
     checkCancelled()
     prepareDownloadTarget(target, source.bytes)
+    downloadFromSources(urls, checkCancelled) { input ->
+        requireUi(copyDownload(input, target, source.bytes, source.sha256, checkCancelled, progress)) {
+            UiText("download_checksum_failed")
+        }
+    }
+}
+
+private fun downloadFromSources(urls: List<String>, checkCancelled: () -> Unit, consume: (java.io.InputStream) -> Unit) {
     var failure: Exception? = null
-    for (url in ordered) {
+    for (url in urls) {
         checkCancelled()
         try {
-            downloadFromUrl(url, checkCancelled) { input ->
-                requireUi(copyDownload(input, target, source.bytes, source.sha256, checkCancelled, progress)) {
-                    UiText("download_checksum_failed")
-                }
-            }
+            downloadFromUrl(url, checkCancelled, consume)
             return
         } catch (error: Exception) {
             checkCancelled()
@@ -146,6 +151,16 @@ fun downloadModelFile(source: ModelDownload, target: File, checkCancelled: () ->
         }
     }
     throw requireNotNull(failure)
+}
+
+private fun orderedSources(original: List<String>, checkCancelled: () -> Unit,
+    preferred: MutableMap<List<String>, Int>? = null): List<String> {
+    checkCancelled()
+    val urls = DownloadSources.candidates(original)
+    if (urls.size < 2) return urls
+    val index = preferred?.getOrPut(urls.map { URL(it).authority }) { preferredMirror(urls, checkCancelled) }
+        ?: preferredMirror(urls, checkCancelled)
+    return listOf(urls[index]) + urls.filterIndexed { i, _ -> i != index }
 }
 
 private fun preferredMirror(urls: List<String>, checkCancelled: () -> Unit): Int {
@@ -192,7 +207,7 @@ internal fun stageBridgePart(part: BridgePart, target: File, local: File?, check
         requireUi(copyDownload(input, target, part.bytes, null, checkCancelled, progress)) { UiText("download_size_mismatch") }
     }
     if (local != null) local.inputStream().use(::copy)
-    else downloadFromUrl(part.url, checkCancelled, ::copy)
+    else downloadFromSources(orderedSources(listOf(part.url), checkCancelled), checkCancelled, ::copy)
 }
 
 private fun downloadFromUrl(url: String, checkCancelled: () -> Unit, consume: (java.io.InputStream) -> Unit) {
