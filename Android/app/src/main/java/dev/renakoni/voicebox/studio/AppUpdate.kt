@@ -54,14 +54,14 @@ internal data class AppUpdate(val version: String, val code: Int, val notesHtml:
             val installed = checkNotNull(releaseVersion("v${BuildConfig.VERSION_NAME}"))
             if (compareValuesBy(candidate, installed, { it.first }, { it.second }, { it.third }) <= 0) return null
 
-            val versions = GitHubReleases.text("https://raw.githubusercontent.com/Renakoni/Voicebox/refs/tags/$tag/Android/gradle.properties")
+            val versions = GitHubReleases.text("https://raw.githubusercontent.com/${GitHubReleases.repository}/refs/tags/$tag/Android/gradle.properties")
             val properties = Properties().apply { versions.reader().use(::load) }
             val code = properties.getProperty("voiceboxVersionCode").toInt()
             val version = properties.getProperty("voiceboxVersionName")
             require(code > 0 && tag == "v$version")
             if (code <= BuildConfig.VERSION_CODE) return null
 
-            val name = "Voicebox-$version-arm64.apk"
+            val name = "VoiceBag-$version-arm64.apk"
             val assetBase = "$APP_RELEASES_URL/download/$tag"
             val url = "$assetBase/$name"
             val checksums = GitHubReleases.text("$assetBase/SHA256SUMS.txt")
@@ -167,7 +167,7 @@ internal class AppUpdateViewModel(private val app: Application) : AndroidViewMod
                 val file = withContext(Dispatchers.IO) {
                     val directory = File(app.cacheDir, "app-updates").apply { mkdirs() }
                     val part = File.createTempFile("download-", ".apk", directory)
-                    val apk = File(directory, "Voicebox-${update.code}.apk")
+                    val apk = File(directory, "VoiceBag-${update.code}.apk")
                     try {
                         downloadModelFile(update.apk, part, { ensureActive() }) { state = UpdateState.Downloading(it) }
                         @Suppress("DEPRECATION")

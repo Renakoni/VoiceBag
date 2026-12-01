@@ -1,5 +1,5 @@
 {
-  "baseUrl": "https://github.com/Renakoni/Voicebox/releases/download/ming-models-v4",
+  "baseUrl": "https://github.com/Renakoni/VoiceBag/releases/download/ming-models-v4",
   "packs": {
     "ming-clone": {
       "reference/encoder.onnx": {

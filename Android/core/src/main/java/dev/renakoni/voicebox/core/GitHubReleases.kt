@@ -6,7 +6,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object GitHubReleases {
-    private const val repository = "Renakoni/Voicebox"
+    const val repository = "Renakoni/VoiceBag"
     const val projectUrl = "https://github.com/$repository"
     const val releasesUrl = "$projectUrl/releases"
 
@@ -64,7 +64,7 @@ object GitHubReleases {
             connection.useCaches = false
             connection.requestMethod = method
             connection.instanceFollowRedirects = followRedirects
-            connection.setRequestProperty("User-Agent", "VoiceBox/${BuildConfig.VERSION_NAME}")
+            connection.setRequestProperty("User-Agent", "VoiceBag/${BuildConfig.VERSION_NAME}")
             return read(connection)
         } finally {
             connection.disconnect()

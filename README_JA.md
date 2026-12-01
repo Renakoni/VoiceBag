@@ -1,11 +1,11 @@
 <p align="center">
-  <img src=".github/assets/voicebox.svg" width="112" height="112" alt="Voicebox のアプリアイコン">
+  <img src=".github/assets/voicebag.svg" width="112" height="112" alt="VoiceBag のアプリアイコン">
 </p>
 
-<h1 align="center">Voicebox</h1>
+<h1 align="center">VoiceBag</h1>
 
 <p align="center">
-  <strong>Android 向けローカル・マルチモデル音声ワークステーション</strong><br>
+  <strong>Android 向けローカル・マルチモデル音声ワークステーション</strong> <sub>（旧称 Voicebox）</sub><br>
   クラウドも外部 GPU も不要。複数のオープンソース音声合成・声質クローンモデルをスマホ単体でオフライン実行
 </p>
 
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Renakoni/Voicebox/releases/latest"><img src="https://img.shields.io/github/v/release/Renakoni/Voicebox?style=flat-square&amp;label=release&amp;color=9A4930" alt="最新版"></a>
+  <a href="https://github.com/Renakoni/VoiceBag/releases/latest"><img src="https://img.shields.io/github/v/release/Renakoni/VoiceBag?style=flat-square&amp;label=release&amp;color=9A4930" alt="最新版"></a>
   <img src="https://img.shields.io/badge/Android-11%2B-59665A?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android 11 以降">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-655D57?style=flat-square" alt="ARM64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-6E665F?style=flat-square" alt="AGPL-3.0 ライセンス"></a>
@@ -25,26 +25,26 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Renakoni/Voicebox/releases/latest"><strong>APK をダウンロード</strong></a>
+  <a href="https://github.com/Renakoni/VoiceBag/releases/latest"><strong>APK をダウンロード</strong></a>
   · <a href="#対応モデルとロードマップ">対応モデル</a>
   · <a href="#使い方">使い方</a>
   · <a href="#性能と品質">性能と品質</a>
   · <a href="#ソースからビルド">ビルド</a>
-  · <a href="https://github.com/Renakoni/Voicebox/issues">不具合報告</a>
+  · <a href="https://github.com/Renakoni/VoiceBag/issues">不具合報告</a>
 </p>
 
-Voicebox は、主要なオープンソース TTS・声質クローンモデルを Android 端末上に集約し、ひとつのオフラインアプリで声のクローン、表現コントロール、ストリーミング再生、外部 API 連携まで完結させる音声ワークステーションです。約 5 秒の参照音声とその書き起こしがあれば、手元のスマホだけで声を再現できます。
+VoiceBag（旧称 **Voicebox**）は、主要なオープンソース TTS・声質クローンモデルを Android 端末上に集約し、ひとつのオフラインアプリで声のクローン、表現コントロール、ストリーミング再生、外部 API 連携まで完結させる音声ワークステーションです。約 5 秒の参照音声とその書き起こしがあれば、手元のスマホだけで声を再現できます。
 
 > [!NOTE]
 > 本プロジェクトは Qualcomm Snapdragon 向けに特化して最適化しています。本来のパフォーマンスを引き出すなら Snapdragon 端末がおすすめです。MediaTek Dimensity については……ご武運をお祈りします（単純に作者に Dimensity 端末を買うお金がなく、個別最適化できないだけです）。
 
 https://github.com/user-attachments/assets/aca3f5e3-c458-4756-a44f-0a513cffe7f9
 
-<sub>▶ デモ（33 秒、音声あり・中国語字幕）。動画内のロキシーのセリフは、すべて Xiaomi 14 上の Voicebox で生成しています。</sub>
+<sub>▶ デモ（33 秒、音声あり・中国語字幕）。動画内のロキシーのセリフは、すべて Xiaomi 14 上の VoiceBag で生成しています。</sub>
 
 ## 対応モデルとロードマップ
 
-Voicebox はプラグイン式の推論バックエンド設計を採用しています。各モデルのランタイムやリソースはアプリ内から必要に応じて個別に導入・削除でき、音声ライブラリ、出力機能、QQ ボイス送信、ローカル HTTP API はすべて共通で利用できます。
+VoiceBag はプラグイン式の推論バックエンド設計を採用しています。各モデルのランタイムやリソースはアプリ内から必要に応じて個別に導入・削除でき、音声ライブラリ、出力機能、QQ ボイス送信、ローカル HTTP API はすべて共通で利用できます。
 
 | モデル | ステータス | 概要 |
 |---|---|---|
@@ -62,16 +62,16 @@ Voicebox はプラグイン式の推論バックエンド設計を採用して�
 - **マルチモデルのオンデマンド拡張**：アプリ本体と推論バックエンドを分離し、必要なモデルのランタイムとデータだけをアプリ内で導入・検証・削除できるため、APK の肥大化を防げます。
 - **完全オフライン・ハードウェア加速**：モデルの準備後はネット接続もクラウド GPU も不要で、すべて端末内で完結します。GPU 加速（WebGPU / Vulkan / OpenCL）対応のモバイル端末を前提に設計しており、対応する Snapdragon 端末では Qualcomm QNN / Hexagon HTP による NPU ハイブリッド加速も利用できます。
 - **ゼロショットクローンと多彩な表現制御**：GPT-SoVITS では V2 Pro / V2 Pro Plus / V4 / V5 Turbo、クロスリンガル合成、コミュニティボイスの閲覧・導入に対応。Ming-TTS 0.5B では 93 種類の公式ボイスに加え、1 本の参照音声からのクローン、話速・音高・音量の調整、感情・方言の指定、自然言語による読み上げ指示、生成しながらのストリーミング再生が可能です。Qwen3-TTS-0.6B では 10 言語対応、ゼロショットクローンと参照なし直接読み上げ、ストリーミング再生、Talker / Subtalker サンプリング設定に対応しています。さらに VoxCPM 1.5 では中国語・英語の 44.1 kHz 合成、ゼロショットクローンと内蔵デフォルトボイス、ストリーミング再生に対応しています。
-- **QQ ネイティブボイスメッセージ送信**：生成した音声を添付ファイルではなく、タップしてそのまま再生できる QQ の正規ボイスメッセージとして送信できます。[QQ 送信デモを見る](https://github.com/Renakoni/Voicebox/blob/main/.github/assets/demo-qq.mp4)
+- **QQ ネイティブボイスメッセージ送信**：生成した音声を添付ファイルではなく、タップしてそのまま再生できる QQ の正規ボイスメッセージとして送信できます。[QQ 送信デモを見る](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **ローカル HTTP API**：軽量な `127.0.0.1` HTTP サーバーを内蔵。朗読アプリや Tasker などの外部クライアントから呼び出せるほか、ADB ポート転送を使えば PC からも利用できます。
 - **アプリ内アップデート検証**：GitHub の最新リリースをアプリ内から確認でき、ダウンロード後はファイルサイズ・SHA-256・パッケージ名とバージョンを自動で検証します。
 
 ## 使い方
 
-[Releases](https://github.com/Renakoni/Voicebox/releases/latest) から **Voicebox 1.2.5** をダウンロードします（Android 11 以降の ARM64 端末が必要です。Qwen3-TTS-0.6B の利用には Android 12 以降と Vulkan 1.2 / 16-bit ストレージバッファ対応 GPU が、VoxCPM 1.5 には Android 12 以降が必要です）。
+[Releases](https://github.com/Renakoni/VoiceBag/releases/latest) から最新版をダウンロードします（Android 11 以降の ARM64 端末が必要です。Qwen3-TTS-0.6B の利用には Android 12 以降と Vulkan 1.2 / 16-bit ストレージバッファ対応 GPU が、VoxCPM 1.5 には Android 12 以降が必要です）。
 
 > [!WARNING]
-> 1.2.0 以降のバージョンは、1.2.0 より前の旧バージョンへの上書きインストールができません。旧バージョンをお使いの場合は、一度アンインストールしてから導入してください（1.2.0 以降からはそのまま更新可能です）。
+> 1.2.0 以降のバージョンは、1.2.0 より前の旧バージョンへの上書きインストールができません。旧バージョンをお使いの場合は、一度アンインストールしてから導入してください。Voicebox 1.2.0 以降をお使いの場合は、ローカルのモデルやボイスを保持したまま VoiceBag へ上書き更新できます。
 
 1. **モデルを導入**：アプリ内の **Models** 画面から、使いたい **GPT-SoVITS**・**Ming-TTS 0.5B**・**Qwen3-TTS-0.6B**・**VoxCPM 1.5** をインストールします。
 2. **ボイスを準備**：**Voices** 画面で公式ボイスを選ぶか、コミュニティボイスを閲覧・導入し（GPT-SoVITS 共通リソースの導入後に利用可能）、あるいは参照音声の録音・読み込みと原稿テキストの入力で声をクローンします。GPT-SoVITS では `.ckpt`・`.pth` 重みを、Qwen3-TTS-0.6B では `.safetensors` と `config.json` を直接インポートできます。
@@ -81,8 +81,8 @@ Voicebox はプラグイン式の推論バックエンド設計を採用して�
 <summary><strong>QQ にボイスメッセージを送るための初回設定</strong></summary>
 
 1. Android の開発者向けオプションで「ワイヤレス デバッグ」をオンにします。
-2. Voicebox の **Send to QQ** 画面で **Connect** をタップし、Android に表示された 6 桁のペア設定コードを入力します（ペア設定は初回のみ）。
-3. **Choose contact and send** をタップし、QQ で送信先のチャットを開きます。Voicebox が仮録音・音声差し替え・送信までを自動で行います。完了するまで QQ の操作は控えてください。
+2. VoiceBag の **Send to QQ** 画面で **Connect** をタップし、Android に表示された 6 桁のペア設定コードを入力します（ペア設定は初回のみ）。
+3. **Choose contact and send** をタップし、QQ で送信先のチャットを開きます。VoiceBag が仮録音・音声差し替え・送信までを自動で行います。完了するまで QQ の操作は控えてください。
 
 1 件あたりの音声は 60 秒未満にしてください。
 
@@ -121,13 +121,13 @@ Voicebox はプラグイン式の推論バックエンド設計を採用して�
 | モデル | 実装 / 端末 | 短文生成時間（秒） | 短文 RTF | 長文生成時間（秒） | 長文 RTF |
 |---|---|---:|---:|---:|---:|
 | V2 Pro Plus | GPT-SoVITS · RTX 3070 Ti Laptop | 1.380 ± 0.382 | 0.341 ± 0.089 | 6.153 ± 0.301 | 0.265 ± 0.007 |
-| V2 Pro Plus | Voicebox · GPU | 2.587 ± 0.182 | 0.614 ± 0.043 | 12.637 ± 0.453 | 0.556 ± 0.005 |
-| V2 Pro Plus | Voicebox · GPU + NPU | 2.618 ± 0.927 | 0.627 ± 0.286 | 11.955 ± 0.608 | 0.511 ± 0.007 |
-| V4（4 ステップ） | Voicebox · GPU | 7.767 ± 0.253 | 1.992 ± 0.058 | 41.348 ± 2.913 | 1.822 ± 0.050 |
-| V4（4 ステップ） | Voicebox · GPU + NPU | 5.197 ± 0.284 | 1.267 ± 0.046 | 20.700 ± 1.141 | 0.927 ± 0.018 |
+| V2 Pro Plus | VoiceBag · GPU | 2.587 ± 0.182 | 0.614 ± 0.043 | 12.637 ± 0.453 | 0.556 ± 0.005 |
+| V2 Pro Plus | VoiceBag · GPU + NPU | 2.618 ± 0.927 | 0.627 ± 0.286 | 11.955 ± 0.608 | 0.511 ± 0.007 |
+| V4（4 ステップ） | VoiceBag · GPU | 7.767 ± 0.253 | 1.992 ± 0.058 | 41.348 ± 2.913 | 1.822 ± 0.050 |
+| V4（4 ステップ） | VoiceBag · GPU + NPU | 5.197 ± 0.284 | 1.267 ± 0.046 | 20.700 ± 1.141 | 0.927 ± 0.018 |
 | V5 Turbo | GPT-SoVITS · RTX 3070 Ti Laptop | 1.680 ± 0.326 | 0.416 ± 0.086 | 6.217 ± 0.566 | 0.278 ± 0.021 |
-| V5 Turbo | Voicebox · GPU | 8.173 ± 0.429 | 2.038 ± 0.102 | 40.676 ± 2.589 | 1.816 ± 0.043 |
-| V5 Turbo | Voicebox · GPU + NPU | 5.367 ± 0.301 | 1.313 ± 0.074 | 21.479 ± 0.867 | 0.954 ± 0.021 |
+| V5 Turbo | VoiceBag · GPU | 8.173 ± 0.429 | 2.038 ± 0.102 | 40.676 ± 2.589 | 1.816 ± 0.043 |
+| V5 Turbo | VoiceBag · GPU + NPU | 5.367 ± 0.301 | 1.313 ± 0.074 | 21.479 ± 0.867 | 0.954 ± 0.021 |
 
 #### 2. 波形の相対誤差と文字起こし一致率
 
@@ -207,8 +207,8 @@ Voicebox 1.2.4 統合テスト版・VoxCPM 1.5 ランタイム v7・公式 `Q8_0
 JDK 21、Android SDK 37（NDK・CMake を含む）、Python 3.12 以降が必要です。
 
 ```powershell
-git clone https://github.com/Renakoni/Voicebox.git
-cd Voicebox/Android
+git clone https://github.com/Renakoni/VoiceBag.git
+cd VoiceBag/Android
 .\gradlew.bat :app:assembleDebug
 ```
 
@@ -216,7 +216,7 @@ cd Voicebox/Android
 
 ## 不具合報告と貢献
 
-[Issue](https://github.com/Renakoni/Voicebox/issues) や [Pull Request](https://github.com/Renakoni/Voicebox/pulls) を歓迎します。不具合を報告する際は、アプリバージョン、端末名、使用モデル、再現手順を添えていただけると助かります。
+[Issue](https://github.com/Renakoni/VoiceBag/issues) や [Pull Request](https://github.com/Renakoni/VoiceBag/pulls) を歓迎します。不具合を報告する際は、アプリバージョン、端末名、使用モデル、再現手順を添えていただけると助かります。
 
 ## クレジットとライセンス
 
@@ -226,6 +226,6 @@ cd Voicebox/Android
 - UI・コンポーネント参考：[Microsoft Fluent UI Android](https://github.com/microsoft/fluentui-android)、[NextVol](licenses/NextVol-Apache-2.0.txt)
 - デモ動画のロキシーの声には、[Shinowing](https://github.com/Shinowing) 氏による [Shinowing_AI_model](https://github.com/Shinowing/Shinowing_AI_model) を使用しました。モデルの公開に感謝します。
 
-Voicebox 独自のコードおよび改変部分は [GNU AGPL-3.0](LICENSE) で公開しています。
+VoiceBag 独自のコードおよび改変部分は [GNU AGPL-3.0](LICENSE) で公開しています。
 
 サードパーティ製コンポーネントにはそれぞれの著作権とライセンスが適用されます。詳細は [licenses](licenses)、[アプリ](Android/app/src/main/cpp/third_party)・[共通音声処理](Android/core/src/main/cpp/third_party)・[GPT-SoVITS](Android/model/gptsovits/src/main/cpp/third_party) のネイティブ依存ディレクトリ、およびアプリ・ブリッジ内の `*-licenses` を参照してください。該当依存ライブラリの対応ソースはリリースに添付しています。

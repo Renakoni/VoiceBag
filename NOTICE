@@ -1,14 +1,14 @@
-Voicebox
+VoiceBag (formerly Voicebox)
 Copyright (c) 2026 Renakoni
 
-Voicebox's original code and modifications are licensed under the GNU Affero
+VoiceBag's original code and modifications are licensed under the GNU Affero
 General Public License, version 3 only (SPDX-License-Identifier: AGPL-3.0-only).
 You may redistribute and modify this software under those terms; see LICENSE.
 
 This software is distributed WITHOUT ANY WARRANTY, including the implied
 warranties of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 
-Source code: https://github.com/Renakoni/Voicebox
+Source code: https://github.com/Renakoni/VoiceBag
 
 Third-party components retain their own copyrights and licenses. Notices are
 preserved in licenses/, in the native third_party/ directories of Android/app,

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Search [existing issues](https://github.com/Renakoni/Voicebox/issues) for related work.
+        Search [existing issues](https://github.com/Renakoni/VoiceBag/issues) for related work.
         Keep the task focused on a concrete outcome that can be reviewed.
 
   - type: textarea

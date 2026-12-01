@@ -1,11 +1,11 @@
 <p align="center">
-  <img src=".github/assets/voicebox.svg" width="112" height="112" alt="Voicebox 应用图标">
+  <img src=".github/assets/voicebag.svg" width="112" height="112" alt="VoiceBag 应用图标">
 </p>
 
-<h1 align="center">Voicebox</h1>
+<h1 align="center">VoiceBag</h1>
 
 <p align="center">
-  <strong>Android 本地多模型语音工作站</strong><br>
+  <strong>Android 本地多模型语音工作站</strong> <sub>（原名 Voicebox）</sub><br>
   无需云端与显卡，在手机上离线运行开源语音合成与音色克隆模型
 </p>
 
@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Renakoni/Voicebox/releases/latest"><img src="https://img.shields.io/github/v/release/Renakoni/Voicebox?style=flat-square&amp;label=release&amp;color=9A4930" alt="最新版本"></a>
+  <a href="https://github.com/Renakoni/VoiceBag/releases/latest"><img src="https://img.shields.io/github/v/release/Renakoni/VoiceBag?style=flat-square&amp;label=release&amp;color=9A4930" alt="最新版本"></a>
   <img src="https://img.shields.io/badge/Android-11%2B-59665A?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android 11 及以上">
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-655D57?style=flat-square" alt="ARM64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-6E665F?style=flat-square" alt="AGPL-3.0 许可"></a>
@@ -25,26 +25,26 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Renakoni/Voicebox/releases/latest"><strong>下载 APK</strong></a>
+  <a href="https://github.com/Renakoni/VoiceBag/releases/latest"><strong>下载 APK</strong></a>
   · <a href="#支持模型与计划">支持模型</a>
   · <a href="#快速上手">快速上手</a>
   · <a href="#性能与质量">性能与质量</a>
   · <a href="#从源码构建">从源码构建</a>
-  · <a href="https://github.com/Renakoni/Voicebox/issues">反馈问题</a>
+  · <a href="https://github.com/Renakoni/VoiceBag/issues">反馈问题</a>
 </p>
 
-Voicebox 将多个主流开源语音模型带到 Android 手机上，在一个本地应用中统一提供音色克隆、声音表现控制、流式播放与外部接口调用。只需约 5 秒参考录音和对应原文，就能在手机上克隆音色。
+VoiceBag（原名 **Voicebox**）将多个主流开源语音模型带到 Android 手机上，在一个本地应用中统一提供音色克隆、声音表现控制、流式播放与外部接口调用。只需约 5 秒参考录音和对应原文，就能在手机上克隆音色。
 
 > [!NOTE]
 > 本项目对高通骁龙平台做了专门优化，使用骁龙平台以获得更完整的优化体验；至于联发科天玑，我祝他一切顺利——单纯是因为作者没钱买天玑手机，没法做针对性优化。
 
 https://github.com/user-attachments/assets/aca3f5e3-c458-4756-a44f-0a513cffe7f9
 
-<sub>▶ 演示（33 秒，有声音）。视频里的 Roxy 语音均由小米 14 上的 Voicebox 实际生成。</sub>
+<sub>▶ 演示（33 秒，有声音）。视频里的 Roxy 语音均由小米 14 上的 VoiceBag 实际生成。</sub>
 
 ## 支持模型与计划
 
-Voicebox 采用插件化后端架构，各模型的运行库与资源包均在软件内按需独立下载和卸载，共享同一套音色库、音频输出、QQ 语音发送与本地 HTTP 接口。
+VoiceBag 采用插件化后端架构，各模型的运行库与资源包均在软件内按需独立下载和卸载，共享同一套音色库、音频输出、QQ 语音发送与本地 HTTP 接口。
 
 | 模型 | 状态 | 说明 |
 |---|---|---|
@@ -62,16 +62,16 @@ Voicebox 采用插件化后端架构，各模型的运行库与资源包均在�
 - **多模型按需扩展**：应用本体与推理后端分离，各模型运行库和资源包可在软件内按需下载、校验或卸载，不让安装包过度膨胀。
 - **全离线与硬件加速**：模型就绪后全程本地运行，无需联网与云端显卡。面向支持 GPU 加速（WebGPU / Vulkan / OpenCL）的移动设备设计，兼容的高通骁龙机型可进一步启用 NPU 混合加速（QNN / Hexagon HTP）。
 - **零样本克隆与声音控制**：GPT-SoVITS 支持 V2 Pro、V2 Pro Plus、V4 与 V5 Turbo，支持跨语种克隆与社区音色浏览；Ming-TTS 0.5B 内置 93 个官方音色，支持单音频克隆、语速音高音量调节、情感与方言控制、朗读指令及边生成边播放；Qwen3-TTS-0.6B 支持 10 种语言、零样本克隆与无参考直接朗读、流式播放及主/子模型采样参数控制；VoxCPM 1.5 支持中英双语 44.1 kHz 合成、零样本克隆与内置默认音色及流式播放。
-- **原生 QQ 语音条发送**：生成后可直接发送为 QQ 聊天中的原生可播放语音消息，支持一键对接目标会话。[查看 QQ 发送演示](https://github.com/Renakoni/Voicebox/blob/main/.github/assets/demo-qq.mp4)
+- **原生 QQ 语音条发送**：生成后可直接发送为 QQ 聊天中的原生可播放语音消息，支持一键对接目标会话。[查看 QQ 发送演示](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **本地 HTTP 服务**：内置轻量 `127.0.0.1` HTTP 接口，方便「阅读」等听书软件、Tasker 或其他客户端调度合成，PC 端也可通过 ADB 端口转发调用。
 - **应用内更新校验**：支持检查 GitHub 最新版本，下载后自动核对文件大小、SHA-256 与包名版本。
 
 ## 快速上手
 
-从 [Releases](https://github.com/Renakoni/Voicebox/releases/latest) 下载 **Voicebox 1.2.5**，需 Android 11 及以上的 ARM64 设备（使用 Qwen3-TTS-0.6B 需 Android 12+ 且 GPU 支持 Vulkan 1.2 与 16 位存储缓冲区；使用 VoxCPM 1.5 需 Android 12+）。
+从 [Releases](https://github.com/Renakoni/VoiceBag/releases/latest) 下载最新版本，需 Android 11 及以上的 ARM64 设备（使用 Qwen3-TTS-0.6B 需 Android 12+ 且 GPU 支持 Vulkan 1.2 与 16 位存储缓冲区；使用 VoxCPM 1.5 需 Android 12+）。
 
 > [!WARNING]
-> 1.2.0 及以上版本不支持从 1.2.0 之前的旧版本覆盖安装。如仍在使用 1.2.0 之前的旧版，请先卸载再安装（1.2.0 及后续版本支持直接更新）。
+> 1.2.0 及以上版本不支持从 1.2.0 之前的旧版本覆盖安装。如仍在使用 1.2.0 之前的旧版，请先卸载再安装；已安装的 Voicebox 1.2.0 及后续版本可直接覆盖更新至 VoiceBag，保留本地模型与音色数据。
 
 1. **安装模型**：进入模型页，按需安装 **GPT-SoVITS**、**Ming-TTS 0.5B**、**Qwen3-TTS-0.6B** 或 **VoxCPM 1.5**。
 2. **准备音色**：进入音色页，选用官方音色、进入社区浏览并导入音色（需先安装 GPT-SoVITS 通用资源），或录制、导入参考音频并填写原文来克隆音色；使用 GPT-SoVITS 时可直接导入本地 `.ckpt` 与 `.pth` 权重，使用 Qwen3-TTS-0.6B 时可直接导入 `.safetensors` 与 `config.json` 权重。
@@ -81,8 +81,8 @@ Voicebox 采用插件化后端架构，各模型的运行库与资源包均在�
 <summary><strong>发 QQ 语音条前的一次性设置</strong></summary>
 
 1. 在系统「开发者选项」里打开「无线调试」。
-2. 在 Voicebox 的「发送 QQ 语音」页点「连接」，按提示输入系统给出的六位配对码。配对一次即可。
-3. 之后点「选择联系人并发送」，在 QQ 里打开目标会话，Voicebox 会自动完成录制占位、替换和发送。过程中请不要操作 QQ。
+2. 在 VoiceBag 的「发送 QQ 语音」页点「连接」，按提示输入系统给出的六位配对码。配对一次即可。
+3. 之后点「选择联系人并发送」，在 QQ 里打开目标会话，VoiceBag 会自动完成录制占位、替换和发送。过程中请不要操作 QQ。
 
 单条语音需短于 60 秒。
 
@@ -121,13 +121,13 @@ Voicebox 采用插件化后端架构，各模型的运行库与资源包均在�
 | 模型 | 实现 / 设备 | 短句耗时（秒） | 短句 RTF | 长段耗时（秒） | 长段 RTF |
 |---|---|---:|---:|---:|---:|
 | V2 Pro Plus | GPT-SoVITS · RTX 3070 Ti Laptop | 1.380 ± 0.382 | 0.341 ± 0.089 | 6.153 ± 0.301 | 0.265 ± 0.007 |
-| V2 Pro Plus | Voicebox · GPU | 2.587 ± 0.182 | 0.614 ± 0.043 | 12.637 ± 0.453 | 0.556 ± 0.005 |
-| V2 Pro Plus | Voicebox · GPU + NPU | 2.618 ± 0.927 | 0.627 ± 0.286 | 11.955 ± 0.608 | 0.511 ± 0.007 |
-| V4（4 步） | Voicebox · GPU | 7.767 ± 0.253 | 1.992 ± 0.058 | 41.348 ± 2.913 | 1.822 ± 0.050 |
-| V4（4 步） | Voicebox · GPU + NPU | 5.197 ± 0.284 | 1.267 ± 0.046 | 20.700 ± 1.141 | 0.927 ± 0.018 |
+| V2 Pro Plus | VoiceBag · GPU | 2.587 ± 0.182 | 0.614 ± 0.043 | 12.637 ± 0.453 | 0.556 ± 0.005 |
+| V2 Pro Plus | VoiceBag · GPU + NPU | 2.618 ± 0.927 | 0.627 ± 0.286 | 11.955 ± 0.608 | 0.511 ± 0.007 |
+| V4（4 步） | VoiceBag · GPU | 7.767 ± 0.253 | 1.992 ± 0.058 | 41.348 ± 2.913 | 1.822 ± 0.050 |
+| V4（4 步） | VoiceBag · GPU + NPU | 5.197 ± 0.284 | 1.267 ± 0.046 | 20.700 ± 1.141 | 0.927 ± 0.018 |
 | V5 Turbo | GPT-SoVITS · RTX 3070 Ti Laptop | 1.680 ± 0.326 | 0.416 ± 0.086 | 6.217 ± 0.566 | 0.278 ± 0.021 |
-| V5 Turbo | Voicebox · GPU | 8.173 ± 0.429 | 2.038 ± 0.102 | 40.676 ± 2.589 | 1.816 ± 0.043 |
-| V5 Turbo | Voicebox · GPU + NPU | 5.367 ± 0.301 | 1.313 ± 0.074 | 21.479 ± 0.867 | 0.954 ± 0.021 |
+| V5 Turbo | VoiceBag · GPU | 8.173 ± 0.429 | 2.038 ± 0.102 | 40.676 ± 2.589 | 1.816 ± 0.043 |
+| V5 Turbo | VoiceBag · GPU + NPU | 5.367 ± 0.301 | 1.313 ± 0.074 | 21.479 ± 0.867 | 0.954 ± 0.021 |
 
 #### 2. 波形相对误差与转写一致率
 
@@ -207,8 +207,8 @@ Voicebox 采用插件化后端架构，各模型的运行库与资源包均在�
 需要 JDK 21、Android SDK 37（含 NDK、CMake）和 Python 3.12+。
 
 ```powershell
-git clone https://github.com/Renakoni/Voicebox.git
-cd Voicebox/Android
+git clone https://github.com/Renakoni/VoiceBag.git
+cd VoiceBag/Android
 .\gradlew.bat :app:assembleDebug
 ```
 
@@ -216,7 +216,7 @@ cd Voicebox/Android
 
 ## 问题反馈
 
-欢迎提交 [Issue](https://github.com/Renakoni/Voicebox/issues) 或 [Pull Request](https://github.com/Renakoni/Voicebox/pulls)。反馈问题请附应用版本、手机型号、使用的模型与复现步骤。
+欢迎提交 [Issue](https://github.com/Renakoni/VoiceBag/issues) 或 [Pull Request](https://github.com/Renakoni/VoiceBag/pulls)。反馈问题请附应用版本、手机型号、使用的模型与复现步骤。
 
 ## 致谢与许可
 
@@ -226,6 +226,6 @@ cd Voicebox/Android
 - 界面与组件参考：[Microsoft Fluent UI Android](https://github.com/microsoft/fluentui-android) 与 [NextVol](licenses/NextVol-Apache-2.0.txt)。
 - 演示视频中的洛琪希（Roxy）音色来自 [Shinowing](https://github.com/Shinowing) 的 [Shinowing_AI_model](https://github.com/Shinowing/Shinowing_AI_model)，感谢作者分享模型。
 
-Voicebox 的原创代码与修改采用 [GNU AGPL-3.0](LICENSE) 许可。
+VoiceBag 的原创代码与修改采用 [GNU AGPL-3.0](LICENSE) 许可。
 
 第三方组件保留各自的版权与许可证，见 [licenses](licenses)、[应用](Android/app/src/main/cpp/third_party)、[公共音频](Android/core/src/main/cpp/third_party)、[GPT-SoVITS](Android/model/gptsovits/src/main/cpp/third_party) 的原生依赖目录，以及应用和桥接包中的 `*-licenses` 资产。Release 附带相关依赖的对应源码。

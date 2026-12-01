@@ -1,11 +1,11 @@
-# VoiceBox app releases
+# VoiceBag app releases
 
-Version 1.2.0 starts the update channel for `dev.renakoni.voicebox`. Users install this baseline from GitHub. Later releases use the same application ID and release signing key.
+Version 1.2.0 starts the update channel for `dev.renakoni.voicebox`. Users install this baseline from GitHub. Later VoiceBag releases keep the same application ID (`dev.renakoni.voicebox`) and release signing key so existing Voicebox 1.2.0+ installations update in place.
 
 1. Set `voiceboxVersionName` to the new `major.minor.patch` version and increase `voiceboxVersionCode` in `Android/gradle.properties`. Android and the update checker both use the code to order releases.
 2. Commit the version change and build the signed ARM64 host with `:app:assembleRelease`. Build any changed backend packages separately. Pass the production ONNX Runtime AAR to the GPT bridge build when using a custom runtime. [Build and package verification](../Android/model/gptsovits/README.md)
 3. Install the signed APK over the previous public app on a device with existing models. Install the GPT bridge offered on the Models page and confirm existing weights and shared resources are reused. Check V2 Pro, V2 Pro Plus, V4 and V5 Turbo. Smoke-test V4 at the default four steps and the upper limit of eight steps.
-4. Name the APK `Voicebox-<versionName>-arm64.apk`. Prepare the user-facing Markdown changelog, corresponding third-party sources and `SHA256SUMS.txt` with the APK checksum. For publication, create a draft release tagged `v<versionName>` at the build commit, attach the prepared files and publish the complete stable app release as **Latest**.
+4. Name the APK `VoiceBag-<versionName>-arm64.apk`. Prepare the user-facing Markdown changelog, corresponding third-party sources and `SHA256SUMS.txt` with the APK checksum. For publication, create a draft release tagged `v<versionName>` at the build commit, attach the prepared files and publish the complete stable app release as **Latest**.
 
 The updater follows GitHub’s public Latest release link and accepts stable app tags starting at 1.2.0. It reads the version name and code from that tag’s Gradle properties and displays the matching language section of that release’s notes. Follow the [release note format](../RELEASE_NOTES.md). For a higher version code it downloads the release APK, verifies the published size and SHA-256, checks its package name and version, and opens the Android installer for confirmation.
 

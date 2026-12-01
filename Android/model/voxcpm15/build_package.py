@@ -1,4 +1,4 @@
-"""Build the VoxCPM 1.5 bridge and model data for Voicebox Releases."""
+"""Build the VoxCPM 1.5 bridge and model data for VoiceBag Releases."""
 
 import argparse
 import json
@@ -17,7 +17,7 @@ ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
 RUNTIME_VERSION = 7
 MODEL_VERSION = 1
-RELEASES = "https://github.com/Renakoni/Voicebox/releases/download"
+RELEASES = "https://github.com/Renakoni/VoiceBag/releases/download"
 NATIVE_INPUTS = ("CMakeLists.txt", "audio_gpu.h", "cli.cpp", "packed_weights.h", "reference.h", "runner.cpp", "flow.h")
 
 

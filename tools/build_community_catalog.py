@@ -29,7 +29,7 @@ LANGUAGES = {"中文": "zh", "英语": "en", "英文": "en", "日语": "ja", "�
 
 
 def request(url, byte_range=None):
-    headers = {"User-Agent": "Voicebox-Community-Catalog/1"}
+    headers = {"User-Agent": "VoiceBag-Community-Catalog/1"}
     if byte_range:
         headers["Range"] = "bytes=" + byte_range
     for attempt in range(3):

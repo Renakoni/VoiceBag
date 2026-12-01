@@ -34,7 +34,7 @@ def main():
     parser.add_argument('--build-tools', required=True)
     parser.add_argument('--abi', required=True, choices=('arm64-v8a', 'x86_64'))
     parser.add_argument('--commit', required=True)
-    parser.add_argument('--release-url', default=f'https://github.com/Renakoni/Voicebox/releases/download/gptsovits-runtime-v{VERSION}')
+    parser.add_argument('--release-url', default=f'https://github.com/Renakoni/VoiceBag/releases/download/gptsovits-runtime-v{VERSION}')
     parser.add_argument('--skip-asset-verification', action='store_true', help='Skip the asset digest comparison')
     args = parser.parse_args()
     if not args.release_url.startswith('https://'):

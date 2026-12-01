@@ -8,14 +8,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Search [existing issues](https://github.com/Renakoni/Voicebox/issues) before opening a report.
+        Search [existing issues](https://github.com/Renakoni/VoiceBag/issues) before opening a report.
         Use a title that describes the action and the failure, such as "Importing a V5 Turbo voice stops during conversion".
 
   - type: textarea
     id: problem
     attributes:
       label: What happened?
-      description: Describe the affected feature and how the problem affects your use of Voicebox.
+      description: Describe the affected feature and how the problem affects your use of VoiceBag.
     validations:
       required: true
 
@@ -45,7 +45,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Voicebox version and installation source
+      label: VoiceBag version and installation source
       description: Give the full version and where you obtained it. For a local build, include the revision and relevant build options.
       placeholder: "1.1.2 from GitHub Releases"
     validations:

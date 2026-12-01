@@ -128,7 +128,7 @@
   },
   "parts": [
     {
-      "url": "https://github.com/Renakoni/Voicebox/releases/download/gptsovits-runtime-v11/gptsovits-arm64-v8a.zip",
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/gptsovits-runtime-v11/gptsovits-arm64-v8a.zip",
       "bytes": 22999730,
       "sha256": "a3d4441ffdd5b09a52e86c593e874456d5f53ae547ef917dae3d7487650784d6"
     }

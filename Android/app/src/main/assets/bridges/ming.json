@@ -13,7 +13,7 @@
   "revision": "4e6dc930663809a6fd8d00281d981918d7666f6ff7373ef5c6857befc3e02656",
   "parts": [
     {
-      "url": "https://github.com/Renakoni/Voicebox/releases/download/ming-runtime-v6/ming-backend-v6-arm64-v8a.zip",
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/ming-runtime-v6/ming-backend-v6-arm64-v8a.zip",
       "bytes": 86930279,
       "sha256": "4e6dc930663809a6fd8d00281d981918d7666f6ff7373ef5c6857befc3e02656"
     }

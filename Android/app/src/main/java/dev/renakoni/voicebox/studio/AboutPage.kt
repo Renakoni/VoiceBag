@@ -51,7 +51,7 @@ internal fun AboutPage(onBack: () -> Unit, onCheckUpdate: () -> Unit, openLink: 
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column {
                     AboutAction(resources.getString(R.string.update_check), resources.getString(R.string.update_release_notes), onCheckUpdate)
-                    AboutAction("GitHub", "Renakoni/Voicebox") { openLink(PROJECT_URL) }
+                    AboutAction("GitHub", dev.renakoni.voicebox.core.GitHubReleases.repository) { openLink(PROJECT_URL) }
                     AboutAction(resources.getString(R.string.report_issue)) { openLink("$PROJECT_URL/issues") }
                     AboutAction(resources.getString(R.string.open_source_license), "AGPL-3.0") { openLink("$PROJECT_URL/blob/main/LICENSE") }
                 }

@@ -8,7 +8,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Search [existing issues](https://github.com/Renakoni/Voicebox/issues) for similar requests.
+        Search [existing issues](https://github.com/Renakoni/VoiceBag/issues) for similar requests.
         Describe the task you want to complete and what currently gets in the way.
 
   - type: textarea
@@ -16,7 +16,7 @@ body:
     attributes:
       label: Use case and current difficulty
       description: Explain when you need this capability and how you handle the task today.
-      placeholder: "I use Voicebox with an audiobook reader and need to..."
+      placeholder: "I use VoiceBag with an audiobook reader and need to..."
     validations:
       required: true
 

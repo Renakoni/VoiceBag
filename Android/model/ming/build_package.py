@@ -201,7 +201,7 @@ def main():
     parser.add_argument('--ort-source', type=Path, required=True, help='ONNX Runtime checkout with headers and notices')
     parser.add_argument('--pocketfft-include', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--release-url', default=f'https://github.com/Renakoni/Voicebox/releases/download/ming-runtime-v{VERSION}')
+    parser.add_argument('--release-url', default=f'https://github.com/Renakoni/VoiceBag/releases/download/ming-runtime-v{VERSION}')
     parser.add_argument('--catalog', type=Path, help='Also write the pinned app asset catalog here')
     args = parser.parse_args()
     source, output = args.source.resolve(), args.output.resolve()

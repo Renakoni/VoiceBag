@@ -6,7 +6,7 @@
 
 Voice cloning begins with two text inputs and a reference audio clip: the transcript of the reference recording and the target text to synthesize. The pipeline first extracts speaker acoustic representations from the reference audio and its transcript, predicts an autoregressive semantic token sequence conditioned on the target text, and then feeds these tokens into the acoustic model and vocoder to synthesize the final playable time-domain waveform.
 
-Voicebox builds upon the GPT-SoVITS architecture and Genie-TTS's Android engineering foundation. On compute- and memory-constrained mobile devices, minimizing tensor memory I/O and heterogeneous inter-processor data transfers (CPU, GPU, NPU)—in addition to raw arithmetic FLOPs—is essential for achieving real-time performance.
+VoiceBag builds upon the GPT-SoVITS architecture and Genie-TTS's Android engineering foundation. On compute- and memory-constrained mobile devices, minimizing tensor memory I/O and heterogeneous inter-processor data transfers (CPU, GPU, NPU)—in addition to raw arithmetic FLOPs—is essential for achieving real-time performance.
 
 ## From Reference Audio to Semantic Tokens
 
