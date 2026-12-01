@@ -4,6 +4,8 @@
     <string name="cosyvoice_official_q4_download">Official Q4 · %1$s</string>
     <string name="cosyvoice_instruction">Synthesis instruction</string>
     <string name="cosyvoice_instruction_hint">For example, read slowly in a cheerful tone.</string>
+    <string name="shared_runtime_installing">Installing shared runtime</string>
+    <string name="cosyvoice_npu_resources">NPU acceleration resources (optional)</string>
     <string name="cosyvoice_clone_encoders">Reference cloning encoders (optional)</string>
     <string name="cosyvoice_clone_encoders_required">Install the CosyVoice reference cloning encoders on the Models page to prepare this voice.</string>
     <string name="cosyvoice_q4">CosyVoice3 Q4</string>

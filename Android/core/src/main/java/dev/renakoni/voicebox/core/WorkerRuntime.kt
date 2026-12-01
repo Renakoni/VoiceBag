@@ -10,10 +10,12 @@ import java.util.UUID
 import java.util.concurrent.*
 
 /** Called on the inference owner thread. Binder callbacks only enqueue events for that thread. */
-internal class WorkerRuntime(private val context: Context, private val id: String, override val backend: ExecutionBackend,
+internal class WorkerRuntime(private val context: Context, private val id: String, private val execution: ExecutionBackend,
     private val settings: Bundle, private val retain: Boolean) : BackendRuntime {
     private var session: WorkerBinding? = null
-    override var runtimeLabel = backend.label
+    override var backend = execution
+        private set
+    override var runtimeLabel = execution.label
         private set
 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
@@ -44,11 +46,12 @@ internal class WorkerRuntime(private val context: Context, private val id: Strin
         var ok = false
         try {
             val data = (request?.encode() ?: arguments).apply {
-                putString("session", binding.id); putString("backendId", id); putString("execution", backend.name)
+                putString("session", binding.id); putString("backendId", id); putString("execution", execution.name)
                 putBundle("settings", settings)
                 if (request == null) putString("request", cancellation?.requestId ?: UUID.randomUUID().toString())
             }
             val result = binding.call(what, data, cancellation, callbacks)
+            backend = result.getString("resolvedBackend")?.let(ExecutionBackend::valueOf) ?: execution
             runtimeLabel = result.getString("runtime") ?: backend.label
             ok = true
             return result

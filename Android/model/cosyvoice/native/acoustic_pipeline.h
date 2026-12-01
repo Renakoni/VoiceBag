@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 struct AcousticResult {
@@ -15,7 +16,9 @@ struct AcousticResult {
 class AcousticPipeline {
 public:
     AcousticPipeline(const std::filesystem::path &directory, cosyvoice_prompt_speech_t prompt,
-                     bool htp, const std::filesystem::path &opencl_cache, bool streaming);
+                     const std::filesystem::path &opencl_cache, bool streaming, int cpu_threads,
+                     const std::filesystem::path &decoder, const std::string &qnn_backend,
+                     const std::filesystem::path &context_cache);
     ~AcousticPipeline();
     void set_reference(cosyvoice_prompt_speech_t prompt);
     AcousticResult synthesize(std::span<const int> tokens, float speed);

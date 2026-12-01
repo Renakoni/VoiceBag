@@ -22,25 +22,32 @@ private const val RATE = 24000
 private const val TAG = "CosyVoiceWorker"
 
 internal class CosyRuntime(private val context: Context, private val directory: File, private val work: File,
-    private val resources: CosyResources, private val example: ModelRef, override val backend: ExecutionBackend,
-    private val allowNpu: Boolean, private val cpuThreads: Int) : BackendRuntime {
+    private val resources: CosyResources, private val example: ModelRef, private val execution: ExecutionBackend,
+    private val allowNpu: Boolean, private val t2sThreads: Int, private val vocoderThreads: Int) : BackendRuntime {
     private var handle = 0L
     private var activeVoice: File? = null
-    override var runtimeLabel = backend.label
+    private val htpConfiguration by lazy {
+        resources.htp.configuration()?.also { CosyNative.configureHtp(it.backend) }
+    }
+    override var backend = execution
+        private set
+    override var runtimeLabel = execution.label
         private set
 
     private enum class Mode(val nativeId: String, val label: String) {
-        GPU("cpu", "CPU + OpenCL"),
-        HTP("htp", "CPU + OpenCL + Hexagon v75"),
+        GPU("opencl", "CPU + OpenCL"),
+        HTP("htp", "CPU + OpenCL + Hexagon"),
         STREAM_GPU("stream-gpu", "CPU + OpenCL"),
         CPU("stream-cpu", "CPU"),
     }
 
     private fun open() {
         if (handle != 0L) return
-        val threads = (if (cpuThreads > 0) cpuThreads else 4)
-            .coerceAtMost(Runtime.getRuntime().availableProcessors())
-        handle = CosyNative.open(resources.weights.absolutePath, File(resources.cache, "flow-opencl.cache").absolutePath, threads)
+        val processors = Runtime.getRuntime().availableProcessors()
+        val threads = (if (t2sThreads > 0) t2sThreads else 4).coerceAtMost(processors)
+        val ortThreads = (if (vocoderThreads > 0) vocoderThreads else 6).coerceAtMost(processors)
+        handle = CosyNative.open(resources.weights.absolutePath, File(resources.cache, "flow-opencl.cache").absolutePath,
+            threads, ortThreads)
         check(handle != 0L) { "Cannot open CosyVoice" }
     }
 
@@ -121,9 +128,8 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         prepareVoice(request) {
             callbacks.onStage(GenerationStage.PREPARING_FEATURES, UiText("saving_reference").resolve(context.resources))
         }
-        val setupMs = (SystemClock.elapsedRealtimeNanos() - start) / 1e6
         val modes = when {
-            backend == ExecutionBackend.CPU -> listOf(Mode.CPU)
+            execution == ExecutionBackend.CPU -> listOf(Mode.CPU)
             stream != null -> listOf(Mode.STREAM_GPU, Mode.CPU)
             allowNpu -> listOf(Mode.HTP, Mode.GPU, Mode.CPU)
             else -> listOf(Mode.GPU, Mode.CPU)
@@ -131,20 +137,27 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         val scratch = File(work, "cosyvoice.wav")
         val text = request.synthesisText.toByteArray()
         val instruction = options.instruction.toByteArray()
-        var failure: IllegalStateException? = null
         for (mode in modes) {
             request.context.checkCancelled()
-            runtimeLabel = mode.label
-            callbacks.onStage(GenerationStage.RUNNING_INFERENCE,
-                UiText("cosyvoice_generating", runtimeLabel).resolve(context.resources))
             var chunks = 0
             var samples = 0
             var firstPcmMs = 0.0
             val seconds = try {
+                if (mode != Mode.CPU) CosyNative.loadOpenCl(directory)
+                val htp = if (mode == Mode.HTP) {
+                    checkNotNull(htpConfiguration) { "CosyVoice NPU resources are unavailable" }
+                } else null
+                CosyNative.prepare(handle, mode.nativeId, htp?.source?.absolutePath, htp?.backend?.absolutePath,
+                    htp?.cache?.absolutePath)
+                request.context.checkCancelled()
+                backend = if (mode == Mode.CPU) ExecutionBackend.CPU else ExecutionBackend.WEBGPU
+                runtimeLabel = mode.label
+                callbacks.onStage(GenerationStage.RUNNING_INFERENCE,
+                    UiText("cosyvoice_generating", runtimeLabel).resolve(context.resources))
                 RandomAccessFile(scratch, "rw").use { file ->
                     file.setLength(0)
                     file.seek(44)
-                    val elapsed = CosyNative.synthesize(handle, text, instruction, mode.nativeId,
+                    val elapsed = CosyNative.synthesize(handle, text, instruction,
                         speed, options.seed, options.topK, options.topP) { pcm ->
                         if (request.context.cancellationReason != null) return@synthesize false
                         if (chunks == 0) firstPcmMs = (SystemClock.elapsedRealtimeNanos() - start) / 1e6
@@ -174,17 +187,16 @@ internal class CosyRuntime(private val context: Context, private val directory: 
                 request.context.checkCancelled()
                 if (mode == Mode.CPU || (stream != null && chunks != 0)) throw error
                 Log.w(TAG, "${mode.label} failed before playback. Trying the next synthesis mode.", error)
-                failure = error
                 continue
             }
             callbacks.onStage(GenerationStage.WRITING_OUTPUT, UiText("prototype_stage_writing_output").resolve(context.resources))
             val output = File(OutputStorage(requireNotNull(context.getExternalFilesDir(null))).outputRoot(),
                 "cosyvoice-${UUID.randomUUID()}.wav")
             Files.move(scratch.toPath(), output.toPath())
-            Log.i(TAG, "mode=${mode.nativeId} setup_ms=$setupMs first_pcm_ms=$firstPcmMs chunks=$chunks samples=$samples wav=${output.absolutePath}")
+            Log.i(TAG, "mode=${mode.nativeId} first_pcm_ms=$firstPcmMs chunks=$chunks samples=$samples wav=${output.absolutePath}")
             return GeneratedAudioFile(output, samples, RATE, seconds)
         }
-        throw requireNotNull(failure)
+        error("No CosyVoice synthesis mode completed")
     }
 
     override fun trimMemory() = close()

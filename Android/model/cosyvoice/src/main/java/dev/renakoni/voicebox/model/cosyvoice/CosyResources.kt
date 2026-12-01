@@ -16,7 +16,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
-internal class CosyResources(private val context: Context) {
+internal class CosyResources(private val context: Context, bridge: File) {
     private val root = File(context.noBackupFilesDir, "cosyvoice")
     private val catalog = context.openBackendAsset("models.json").bufferedReader().use { JSONObject(it.readText()) }
     private val packs = catalog.getJSONObject("packs")
@@ -32,6 +32,7 @@ internal class CosyResources(private val context: Context) {
         }.toList()
     }
     val weights = directory("weights")
+    val htp = CosyHtp(context, bridge, File(root, "htp"))
     val encoders = directory("encoders")
     private val voice = directory("reference")
     val cache = File(root, "cache/${weights.name}")

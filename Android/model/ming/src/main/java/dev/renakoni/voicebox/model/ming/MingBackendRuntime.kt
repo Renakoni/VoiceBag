@@ -23,7 +23,7 @@ internal class MingBackendRuntime(private val context: Context, override val bac
         requireUi(request.auxiliaryReferenceAudioPaths.isEmpty()) { UiText("ming_unsupported_options") }
         callbacks.onStage(GenerationStage.PREPARING_FEATURES, UiText("ming_preparing").resolve(context.resources))
         val bundle = File(work, "bundle").also { check(it.mkdir()) }
-        directory.listFiles().orEmpty().filter { it.extension == "so" || it.name == "qnn" }.forEach {
+        directory.listFiles().orEmpty().filter { it.extension == "so" }.forEach {
             Files.createSymbolicLink(File(bundle, it.name).toPath(), it.toPath())
         }
         for (name in listOf("models", "reference", "voice")) {
@@ -33,6 +33,7 @@ internal class MingBackendRuntime(private val context: Context, override val bac
         val gpu = backend == ExecutionBackend.WEBGPU
         val htp = if (gpu && allowNpu) resources.htp else null
         if (htp != null) {
+            Files.createSymbolicLink(File(bundle, "qnn").toPath(), MingHtp.runtimeDirectory(context).toPath())
             val cached = MingHtp.contextGraph(context, directory, htp, work)
             Files.createSymbolicLink(File(bundle, "flow-context.onnx").toPath(), cached.toPath())
             val htpBundle = File(bundle, "htp").also { check(it.mkdir()) }

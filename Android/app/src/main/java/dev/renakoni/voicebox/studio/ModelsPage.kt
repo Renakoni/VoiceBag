@@ -167,7 +167,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                     Text(listOfNotNull(message, percent?.let { "$it%" }).joinToString(" · "), Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Tabular),
                         color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    StudioButton(vm::cancelOfficialDownload, style = StudioButtonStyle.Quiet) {
+                    StudioButton(vm::cancelOfficialDownload, enabled = !download.cancelRequested, style = StudioButtonStyle.Quiet) {
                         Text(stringResource(R.string.cancel))
                     }
                 }

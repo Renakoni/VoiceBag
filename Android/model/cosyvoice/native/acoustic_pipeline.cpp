@@ -34,6 +34,32 @@ std::vector<float> read_noise(const fs::path &file, std::size_t row_width) {
     return noise;
 }
 
+Ort::Session htp_decoder_session(const Ort::Env &environment, const fs::path &source,
+                                 const std::string &backend, const fs::path &cache) {
+    auto options = session_options(1, backend);
+    if (fs::is_regular_file(cache)) {
+        try {
+            return Ort::Session(environment, cache.c_str(), options);
+        } catch (const Ort::Exception &) {
+            fs::remove(cache);
+        }
+    }
+    const auto pending = fs::path(cache.string() + ".partial.onnx");
+    fs::remove(pending);
+    options.AddConfigEntry("ep.context_enable", "1");
+    options.AddConfigEntry("ep.context_embed_mode", "1");
+    options.AddConfigEntry("ep.context_file_path", pending.c_str());
+    try {
+        Ort::Session session(environment, source.c_str(), options);
+        if (fs::is_regular_file(pending)) fs::rename(pending, cache);
+        return session;
+    } catch (...) {
+        std::error_code ignored;
+        fs::remove(pending, ignored);
+        throw;
+    }
+}
+
 template<class T, std::size_t Rank>
 Ort::Value tensor(const Ort::MemoryInfo &memory, T *data, const std::array<int64_t, Rank> &shape) {
     std::size_t size = 1;
@@ -52,7 +78,6 @@ struct AcousticPipeline::State {
     Ort::Session hift{nullptr};
     Ort::Session hift_post{nullptr};
     Ort::Session hift_decoder{nullptr};
-    fs::path model_directory;
     bool htp;
     std::unique_ptr<MNN::Interpreter, decltype(&MNN::Interpreter::destroy)> interpreter;
     MNN::Session *flow = nullptr;
@@ -68,10 +93,11 @@ struct AcousticPipeline::State {
     bool streaming;
     int flow_frames = 0;
 
-    State(const fs::path &directory, cosyvoice_prompt_speech_t voice, bool use_htp,
-          const fs::path &cache, bool stream)
-        : conditioner(environment, (directory / "flow-conditioner-offline.onnx").c_str(), session_options()),
-          model_directory(directory), htp(use_htp),
+    State(const fs::path &directory, cosyvoice_prompt_speech_t voice, const fs::path &cache,
+          bool stream, int cpu_threads, const fs::path &decoder, const std::string &qnn_backend,
+          const fs::path &context_cache)
+        : conditioner(environment, (directory / "flow-conditioner-offline.onnx").c_str(), session_options(cpu_threads)),
+          htp(!qnn_backend.empty()),
           interpreter(MNN::Interpreter::createFromFile(
                           (directory / "flow.cfg-student-2step.batch1.fp16.mnn").c_str()),
                       MNN::Interpreter::destroy),
@@ -79,7 +105,7 @@ struct AcousticPipeline::State {
           hift_noise(read_noise(directory / "hift-noise.f32", 9)),
           flow_cache(cache), streaming(stream) {
         set_reference(voice);
-        const auto cpu = session_options();
+        const auto cpu = session_options(cpu_threads);
         if (streaming) {
             stream_conditioner = Ort::Session(environment, (directory / "flow-conditioner-stream.onnx").c_str(), cpu);
         }
@@ -88,7 +114,9 @@ struct AcousticPipeline::State {
         if (split_hift) {
             hift_post = Ort::Session(environment, (directory / "hift-post.onnx").c_str(), cpu);
         }
-        if (streaming) {
+        if (htp) {
+            hift_decoder = htp_decoder_session(environment, decoder, qnn_backend, context_cache);
+        } else if (streaming) {
             hift_decoder = Ort::Session(environment, (directory / "hift-decoder-dynamic.onnx").c_str(), cpu);
         }
         if (!interpreter) {
@@ -234,8 +262,10 @@ struct AcousticPipeline::State {
 };
 
 AcousticPipeline::AcousticPipeline(const fs::path &directory, cosyvoice_prompt_speech_t prompt,
-                                   bool htp, const fs::path &opencl_cache, bool streaming)
-    : state_(std::make_unique<State>(directory, prompt, htp, opencl_cache, streaming)) {}
+                                   const fs::path &opencl_cache, bool streaming, int cpu_threads,
+                                   const fs::path &decoder, const std::string &qnn_backend, const fs::path &context_cache)
+    : state_(std::make_unique<State>(directory, prompt, opencl_cache, streaming, cpu_threads, decoder, qnn_backend,
+                                     context_cache)) {}
 
 AcousticPipeline::~AcousticPipeline() = default;
 
@@ -358,10 +388,6 @@ void AcousticPipeline::render_pcm(AcousticResult &result, std::size_t from_frame
     const auto samples = target_frames * samples_per_frame;
     if (from_frame >= target_frames || result.mel.size() % channels != 0 || samples > s.hift_noise.size() / 9) {
         throw std::runtime_error("Invalid HiFT Mel length");
-    }
-    if (s.htp && !s.hift_decoder) {
-        const auto decoder = s.model_directory / "hift-decoder-448.htp.onnx";
-        s.hift_decoder = Ort::Session(s.environment, decoder.c_str(), session_options(true));
     }
     std::array hift_values{
         tensor(s.memory, result.mel.data(), std::array<int64_t, 3>{1, channels, static_cast<int64_t>(target_frames)}),

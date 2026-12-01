@@ -7,6 +7,9 @@ set(COSYVOICE_NO_FRONTEND ON CACHE BOOL "")
 set(COSYVOICE_NO_ICU ON CACHE BOOL "")
 add_subdirectory("${COSYVOICE_SOURCE_DIR}" cosyvoice EXCLUDE_FROM_ALL)
 
+add_library(cosyvoice_probe SHARED device_probe.cpp)
+target_link_libraries(cosyvoice_probe PRIVATE dl)
+
 add_library(voicebox_cosyvoice SHARED android_synthesis.cpp acoustic_pipeline.cpp streaming_synthesis.cpp
     reference_voice.cpp "${COSYVOICE_SOURCE_DIR}/src/cosyvoice-frontend.cpp"
     "${COSYVOICE_SOURCE_DIR}/src/cosyvoice-audio.cpp")

@@ -4,43 +4,40 @@
   "entry": "dev.renakoni.voicebox.model.cosyvoice.CosyEntry",
   "code": "tasks.jar",
   "abi": "arm64-v8a",
-  "minAppVersionCode": 17,
+  "minAppVersionCode": 18,
   "minSdk": 31,
   "sourceCommit": "81ce60cd682ff44b8ab4a9226c097b4aff64d1f6",
-  "adapterSourceSha256": "d1b19483955fae34d1474365ec81099709177cb621735b5b5ffe0a0a8f94466d",
+  "adapterSourceSha256": "bc61b410f20c5f52d029c79ef7de62adadfc4a4ac7bcf919b80e0e6a767263c7",
   "ggmlSourceCommit": "d9fe7bff3d2bf4d077e25c654486d02c321734aa",
   "format": 2,
   "displayName": "Fun-CosyVoice3-0.5B",
-  "version": 3,
-  "revision": "0ff9ef25b58116fcc48a7401bf5eb5b2c02c4da0b79032138cc61839e75f348c",
+  "version": 4,
+  "revision": "4020d24804192deae53f73225345a3852ee8ad6b674fa92fba31714e008f796a",
   "parts": [
     {
-      "url": "https://github.com/Renakoni/VoiceBag/releases/download/cosyvoice-runtime-v3/cosyvoice-backend-v3-arm64-v8a.zip",
-      "bytes": 18084393,
-      "sha256": "0ff9ef25b58116fcc48a7401bf5eb5b2c02c4da0b79032138cc61839e75f348c"
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/cosyvoice-runtime-v4/cosyvoice-backend-v4-arm64-v8a.zip",
+      "bytes": 13303729,
+      "sha256": "4020d24804192deae53f73225345a3852ee8ad6b674fa92fba31714e008f796a"
     }
   ],
   "files": {
-    "assets/models.json": 5558,
+    "assets/htp.json": 233,
+    "assets/models.json": 5239,
     "bridge.json": 412,
+    "int8mm/libvoicebox_cosyvoice.so": 3312160,
     "libMNN.so": 2566896,
     "libMNN_CL.so": 2249416,
-    "libQnnHtp.so": 2642248,
-    "libQnnHtpV75Skel.so": 16320864,
-    "libQnnHtpV75Stub.so": 638216,
-    "libQnnSystem.so": 2689368,
     "libc++_shared.so": 1253544,
+    "libcosyvoice_probe.so": 29096,
     "libonnxruntime.so": 21105856,
-    "libvoicebox_cosyvoice.so": 3310072,
+    "libvoicebox_cosyvoice.so": 3273856,
     "licenses/MNN-LICENSE.txt": 11546,
     "licenses/ONNXRuntime-LICENSE.txt": 1094,
     "licenses/ONNXRuntime-NOTICE.txt": 331175,
-    "licenses/Qualcomm-LICENSE.pdf": 147577,
-    "licenses/Qualcomm-NOTICE.txt": 129238,
     "licenses/Voicebox-LICENSE.txt": 34255,
     "licenses/cosyvoice.cpp-LICENSE.txt": 1085,
     "licenses/ggml-LICENSE.txt": 1099,
-    "tasks.jar": 27320
+    "tasks.jar": 31717
   },
   "initialResourcePacks": [
     {
@@ -50,6 +47,7 @@
     }
   ],
   "optionalResourcePacks": [
-    "encoders"
+    "encoders",
+    "htp"
   ]
 }

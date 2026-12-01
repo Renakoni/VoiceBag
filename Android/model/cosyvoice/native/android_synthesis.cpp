@@ -5,7 +5,6 @@
 #include <android/log.h>
 #include <cosyvoice-internal.h>
 #include <cosyvoice-lowlevel.h>
-#include <dlfcn.h>
 #include <ggml-backend.h>
 #include <ggml-cpu.h>
 #include <jni.h>
@@ -60,9 +59,10 @@ struct Synthesizer {
         nullptr, cosyvoice_tts_context_free};
     std::unique_ptr<AcousticPipeline> acoustic;
     std::string backend;
+    int ort_threads;
 
-    Synthesizer(fs::path models, fs::path flow_cache, int threads)
-        : directory(std::move(models)), cache(std::move(flow_cache)) {
+    Synthesizer(fs::path models, fs::path flow_cache, int threads, int acoustic_threads)
+        : directory(std::move(models)), cache(std::move(flow_cache)), ort_threads(acoustic_threads) {
         if (setenv("COSYVOICE_REPACK_CPU_Q4", "1", 1)) {
             throw std::runtime_error("Cannot initialize Q4 weight repacking");
         }
@@ -94,7 +94,7 @@ struct Synthesizer {
     void set_voice(const fs::path &path) {
         decltype(voice) next_voice(cosyvoice_prompt_speech_load_from_file(path.c_str()), cosyvoice_prompt_speech_free);
         if (!next_voice) throw std::runtime_error("Cannot load the CosyVoice reference features");
-        // Align old cached references as well as freshly extracted ones.
+        // CosyVoice uses two Mel frames per prompt token.
         const auto count = std::min(next_voice->tokens.second, next_voice->feat.shape[0] / 2);
         if (count == 0 || next_voice->feat.shape[1] != 80 || next_voice->feat.stride != 80 ||
             next_voice->embedding.shape[0] != 1 || next_voice->embedding.shape[1] != 192) {
@@ -114,7 +114,8 @@ struct Synthesizer {
         voice = std::move(next_voice);
     }
 
-    void set_mode(const std::string &mode) {
+    void set_mode(const std::string &mode, const std::string &decoder, const std::string &qnn_backend,
+                  const std::string &context_cache) {
         if (backend == mode) return;
         acoustic.reset();
         backend.clear();
@@ -129,8 +130,8 @@ struct Synthesizer {
             }
         } else {
             stream.reset();
-            acoustic = std::make_unique<AcousticPipeline>(directory / "acoustic", voice.get(),
-                mode == "htp", cache, mode == "stream-gpu");
+            acoustic = std::make_unique<AcousticPipeline>(directory / "acoustic", voice.get(), cache,
+                mode == "stream-gpu", ort_threads, decoder, qnn_backend, context_cache);
         }
         backend = mode;
     }
@@ -157,35 +158,10 @@ struct PcmSink {
 };
 }  // namespace
 
-extern "C" JNIEXPORT jboolean JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_CosyNative_hasOpenCl(JNIEnv *, jclass) {
-    auto library = dlopen("libOpenCL.so", RTLD_NOW | RTLD_LOCAL);
-    if (!library) return false;
-    using GetPlatforms = int (*)(unsigned, void **, unsigned *);
-    using GetDevices = int (*)(void *, uint64_t, unsigned, void **, unsigned *);
-    const auto platforms = reinterpret_cast<GetPlatforms>(dlsym(library, "clGetPlatformIDs"));
-    const auto devices = reinterpret_cast<GetDevices>(dlsym(library, "clGetDeviceIDs"));
-    unsigned count = 0;
-    bool available = false;
-    if (platforms && devices && platforms(0, nullptr, &count) == 0 && count <= 256 && count > 0) {
-        std::vector<void *> ids(count);
-        if (platforms(count, ids.data(), nullptr) == 0) {
-            for (const auto platform : ids) {
-                unsigned gpu = 0;
-                if (devices(platform, 1ull << 2, 0, nullptr, &gpu) == 0 && gpu > 0) {
-                    available = true;
-                    break;
-                }
-            }
-        }
-    }
-    dlclose(library);
-    return available;
-}
-
 extern "C" JNIEXPORT jlong JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_CosyNative_open(
-    JNIEnv *jni, jclass, jstring models, jstring cache, jint threads) {
+    JNIEnv *jni, jclass, jstring models, jstring cache, jint threads, jint ort_threads) {
     try {
-        auto session = std::make_unique<Synthesizer>(string_arg(jni, models), string_arg(jni, cache), threads);
+        auto session = std::make_unique<Synthesizer>(string_arg(jni, models), string_arg(jni, cache), threads, ort_threads);
         return reinterpret_cast<jlong>(session.release());
     } catch (const std::exception &error) {
         report_error(jni, error);
@@ -222,15 +198,24 @@ extern "C" JNIEXPORT void JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_Cos
     }
 }
 
+extern "C" JNIEXPORT void JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_CosyNative_prepare(
+    JNIEnv *jni, jclass, jlong handle, jstring mode, jstring decoder, jstring qnn_backend, jstring context_cache) {
+    try {
+        auto &session = *reinterpret_cast<Synthesizer *>(handle);
+        session.set_mode(string_arg(jni, mode), decoder ? string_arg(jni, decoder) : std::string{},
+                         qnn_backend ? string_arg(jni, qnn_backend) : std::string{},
+                         context_cache ? string_arg(jni, context_cache) : std::string{});
+    } catch (const std::exception &error) {
+        report_error(jni, error);
+    }
+}
+
 extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_CosyNative_synthesize(
-    JNIEnv *jni, jclass, jlong handle, jbyteArray bytes, jbyteArray instruction, jstring requested, jfloat speed, jint seed,
+    JNIEnv *jni, jclass, jlong handle, jbyteArray bytes, jbyteArray instruction, jfloat speed, jint seed,
     jint top_k, jfloat top_p, jobject output) {
     try {
         auto &session = *reinterpret_cast<Synthesizer *>(handle);
-        const auto mode = string_arg(jni, requested);
-        const auto setup = Clock::now();
-        session.set_mode(mode);
-        const auto setup_ms = elapsed_ms(setup);
+        const auto &mode = session.backend;
         const auto text = utf8_arg(jni, bytes);
         const auto directive = utf8_arg(jni, instruction);
         if (text.empty()) throw std::invalid_argument("Synthesis requires UTF-8 text");
@@ -291,8 +276,8 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
         if (!ok || !sink.samples) throw std::runtime_error("CosyVoice synthesis interrupted or failed");
         const auto elapsed = elapsed_ms(synthesis_started);
         __android_log_print(ANDROID_LOG_INFO, tag,
-            "mode=%s total_ms=%.3f samples=%zu rtf=%.5f setup_ms=%.3f",
-            mode.c_str(), elapsed, sink.samples, elapsed * 24.0 / sink.samples, setup_ms);
+            "mode=%s total_ms=%.3f samples=%zu rtf=%.5f",
+            mode.c_str(), elapsed, sink.samples, elapsed * 24.0 / sink.samples);
         return elapsed / 1000.0;
     } catch (const std::exception &error) {
         report_error(jni, error);

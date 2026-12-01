@@ -473,8 +473,8 @@ class VoiceBoxBackendService : Service() {
 
     fun cancelOfficialDownload(requestId: String): Boolean {
         val active = officialDownloadState.value
-        if (active.requestId != requestId || !active.running || !cancelGeneration(requestId)) return false
-        officialDownloadState.value = active.copy(running = false, label = null, percent = null)
+        if (active.requestId != requestId || !active.running || active.cancelRequested || !cancelGeneration(requestId)) return false
+        officialDownloadState.value = active.copy(cancelRequested = true)
         return true
     }
 
@@ -494,13 +494,22 @@ class VoiceBoxBackendService : Service() {
             officialDownloadState.value = finished
             mainHandler.postDelayed({ officialDownloadState.compareAndSet(finished, OfficialDownloadState()) }, 4_000L)
         }) { _, _ ->
-            transfer(context) { label, percent ->
+            val progress: (UiText, Int?) -> Unit = { label, percent ->
                 mainHandler.post {
                     val current = officialDownloadState.value
                     if (current.requestId == context.requestId && current.running)
-                        officialDownloadState.value = active.copy(label = label, percent = percent)
+                        officialDownloadState.value = current.copy(label = label, percent = percent)
                 }
             }
+            // The model request can be canceled while its app-wide dependency finishes installing.
+            val shared = GenerationContext()
+            shared.run {
+                app.sharedRuntime.ensureInstalled(shared::checkCancelled) { percent ->
+                    progress(UiText(R.string.shared_runtime_installing), percent)
+                }
+            }
+            context.checkCancelled()
+            transfer(context, progress)
         }
         if (accepted) officialDownloadState.value = active
         return accepted

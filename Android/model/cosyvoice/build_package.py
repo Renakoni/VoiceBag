@@ -22,14 +22,13 @@ ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
 RELEASE_BASE = "https://github.com/Renakoni/VoiceBag/releases/download"
-RUNTIME_VERSION = 3
+RUNTIME_VERSION = 4
 RUNTIME_TAG = f"cosyvoice-runtime-v{RUNTIME_VERSION}"
 MODELS_TAG = "cosyvoice-models-v1"
 COSY_REVISION = "81ce60cd682ff44b8ab4a9226c097b4aff64d1f6"
 GGML_REVISION = "d9fe7bff3d2bf4d077e25c654486d02c321734aa"
 RUNTIMES = (
     "libc++_shared.so", "libMNN.so", "libMNN_CL.so", "libonnxruntime.so",
-    "libQnnHtp.so", "libQnnSystem.so", "libQnnHtpV75Stub.so", "libQnnHtpV75Skel.so",
 )
 MODELS = {
     "weights": (
@@ -37,13 +36,12 @@ MODELS = {
         "acoustic/flow-conditioner-offline.onnx", "acoustic/flow-conditioner-stream.onnx",
         "acoustic/flow.cfg-student-2step.batch1.fp16.mnn", "acoustic/flow.cfg-student-2step.batch1.fp16.mnn.weight",
         "acoustic/flow-noise.f32", "acoustic/hift-noise.f32", "acoustic/hift.onnx", "acoustic/hift-prefix.onnx",
-        "acoustic/hift-post.onnx", "acoustic/hift-decoder-448.htp.onnx",
-        "acoustic/hift-decoder-dynamic.onnx",
+        "acoustic/hift-post.onnx", "acoustic/hift-decoder-dynamic.onnx",
     ),
     "reference": ("reference.wav", "reference.txt", "prompt.gguf"),
     "encoders": ("speech_tokenizer_v3.onnx", "campplus.onnx"),
 }
-NOTICES = ("ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt", "Qualcomm-LICENSE.pdf", "Qualcomm-NOTICE.txt")
+NOTICES = ("ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt")
 
 
 def run(*args):
@@ -92,11 +90,12 @@ def tracked_sources(checkout, prefix):
     return {f"{prefix}/{name}": checkout / name for name in names if name and (checkout / name).is_file()}
 
 
-def stage_releases(args, imports, catalog, models, archive, model_catalog, sources):
+def stage_releases(args, imports, catalog, models, archive, htp_archive, model_catalog, sources):
     runtime = release_directory(args.output, args.release_url)
     runtime.mkdir(parents=True, exist_ok=True)
 
-    shutil.copyfile(archive, runtime / archive.name)
+    for asset in (archive, htp_archive):
+        shutil.copyfile(asset, runtime / asset.name)
     shutil.copyfile(catalog, runtime / catalog.name)
     work = args.source / ".work"
     source_files = {f"Voicebox/Android/model/cosyvoice/{path.relative_to(ROOT).as_posix()}": path for path in sources}
@@ -142,19 +141,27 @@ def prepare_native(args):
         run("git", "-C", cosy, "apply", "--reverse", "--check", patch)
 
     ndk = args.sdk / "ndk/28.2.13676358"
-    native = ROOT / "build/native"
-    run(args.cmake, "-S", ROOT / "native", "-B", native, "-G", "Ninja",
-        f"-DCMAKE_MAKE_PROGRAM={args.sdk.as_posix()}/cmake/3.22.1/bin/ninja.exe",
-        f"-DCMAKE_TOOLCHAIN_FILE={ndk.as_posix()}/build/cmake/android.toolchain.cmake",
-        f"-DANDROID_ABI={ABI}", "-DANDROID_PLATFORM=android-31", "-DANDROID_STL=c++_shared",
-        "-DCMAKE_BUILD_TYPE=Release", "-DGGML_CPU_ARM_ARCH=armv8.6-a", "-DGGML_OPENMP=OFF", "-DGGML_VULKAN=OFF",
-        f"-DGGML_SOURCE_DIR={ggml.as_posix()}", f"-DCOSYVOICE_SOURCE_DIR={cosy.as_posix()}",
-        f"-DCOSYVOICE_ORT_INCLUDE={args.ort_include.as_posix()}",
-        f"-DCOSYVOICE_ORT_LIBRARY={runtime.as_posix()}/libonnxruntime.so",
-        f"-DCOSYVOICE_MNN_INCLUDE={work.as_posix()}/mnn-sdk/include",
-        f"-DCOSYVOICE_MNN_LIBRARY={runtime.as_posix()}/libMNN.so")
-    run(args.cmake, "--build", native, "--parallel", "6", "--target", "voicebox_cosyvoice")
-    return native / "libvoicebox_cosyvoice.so", runtime, ndk / "toolchains/llvm/prebuilt/windows-x86_64/bin"
+    variants = {
+        "libvoicebox_cosyvoice.so": ("native-baseline", "armv8-a"),
+        "int8mm/libvoicebox_cosyvoice.so": ("native-int8mm", "armv8-a+dotprod+i8mm"),
+    }
+    libraries = {}
+    for name, (folder, arch) in variants.items():
+        native = ROOT / "build" / folder
+        run(args.cmake, "-S", ROOT / "native", "-B", native, "-G", "Ninja",
+            f"-DCMAKE_MAKE_PROGRAM={args.sdk.as_posix()}/cmake/3.22.1/bin/ninja.exe",
+            f"-DCMAKE_TOOLCHAIN_FILE={ndk.as_posix()}/build/cmake/android.toolchain.cmake",
+            f"-DANDROID_ABI={ABI}", "-DANDROID_PLATFORM=android-31", "-DANDROID_STL=c++_shared",
+            "-DCMAKE_BUILD_TYPE=Release", f"-DGGML_CPU_ARM_ARCH={arch}", "-DGGML_OPENMP=OFF", "-DGGML_VULKAN=OFF",
+            f"-DGGML_SOURCE_DIR={ggml.as_posix()}", f"-DCOSYVOICE_SOURCE_DIR={cosy.as_posix()}",
+            f"-DCOSYVOICE_ORT_INCLUDE={args.ort_include.as_posix()}",
+            f"-DCOSYVOICE_ORT_LIBRARY={runtime.as_posix()}/libonnxruntime.so",
+            f"-DCOSYVOICE_MNN_INCLUDE={work.as_posix()}/mnn-sdk/include",
+            f"-DCOSYVOICE_MNN_LIBRARY={runtime.as_posix()}/libMNN.so")
+        run(args.cmake, "--build", native, "--parallel", "6", "--target", "voicebox_cosyvoice", "cosyvoice_probe")
+        libraries[name] = native / "libvoicebox_cosyvoice.so"
+    libraries["libcosyvoice_probe.so"] = ROOT / "build/native-baseline/libcosyvoice_probe.so"
+    return libraries, runtime, ndk / "toolchains/llvm/prebuilt/windows-x86_64/bin"
 
 
 def stage_models(args, imports):
@@ -174,11 +181,26 @@ def stage_models(args, imports):
     return dict(packs=catalog)
 
 
+def stage_htp(args, imports):
+    archive = imports / f"cosyvoice-htp-decoder-v{RUNTIME_VERSION}.zip"
+    files = {
+        "hift-decoder-448.onnx": args.htp_decoder,
+        "CosyVoice-LICENSE.txt": args.source.parent / "CosyVoice/LICENSE",
+    }
+    zip_files(archive, files)
+    decoder = dict(url=f"{args.release_url.rstrip('/')}/{archive.name}", bytes=archive.stat().st_size,
+                   files={name: path.stat().st_size for name, path in files.items()})
+    catalog = args.output / "cosyvoice-htp.json"
+    catalog.write_bytes(json_bytes(decoder))
+    return archive, catalog
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path, help="Prepared cosyvoice-android directory")
     parser.add_argument("--ort-include", required=True, type=Path)
-    parser.add_argument("--licenses", required=True, type=Path, help="ONNX Runtime and Qualcomm license directory")
+    parser.add_argument("--licenses", required=True, type=Path, help="ONNX Runtime license directory")
+    parser.add_argument("--htp-decoder", required=True, type=Path, help="Static HiFT decoder ONNX source graph")
     model_input = parser.add_mutually_exclusive_group(required=True)
     model_input.add_argument("--models", type=Path, help="Model files to package")
     model_input.add_argument("--model-catalog", type=Path, help="Published model catalog to reuse")
@@ -196,7 +218,7 @@ def main():
         args.models = args.models.resolve()
         release_directory(args.output, args.models_url)
 
-    native, runtime, llvm = prepare_native(args)
+    libraries, runtime, llvm = prepare_native(args)
     run(ANDROID / "gradlew.bat", "-p", ANDROID, ":model:cosyvoice:bundleReleaseAar")
     adapter = ROOT / "build/intermediates/aar_main_jar/release/syncReleaseLibJars/classes.jar"
     imports = args.output / "VoiceBoxImports"
@@ -204,11 +226,11 @@ def main():
     model_catalog = args.output / "cosyvoice-models.json"
     if args.model_catalog is None:
         models = stage_models(args, imports)
-        model_catalog.write_bytes(json_bytes(models))
     else:
-        published_catalog = args.model_catalog.read_bytes()
-        models = json.loads(published_catalog)
-        model_catalog.write_bytes(published_catalog)
+        models = json.loads(args.model_catalog.read_bytes())
+        models["packs"]["weights"]["files"].pop("acoustic/hift-decoder-448.htp.onnx", None)
+    model_catalog.write_bytes(json_bytes(models))
+    htp_archive, htp_catalog = stage_htp(args, imports)
 
     source_digest = hashlib.sha256()
     sources = [ROOT / "build.gradle.kts", ROOT / "build_package.py"]
@@ -217,7 +239,7 @@ def main():
     for path in sorted(sources):
         source_digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n"))
     manifest = dict(contract=1, id="cosyvoice", entry="dev.renakoni.voicebox.model.cosyvoice.CosyEntry",
-                    code="tasks.jar", abi=ABI, minAppVersionCode=17, minSdk=31, sourceCommit=COSY_REVISION,
+                    code="tasks.jar", abi=ABI, minAppVersionCode=18, minSdk=31, sourceCommit=COSY_REVISION,
                     adapterSourceSha256=source_digest.hexdigest(), ggmlSourceCommit=GGML_REVISION)
     archive = imports / f"cosyvoice-backend-v{RUNTIME_VERSION}-{ABI}.zip"
     with TemporaryDirectory(dir=ROOT / "build") as temporary:
@@ -226,16 +248,14 @@ def main():
             "--lib", args.sdk / "platforms/android-37.0/android.jar", "--output", temp, adapter)
         jar = temp / "tasks.jar"
         zip_files(jar, {"classes.dex": temp / "classes.dex"})
-        files = {name: temp / name for name in (*RUNTIMES, native.name)}
+        files = {name: temp / name for name in (*RUNTIMES, *libraries)}
         for name, target in files.items():
-            source = native if name == native.name else runtime / name
-            if name == "libQnnHtpV75Skel.so":
-                # The Hexagon runtime verifies its DSP image when loading it.
-                shutil.copyfile(source, target)
-            else:
-                run(llvm / "llvm-strip.exe", "--strip-unneeded", source, "-o", target)
+            source = libraries.get(name, runtime / name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            run(llvm / "llvm-strip.exe", "--strip-unneeded", source, "-o", target)
         (temp / "bridge.json").write_bytes(json_bytes(manifest))
-        files.update({"bridge.json": temp / "bridge.json", "tasks.jar": jar, "assets/models.json": model_catalog})
+        files.update({"bridge.json": temp / "bridge.json", "tasks.jar": jar,
+                      "assets/models.json": model_catalog, "assets/htp.json": htp_catalog})
         files.update({f"licenses/{name}": args.licenses / name for name in NOTICES})
         work = args.source / ".work"
         files.update({"licenses/cosyvoice.cpp-LICENSE.txt": work / "cosyvoice.cpp/LICENSE",
@@ -251,10 +271,10 @@ def main():
                    parts=[dict(url=f"{args.release_url.rstrip('/')}/{archive.name}",
                                bytes=archive.stat().st_size, sha256=revision)], files=sizes,
                    initialResourcePacks=[dict(id="encoders", titleKey="cosyvoice_clone_encoders", bytes=encoder_bytes)],
-                   optionalResourcePacks=["encoders"])
+                   optionalResourcePacks=["encoders", "htp"])
     runtime_catalog = args.output / "cosyvoice-runtime.json"
     runtime_catalog.write_bytes(json_bytes(catalog))
-    stage_releases(args, imports, runtime_catalog, models, archive, model_catalog, sources)
+    stage_releases(args, imports, runtime_catalog, models, archive, htp_archive, model_catalog, sources)
     if args.catalog:
         args.catalog.write_bytes(json_bytes(catalog))
     print(f"Ready: {imports}")

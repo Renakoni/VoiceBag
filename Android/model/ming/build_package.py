@@ -7,20 +7,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '6'
+VERSION = '7'
 CONTRACT = 1  # Bump only when this bridge needs a different host interface.
-MIN_APP_VERSION_CODE = 11
+MIN_APP_VERSION_CODE = 18
 ABI = 'arm64-v8a'
 PROBE = ROOT.parent / 'gptsovits/src/main/assets/device-acceleration/probe.onnx'
-QNN_LIBRARIES = ('libQnnHtp.so', 'libQnnHtpPrepare.so', 'libQnnSystem.so')
-JNI = f'jni/{ABI}/'
 
 
 def run(*command):
@@ -171,37 +168,15 @@ def adapt_task_request(source):
     return source
 
 
-def stage_qnn(runtime, qnn_archive, ort_archive):
-    (runtime / 'qnn').mkdir(exist_ok=True)
-    (runtime / 'licenses').mkdir(exist_ok=True)
-    files = ['qnn/libonnxruntime-qnn.so', 'licenses/Qualcomm-LICENSE.pdf', 'licenses/Qualcomm-NOTICE.txt']
-    with zipfile.ZipFile(ort_archive) as ort:
-        (runtime / files[0]).write_bytes(ort.read(JNI + 'libonnxruntime.so'))
-    with zipfile.ZipFile(qnn_archive) as qnn:
-        (runtime / files[1]).write_bytes(qnn.read('LICENSE.pdf'))
-        (runtime / files[2]).write_bytes(qnn.read('NOTICE.txt'))
-        stubs = sorted(name.removeprefix(JNI) for name in qnn.namelist()
-                       if re.fullmatch(JNI + r'libQnnHtpV[0-9]+Stub\.so', name))
-        if not stubs:
-            raise ValueError('Qualcomm runtime has no ARM64 HTP stubs')
-        for name in (*QNN_LIBRARIES, *stubs, *(stub.replace('Stub.so', 'Skel.so') for stub in stubs)):
-            relative = f'qnn/{name}'
-            (runtime / relative).write_bytes(qnn.read(JNI + name))
-            files.append(relative)
-    return files
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True, help='ming-android checkout')
     parser.add_argument('--ort-library', type=Path, required=True, help='Matching Android ONNX Runtime shared library')
-    parser.add_argument('--qnn-archive', type=Path, required=True, help='Official Qualcomm qnn-runtime AAR')
-    parser.add_argument('--qnn-ort-archive', type=Path, required=True, help='Official onnxruntime-android-qnn AAR')
     parser.add_argument('--sdk', type=Path, default=os.environ.get('ANDROID_HOME'))
     parser.add_argument('--ort-source', type=Path, required=True, help='ONNX Runtime checkout with headers and notices')
     parser.add_argument('--pocketfft-include', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--release-url', default=f'https://github.com/Renakoni/Voicebox/releases/download/ming-runtime-v{VERSION}')
+    parser.add_argument('--release-url', default=f'https://github.com/Renakoni/VoiceBag/releases/download/ming-runtime-v{VERSION}')
     parser.add_argument('--catalog', type=Path, help='Also write the pinned app asset catalog here')
     args = parser.parse_args()
     source, output = args.source.resolve(), args.output.resolve()
@@ -268,7 +243,7 @@ def main():
     names = ['provider-probe.onnx', 'bridge.json', 'tasks.jar', 'libonnxruntime.so', 'libming-synthesize.so',
              'libming-reference.so', 'libming-ort.so', 'libming-gpu-probe.so', 'libming-mmla-neon.so',
              'libming-mmla-bf16.so', 'libming-htp.so']
-    names += stage_qnn(runtime, args.qnn_archive, args.qnn_ort_archive)
+    (runtime / 'licenses').mkdir(exist_ok=True)
     notices = {
         'ONNXRuntime-LICENSE.txt': args.ort_source / 'LICENSE',
         'ONNXRuntime-NOTICE.txt': args.ort_source / 'ThirdPartyNotices.txt',

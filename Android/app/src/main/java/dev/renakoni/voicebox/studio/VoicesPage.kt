@@ -343,7 +343,8 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
             }
         }
     } else {
-        VoiceDownloadAction(name, enabled, status?.running == true, status?.percent, download, cancel)
+        VoiceDownloadAction(name, enabled, status?.running == true, status?.percent, download, cancel,
+            canCancel = status?.cancelRequested != true)
     }
     if (removing) RemoveModelPartDialog(name, enabled, onDismiss = { removing = false }, onConfirm = {
         removing = false
@@ -353,11 +354,11 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
 
 @Composable
 internal fun VoiceDownloadAction(name: String, enabled: Boolean, downloading: Boolean, percent: Int?,
-    download: () -> Unit, cancel: () -> Unit) {
+    download: () -> Unit, cancel: () -> Unit, canCancel: Boolean = true) {
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
     if (downloading) {
-        IconButton(onClick = cancel) {
+        IconButton(onClick = cancel, enabled = canCancel) {
             Box(contentAlignment = Alignment.Center) {
                 if (percent == null) CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 2.dp,
                     trackColor = colors.outlineVariant)

@@ -1,7 +1,6 @@
 package dev.renakoni.voicebox.model.cosyvoice
 
 import android.content.Context
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import dev.renakoni.voicebox.bridge.*
@@ -10,14 +9,15 @@ import java.io.File
 
 class CosyEntry : BackendEntry {
     override fun open(context: Context, directory: File, work: File, settings: Bundle): BackendProvider =
-        CosyProvider(context, directory, work, settings.getBoolean("allowNpu"), settings.getInt("t2sThreads"))
+        CosyProvider(context, directory, work, settings.getBoolean("allowNpu"), settings.getInt("t2sThreads"),
+            settings.getInt("vocoderThreads"))
 }
 
 private class CosyProvider(private val context: Context, private val directory: File, private val work: File,
-    private val allowNpu: Boolean, private val cpuThreads: Int) : BackendProvider, VoiceLibrary, SynthesisSettingsProvider,
+    private val allowNpu: Boolean, private val t2sThreads: Int, private val vocoderThreads: Int) : BackendProvider, VoiceLibrary, SynthesisSettingsProvider,
     BufferedStreamingSynthesisProvider, OfficialVoicePackageProvider {
     override val id = "cosyvoice"
-    private val resources = CosyResources(context)
+    private val resources = CosyResources(context, directory)
     private val base = CharacterModel(ModelRef(id, "Q4", "cosyvoice3-0.5b-base"),
         "Fun-CosyVoice3-0.5B Q4", "cosyvoice/weights")
     private val example = CharacterModel(ModelRef(id, "reference", "cosyvoice3-reference"),
@@ -25,11 +25,10 @@ private class CosyProvider(private val context: Context, private val directory: 
     private val official = OfficialVoice(example.ref, example.displayName, "")
     private val gpu by lazy {
         runCatching {
-            CosyNative.load(directory)
+            CosyNative.loadProbe(directory)
             CosyNative.hasOpenCl()
         }.onFailure { Log.w("CosyVoiceWorker", "OpenCL probe failed", it) }.getOrDefault(false)
     }
-    private val htp get() = Build.VERSION.SDK_INT >= 31 && Build.SOC_MODEL.equals("SM8650", ignoreCase = true)
 
     override val capabilities = BackendCapabilities(listOf("auto", "zh", "en", "ja", "ko", "de", "es", "fr", "it", "ru"), emptySet())
     override val supportsWarmup = false
@@ -44,9 +43,13 @@ private class CosyProvider(private val context: Context, private val directory: 
     override fun findReferenceExample(model: CharacterModel) = if (model.ref == example.ref) resources.example() else null
     override fun supportsAuxiliaryReferences(model: CharacterModel) = false
     override fun executionModes() = if (gpu) ExecutionBackend.entries.toSet() else setOf(ExecutionBackend.CPU)
-    override fun accelerationInfo() = AccelerationInfo(device = "Hexagon v75", available = gpu && htp)
+    override fun accelerationInfo(): AccelerationInfo {
+        val arch = resources.htp.arch
+        return AccelerationInfo(device = if (arch > 0) "Hexagon v$arch" else "", available = resources.htp.available())
+    }
+
     override fun createRuntime(execution: ExecutionBackend) =
-        CosyRuntime(context, directory, work, resources, example.ref, execution, allowNpu && htp, cpuThreads)
+        CosyRuntime(context, directory, work, resources, example.ref, execution, allowNpu, t2sThreads, vocoderThreads)
 
     override fun validateOptions(options: Map<String, String>): Map<String, String> {
         CosySynthesisOptions(options)
@@ -59,7 +62,7 @@ private class CosyProvider(private val context: Context, private val directory: 
     override fun variantLabel(variant: String) = "cosyvoice_q4"
     override fun resourcePacks(cancel: () -> Unit): List<ResourcePack> {
         cancel()
-        return listOf(resources.encoderPack())
+        return listOfNotNull(resources.encoderPack(), resources.htp.pack())
     }
     override fun resourceHint(variant: String) = null
     override val controls = CosySynthesisOptions.controls
@@ -72,13 +75,16 @@ private class CosyProvider(private val context: Context, private val directory: 
                 require(arguments.getString("model") == official.id && arguments.getString("variant") == official.ref.variant)
                 resources.installVoice(context::checkCancelled, progress)
             }
-            LibraryAction.INSTALL_RESOURCES -> arguments.getString("pack")?.let { pack ->
-                require(pack == "encoders")
-                resources.installEncoders(context::checkCancelled, progress)
+            LibraryAction.INSTALL_RESOURCES -> when (arguments.getString("pack")) {
+                "encoders" -> resources.installEncoders(context::checkCancelled, progress)
+                "htp" -> resources.htp.install(context, progress)
+                null -> Unit
+                else -> error("Unknown CosyVoice resource pack")
             }
             LibraryAction.REMOVE_RESOURCES -> when (arguments.getString("pack")) {
                 "official" -> resources.removeVoice()
                 "encoders" -> resources.removeEncoders()
+                "htp" -> resources.htp.remove()
                 else -> error("Unknown CosyVoice resource pack")
             }
             else -> error("Unsupported CosyVoice library action: $action")

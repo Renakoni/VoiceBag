@@ -129,7 +129,10 @@ class BackendWorkerService : Service() {
                 }
                 else -> error("Unknown worker operation")
             }
-            runtime?.let { result.putString("runtime", it.runtimeLabel) }
+            runtime?.let {
+                result.putString("runtime", it.runtimeLabel)
+                result.putString("resolvedBackend", it.backend.name)
+            }
         } catch (error: Throwable) {
             Log.e("VoiceBoxWorker", "Backend operation failed", error)
             val text = error.userText()
