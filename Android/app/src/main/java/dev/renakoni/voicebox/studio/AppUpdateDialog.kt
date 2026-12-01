@@ -39,6 +39,7 @@ import androidx.core.text.HtmlCompat
 import androidx.core.content.FileProvider
 import dev.renakoni.voicebox.BuildConfig
 import dev.renakoni.voicebox.R
+import dev.renakoni.voicebox.core.DownloadSources
 import dev.renakoni.voicebox.core.i18n.UiText
 
 @Composable
@@ -137,13 +138,13 @@ private fun AppUpdateDialog(release: AppUpdate?, state: UpdateState, onDismiss: 
                             Text(stringResource(R.string.update_release_notes), Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleSmall)
                             StudioButton({ openLink(release.releaseUrl) }, style = StudioButtonStyle.Quiet) {
-                                Text(stringResource(R.string.update_github))
+                                Text(stringResource(R.string.update_release_page))
                             }
                         }
                         val language = LocalResources.current.configuration.locales[0].language
                         val notes = remember(release, language) { release.notesFor(language) }
                         when {
-                            notes == null -> Text(stringResource(R.string.update_notes_on_github),
+                            notes == null -> Text(stringResource(R.string.update_notes_on_release_page),
                                 style = MaterialTheme.typography.bodyMedium)
                             notes.isBlank() -> Text(stringResource(R.string.update_no_notes),
                                 style = MaterialTheme.typography.bodyMedium)
@@ -176,9 +177,9 @@ private fun AppUpdateDialog(release: AppUpdate?, state: UpdateState, onDismiss: 
                             Text(stringResource(if (newer) R.string.update_later else R.string.update_close))
                         }
                         if (state != UpdateState.Checking) {
-                            val url = release?.apk?.url ?: APP_RELEASES_URL
+                            val url = release?.apk?.url ?: DownloadSources.cnbReleases
                             StudioButton({ openLink(url) }, enabled = !downloading, style = StudioButtonStyle.Secondary) {
-                                Text(stringResource(if (newer) R.string.update_manual else R.string.update_github))
+                                Text(stringResource(if (newer) R.string.update_manual else R.string.update_release_page))
                             }
                         }
                     }

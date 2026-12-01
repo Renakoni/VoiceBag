@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 internal class BridgeReleases(private val packages: List<BridgePackage>,
     private val listPublished: () -> List<JSONObject> = GitHubReleases::published,
-    private val readCatalog: (String) -> String = GitHubReleases::text,
+    private val readCatalog: (String) -> String = GitHubReleases::indexText,
     private val clock: () -> Long = SystemClock::elapsedRealtime) {
     private var lastCheck: Long? = null
     private var releases = emptyList<JSONObject>()
@@ -45,15 +45,18 @@ internal fun latestCompatibleBridge(base: BridgePackageSpec, releases: List<JSON
         val assets = (0 until items.length()).mapNotNull(items::optJSONObject).associateBy { it.optString("name") }
         val catalog = assets["${base.id}-runtime.json"] ?: assets["${base.id}.json"] ?: continue
         val directory = "${GitHubReleases.releasesUrl}/download/$prefix$version"
-        val spec = try {
-            readCatalog(catalog.getLong("id"), "$directory/${catalog.getString("name")}")
-        } catch (error: Exception) {
-            continue
-        }
+        val catalogName = catalog.getString("name")
+        val mirror = "${DownloadSources.cnbReleases}/download/$prefix$version/$catalogName"
+        val url = if (catalog.optString("browser_download_url") == mirror) mirror else "$directory/$catalogName"
+        val assetId = catalog.optString("id").toLongOrNull() ?: continue
+        val spec = DownloadSources.candidates(listOf(url)).firstNotNullOfOrNull { source ->
+            try { readCatalog(assetId, source) } catch (_: Exception) { null }
+        } ?: continue
         if (spec.version != version || !accepts(spec)) continue
         if (spec.parts.all { part ->
             val name = part.url.substringAfterLast('/')
-            part.url == "$directory/$name" && BridgePackageSpec.safeSegment(name) && assets[name]?.optLong("size") == part.bytes
+            DownloadSources.githubUrl(part.url) == "$directory/$name" && BridgePackageSpec.safeSegment(name) &&
+                assets[name]?.optLong("size") == part.bytes
         }) return spec
     }
     return null

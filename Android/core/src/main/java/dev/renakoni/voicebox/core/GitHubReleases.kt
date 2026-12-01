@@ -6,14 +6,21 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object GitHubReleases {
-    private const val repository = "Renakoni/Voicebox"
+    const val repository = "Renakoni/VoiceBag"
     const val projectUrl = "https://github.com/$repository"
     const val releasesUrl = "$projectUrl/releases"
 
-    internal fun published(): List<JSONObject> = buildList {
+    internal fun published(): List<JSONObject> = try {
+        githubPublished()
+    } catch (error: Exception) {
+        val items = JSONArray(indexText("${DownloadSources.cnbIndex}/bridges.json"))
+        List(items.length()) { items.getJSONObject(it) }
+    }
+
+    private fun githubPublished(): List<JSONObject> = buildList {
         var page = 1
         do {
-            val items = JSONArray(text("https://api.github.com/repos/$repository/releases?per_page=50&page=${page++}"))
+            val items = JSONArray(indexText("https://api.github.com/repos/$repository/releases?per_page=50&page=${page++}"))
             for (i in 0 until items.length()) {
                 val release = items.getJSONObject(i)
                 if (!release.optBoolean("draft") && !release.optBoolean("prerelease")) add(release)
@@ -21,7 +28,7 @@ object GitHubReleases {
         } while (items.length() == 50)
     }
 
-    fun latestTag(): String? = request("$releasesUrl/latest", "HEAD", followRedirects = false) { connection ->
+    fun latestTag(): String? = request("$releasesUrl/latest", "HEAD", followRedirects = false, timeout = 4_000) { connection ->
         val status = connection.responseCode
         if (status == HttpURLConnection.HTTP_NOT_FOUND) return@request null
         check(status in 300..399) { "HTTP $status from ${connection.url.host}" }
@@ -45,7 +52,9 @@ object GitHubReleases {
 
     fun text(url: String): String = text(url, null)
 
-    private fun text(url: String, accept: String?): String = request(url) {
+    fun indexText(url: String): String = text(url, null, 4_000)
+
+    private fun text(url: String, accept: String?, timeout: Int = 10_000): String = request(url, timeout = timeout) {
         if (accept != null) it.setRequestProperty("Accept", accept)
         checkResponse(it)
         it.inputStream.bufferedReader(Charsets.UTF_8).use { reader -> reader.readText() }
@@ -55,12 +64,12 @@ object GitHubReleases {
         check(connection.responseCode == HttpURLConnection.HTTP_OK) { "HTTP ${connection.responseCode} from ${connection.url.host}" }
     }
 
-    private fun <T> request(url: String, method: String = "GET", followRedirects: Boolean = true,
+    private fun <T> request(url: String, method: String = "GET", followRedirects: Boolean = true, timeout: Int = 10_000,
         read: (HttpURLConnection) -> T): T {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
+            connection.connectTimeout = timeout
+            connection.readTimeout = timeout
             connection.useCaches = false
             connection.requestMethod = method
             connection.instanceFollowRedirects = followRedirects
