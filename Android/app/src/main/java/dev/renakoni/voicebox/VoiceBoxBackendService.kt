@@ -68,6 +68,7 @@ class VoiceBoxBackendService : Service() {
     private val listeners = linkedSetOf<BackendServiceListener>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val generationGate = GenerationRequestGate()
+    private val sharedRuntimeContext = GenerationContext()
     private val officialDownloadState = MutableStateFlow(OfficialDownloadState())
     val officialDownload = officialDownloadState.asStateFlow()
     internal val catalogReady = CompletableDeferred<Unit>()
@@ -179,6 +180,7 @@ class VoiceBoxBackendService : Service() {
     override fun onDestroy() {
         destroyed = true
         generationGate.stop()
+        sharedRuntimeContext.cancel("SERVICE_DESTROYED")
         warmupContext?.cancel("SERVICE_DESTROYED")
         localHttpApiServer.stop()
         // Session ownership never leaves the worker, including during teardown.
@@ -514,8 +516,7 @@ class VoiceBoxBackendService : Service() {
                 }
             }
             // The model request can be canceled while its app-wide dependency finishes installing.
-            val shared = GenerationContext()
-            shared.run { app.sharedRuntime.ensureInstalled(shared::checkCancelled) }
+            sharedRuntimeContext.run { app.sharedRuntime.ensureInstalled(sharedRuntimeContext::checkCancelled) }
             context.checkCancelled()
             progress(UiText(R.string.download_preparing), null)
             transfer(context, progress)

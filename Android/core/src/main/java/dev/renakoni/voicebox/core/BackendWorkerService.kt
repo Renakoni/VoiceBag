@@ -61,6 +61,10 @@ class BackendWorkerService : Service() {
     private fun execute(what: Int, data: Bundle, reply: Messenger, active: GenerationContext?) {
         fun send(type: Int, contents: Bundle) {
             contents.putString("request", data.getString("request"))
+            runtime?.let {
+                contents.putString("runtime", it.runtimeLabel)
+                contents.putString("resolvedBackend", it.backend.name)
+            }
             reply.send(Message.obtain(null, type).apply { this.data = contents })
         }
         val result = Bundle()
@@ -128,10 +132,6 @@ class BackendWorkerService : Service() {
                     audio.inferenceSeconds?.let { result.putDouble("inferenceSeconds", it) }
                 }
                 else -> error("Unknown worker operation")
-            }
-            runtime?.let {
-                result.putString("runtime", it.runtimeLabel)
-                result.putString("resolvedBackend", it.backend.name)
             }
         } catch (error: Throwable) {
             Log.e("VoiceBoxWorker", "Backend operation failed", error)

@@ -16,16 +16,14 @@ GPT_LIBS = {"libc++_shared.so", "libvoicebox_japanese.so", "libnative_decoder_lo
             "libonnxruntime.so", "libonnxruntime4j_jni.so"}
 MING_LIBS = {"libonnxruntime.so", "libming-synthesize.so", "libming-reference.so",
              "libming-ort.so", "libming-gpu-probe.so", "libming-mmla-neon.so", "libming-mmla-bf16.so",
-             "libming-htp.so", "qnn/libonnxruntime-qnn.so", "qnn/libQnnHtp.so",
-             "qnn/libQnnHtpPrepare.so", "qnn/libQnnSystem.so"}
-MING_NOTICES = {"Qualcomm-LICENSE.pdf", "Qualcomm-NOTICE.txt", "ONNXRuntime-LICENSE.txt",
-                "ONNXRuntime-NOTICE.txt", "Khronos-OpenCL-LICENSE.txt", "Ming-THIRD-PARTY.txt",
+             "libming-htp.so"}
+MING_NOTICES = {"ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt", "Khronos-OpenCL-LICENSE.txt", "Ming-THIRD-PARTY.txt",
                 "Voicebox-LICENSE.txt", "pocketfft-LICENSE.txt"}
 QWEN_LIBS = {"cpu/libqwen3_jni.so", "accelerated/libqwen3_jni.so", "accelerated/int8mm/libqwen3_jni.so",
              "libqwen3_cpu_features.so", "libqwen3_checkpoint.so"}
 COSY_LIBS = {"libvoicebox_cosyvoice.so", "libMNN.so", "libMNN_CL.so", "libc++_shared.so",
-             "libonnxruntime.so", "libQnnHtp.so", "libQnnHtpPrepare.so", "libQnnSystem.so", "libQnnHtpV75Stub.so"}
-COSY_NOTICES = {"ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt", "Qualcomm-LICENSE.pdf", "Qualcomm-NOTICE.txt",
+             "libonnxruntime.so", "libcosyvoice_probe.so", "int8mm/libvoicebox_cosyvoice.so"}
+COSY_NOTICES = {"ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt",
                 "cosyvoice.cpp-LICENSE.txt", "ggml-LICENSE.txt", "MNN-LICENSE.txt", "Voicebox-LICENSE.txt"}
 
 
@@ -84,6 +82,10 @@ def verify_package(spec, data):
     with ZipFile(BytesIO(data)) as archive:
         sizes = {entry.filename: entry.file_size for entry in archive.infolist()}
         require(len(sizes) == len(archive.infolist()) and sizes == spec["files"], f"{backend}: file inventory differs")
+        manifest = json.loads(archive.read("bridge.json"))
+        keys = ("id", "contract", "entry", "code", "abi", "minAppVersionCode")
+        require(all(manifest.get(key, 1) == spec.get(key, 1) for key in keys),
+                f"{backend}: embedded bridge metadata differs")
         dsp = set()
         if backend == "gptsovits":
             libs = GPT_LIBS
@@ -103,8 +105,7 @@ def verify_package(spec, data):
         elif backend == "cosyvoice":
             require(abi == "arm64-v8a", "Expected CosyVoice ARM64 package")
             libs = COSY_LIBS
-            dsp = {"libQnnHtpV75Skel.so"}
-            assets = {"assets/models.json"} | {f"licenses/{name}" for name in COSY_NOTICES}
+            assets = {"assets/models.json", "assets/htp.json"} | {f"licenses/{name}" for name in COSY_NOTICES}
             groups = json.loads(archive.read("assets/models.json"))["packs"]
             reference = {"reference.wav", "reference.txt", "prompt.gguf"}
             encoders = {"speech_tokenizer_v3.onnx", "campplus.onnx"}
@@ -113,9 +114,9 @@ def verify_package(spec, data):
                     and not ((reference | encoders) & groups["weights"]["files"].keys())
                     and "model.gguf" in groups["weights"]["files"],
                     "CosyVoice needs separate synthesis weights, reference data and optional encoders")
-            require(spec.get("optionalResourcePacks") == ["encoders"]
+            require(set(spec.get("optionalResourcePacks", [])) == {"encoders", "htp"}
                     and [part["id"] for part in spec.get("initialResourcePacks", [])] == ["encoders"],
-                    "CosyVoice Models should present only the optional reference encoders alongside the bridge")
+                    "CosyVoice must keep the reference encoders and HTP graph optional")
         elif backend == "qwen3":
             require(abi == "arm64-v8a", "Expected Qwen ARM64 package")
             libs = QWEN_LIBS
@@ -124,10 +125,7 @@ def verify_package(spec, data):
                 f"licenses/{name}-LICENSE.txt" for name in ("qwentts", "ggml", "Qwen3-TTS", "VoiceBox")}
         else:
             require(abi == "arm64-v8a", "Expected Ming ARM64 package")
-            stubs = {name for name in sizes if re.fullmatch(r"qnn/libQnnHtpV[0-9]+Stub\.so", name)}
-            require(stubs, "Ming package requires HTP Stub/Skel pairs")
-            libs = MING_LIBS | stubs
-            dsp = {name.replace("Stub.so", "Skel.so") for name in stubs}
+            libs = MING_LIBS
             assets = {"provider-probe.onnx"} | {f"licenses/{name}" for name in MING_NOTICES}
         expected = libs | assets | dsp | {"bridge.json", spec["code"]}
         require(set(sizes) == expected, f"{backend}: unexpected or missing payloads {set(sizes) ^ expected}")
@@ -172,8 +170,9 @@ def main():
                     require(not original.startswith(MODEL_CLASSES), "Host R8 mapped a backend class: " + original)
         native = {Path(n).name for n in app.namelist() if n.startswith("lib/")}
         require(not (native & ((GPT_LIBS - {"libc++_shared.so"}) | {Path(n).name for n in QWEN_LIBS})
-                     or native & ((COSY_LIBS - {"libc++_shared.so"}) | {"libQnnHtpV75Skel.so"})
-                     or native & {"libvoicebox_voxcpm15.so", "libvox_cpu_features.so"} or any(n.startswith(("libming-", "libggml-htp-")) for n in native)),
+                     or native & {Path(n).name for n in COSY_LIBS - {"libc++_shared.so"}}
+                     or native & {"libvoicebox_voxcpm15.so", "libvox_cpu_features.so", "libonnxruntime-qnn.so"}
+                     or any(n.startswith(("libming-", "libggml-htp-", "libQnn")) for n in native)),
                 "Host includes backend native code")
         require(not any(entry.filename.startswith("assets/backend-packages/") for entry in members),
                 "Host bundles bridge packages")

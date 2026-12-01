@@ -1,6 +1,7 @@
 package dev.renakoni.voicebox
 
 import android.content.Context
+import dev.renakoni.voicebox.core.deleteFileTree
 import dev.renakoni.voicebox.core.installSizedModelArchive
 import org.json.JSONObject
 import java.io.File
@@ -14,6 +15,8 @@ internal class SharedRuntimePackage(private val context: Context) {
 
     fun ensureInstalled(checkCancelled: () -> Unit) {
         checkCancelled()
+        context.filesDir.listFiles { file -> file.name.startsWith(".resource-${directory.name}-") }
+            .orEmpty().forEach(::deleteFileTree)
         val complete = files.all { (name, bytes) -> File(directory, name).let { it.isFile && it.length() == bytes } }
         if (complete && receipt.isFile && receipt.readText() == version) return
         if (!complete) {
