@@ -310,8 +310,11 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
         val detail = when {
             downloading -> status.label?.resolve(resources).orEmpty() + (status.percent?.let { " $it%" } ?: "")
             !ready && error != null -> error.resolve(resources)
-            !installed && weightPack != null -> resources.getString(R.string.ming_official_weights_download,
-                Formatter.formatShortFileSize(LocalContext.current, weightPack.remainingBytes))
+            !installed && weightPack != null -> {
+                val label = if (model.ref.backendId == "cosyvoice") R.string.cosyvoice_official_q4_download
+                    else R.string.ming_official_weights_download
+                resources.getString(label, Formatter.formatShortFileSize(LocalContext.current, weightPack.remainingBytes))
+            }
             !installed -> resources.getString(R.string.not_downloaded)
             !ready && qwen -> resources.getString(R.string.install_missing_model_parts, resources.getString(R.string.qwen_audio_codec))
             !ready -> resources.getString(R.string.shared_resources_missing)
