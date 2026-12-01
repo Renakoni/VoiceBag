@@ -56,6 +56,7 @@ internal class CosyHtp(private val context: Context, private val bridge: File, p
     fun pack(): ResourcePack? {
         if (arch <= 0) return null
         val installed = graph.installed
+        if (!installed && backend() == null) return null
         return ResourcePack("htp", "cosyvoice_npu_resources", graph.bytes,
             if (installed) 0L else graph.bytes, installed, emptySet())
     }
@@ -63,6 +64,7 @@ internal class CosyHtp(private val context: Context, private val bridge: File, p
     fun install(context: GenerationContext, progress: (String, Int?) -> Unit) {
         require(arch > 0)
         if (graph.installed) return
+        require(backend() != null) { "CosyVoice NPU runtime is unavailable" }
         val label = UiText("cosyvoice_npu_resources").resolve(this.context.resources)
         installSizedModelArchive(this.context, graph.url, graph.bytes, graph.files, graph.directory,
             context::checkCancelled) { percent -> progress(label, percent) }
