@@ -481,7 +481,7 @@ class VoiceBoxBackendService : Service() {
     private fun downloadOnWorker(target: OfficialDownloadState,
         transfer: (GenerationContext, (UiText, Int?) -> Unit) -> Unit): Boolean {
         val context = GenerationContext()
-        val active = target.copy(requestId = context.requestId, running = true)
+        val active = target.copy(requestId = context.requestId, running = true, percent = 0)
         val accepted = importOnWorker<Unit>(context = context, message = R.string.download_preparing, onComplete = { result ->
             if (officialDownloadState.value.requestId != context.requestId) return@importOnWorker
             val error = result.exceptionOrNull()?.takeUnless {

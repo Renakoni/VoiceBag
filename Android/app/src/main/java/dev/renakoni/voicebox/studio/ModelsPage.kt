@@ -157,16 +157,16 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 6.dp)) {
                 val percent = download.percent
                 val track = colors.outlineVariant.copy(alpha = .6f)
-                if (download.label != null) {
-                    if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
-                        trackColor = track, gapSize = 0.dp)
-                    else LinearProgressIndicator(progress = { percent / 100f },
-                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
-                        trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
-                }
+                if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
+                    trackColor = track, gapSize = 0.dp)
+                else LinearProgressIndicator(progress = { percent / 100f },
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
+                    trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val message = download.label?.resolve(resources).orEmpty()
-                    Text(listOfNotNull(message, percent?.let { "$it%" }).joinToString(" · "), Modifier.weight(1f),
+                    val message = download.label?.resolve(resources)?.let { label ->
+                        listOfNotNull(label, percent?.let { "$it%" }).joinToString(" · ")
+                    }.orEmpty()
+                    Text(message, Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Tabular),
                         color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     StudioButton(vm::cancelOfficialDownload, enabled = !download.cancelRequested, style = StudioButtonStyle.Quiet) {
