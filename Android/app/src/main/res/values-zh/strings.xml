@@ -4,7 +4,6 @@
     <string name="cosyvoice_official_q4_download">官方 Q4 · %1$s</string>
     <string name="cosyvoice_instruction">合成指令</string>
     <string name="cosyvoice_instruction_hint">例如，用轻松一点的语气慢慢念。</string>
-    <string name="shared_runtime_installing">安装共享运行库</string>
     <string name="cosyvoice_npu_resources">NPU 加速资源（按需安装）</string>
     <string name="cosyvoice_clone_encoders">参考克隆编码器（按需安装）</string>
     <string name="cosyvoice_clone_encoders_required">首次克隆此参考音色需要在模型页安装 CosyVoice 参考克隆编码器。</string>

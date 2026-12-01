@@ -157,11 +157,13 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 6.dp)) {
                 val percent = download.percent
                 val track = colors.outlineVariant.copy(alpha = .6f)
-                if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
-                    trackColor = track, gapSize = 0.dp)
-                else LinearProgressIndicator(progress = { percent / 100f },
-                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
-                    trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
+                if (download.label != null) {
+                    if (percent == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
+                        trackColor = track, gapSize = 0.dp)
+                    else LinearProgressIndicator(progress = { percent / 100f },
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
+                        trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val message = download.label?.resolve(resources).orEmpty()
                     Text(listOfNotNull(message, percent?.let { "$it%" }).joinToString(" · "), Modifier.weight(1f),

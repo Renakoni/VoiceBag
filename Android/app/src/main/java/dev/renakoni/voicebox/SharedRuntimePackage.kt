@@ -12,13 +12,13 @@ internal class SharedRuntimePackage(private val context: Context) {
     private val receipt = File(directory, ".voicebag-runtime")
     private val files = catalog.getJSONObject("files").let { names -> names.keys().asSequence().associateWith(names::getLong) }
 
-    fun ensureInstalled(checkCancelled: () -> Unit, progress: (Int) -> Unit) {
+    fun ensureInstalled(checkCancelled: () -> Unit) {
         checkCancelled()
         val complete = files.all { (name, bytes) -> File(directory, name).let { it.isFile && it.length() == bytes } }
         if (complete && receipt.isFile && receipt.readText() == version) return
         if (!complete) {
             installSizedModelArchive(context, catalog.getString("url"), catalog.getLong("bytes"), files, directory,
-                checkCancelled, progress)
+                checkCancelled) {}
         }
         receipt.writeText(version)
     }

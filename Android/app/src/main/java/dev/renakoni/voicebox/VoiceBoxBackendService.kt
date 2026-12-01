@@ -481,7 +481,7 @@ class VoiceBoxBackendService : Service() {
     private fun downloadOnWorker(target: OfficialDownloadState,
         transfer: (GenerationContext, (UiText, Int?) -> Unit) -> Unit): Boolean {
         val context = GenerationContext()
-        val active = target.copy(requestId = context.requestId, running = true, label = UiText(R.string.download_preparing))
+        val active = target.copy(requestId = context.requestId, running = true)
         val accepted = importOnWorker<Unit>(context = context, message = R.string.download_preparing, onComplete = { result ->
             if (officialDownloadState.value.requestId != context.requestId) return@importOnWorker
             val error = result.exceptionOrNull()?.takeUnless {
@@ -503,12 +503,9 @@ class VoiceBoxBackendService : Service() {
             }
             // The model request can be canceled while its app-wide dependency finishes installing.
             val shared = GenerationContext()
-            shared.run {
-                app.sharedRuntime.ensureInstalled(shared::checkCancelled) { percent ->
-                    progress(UiText(R.string.shared_runtime_installing), percent)
-                }
-            }
+            shared.run { app.sharedRuntime.ensureInstalled(shared::checkCancelled) }
             context.checkCancelled()
+            progress(UiText(R.string.download_preparing), null)
             transfer(context, progress)
         }
         if (accepted) officialDownloadState.value = active
