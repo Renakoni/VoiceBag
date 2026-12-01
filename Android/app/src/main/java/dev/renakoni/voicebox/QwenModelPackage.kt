@@ -39,10 +39,12 @@ internal class QwenModelPackage(private val context: Context) {
     }
 
     fun uninstall(part: String) {
+        storageFiles(part).forEach { Files.deleteIfExists(it.toPath()) }
+    }
+
+    fun storageFiles(part: String): List<File> {
         val target = files.getValue(part).target
-        Files.deleteIfExists(target.toPath())
-        Files.deleteIfExists(pins.receipt(target).toPath())
-        Files.deleteIfExists(File(root, ".${target.name}.download").toPath())
+        return listOf(target, pins.receipt(target), File(root, ".${target.name}.download"))
     }
 
     companion object {

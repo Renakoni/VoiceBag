@@ -28,6 +28,11 @@ import java.nio.file.Files
 
 private val presetCacheLock = Mutex()
 
+internal fun clearIdlePresetDownloads(clear: () -> Unit) {
+    check(presetCacheLock.tryLock()) { "A community download is active" }
+    try { clear() } finally { presetCacheLock.unlock() }
+}
+
 internal data class CommunityDownload(
     val percent: Int? = null,
     val archive: CommunityArchive? = null,
@@ -35,7 +40,7 @@ internal data class CommunityDownload(
     val error: UiText? = null,
 ) {
     fun ready(needsWeights: Boolean) =
-        archive != null || preset?.let { !needsWeights || (it.gpt != null && it.sovits != null) } == true
+        archive != null || preset?.let { !needsWeights || (it.gpt?.isFile == true && it.sovits?.isFile == true) } == true
 }
 
 internal class CommunityDownloads(context: Context, private val scope: CoroutineScope, private val session: Lazy<File>) {

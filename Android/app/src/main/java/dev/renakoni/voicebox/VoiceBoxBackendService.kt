@@ -1,6 +1,9 @@
 package dev.renakoni.voicebox
 
 import dev.renakoni.voicebox.core.InstalledBackend
+import dev.renakoni.voicebox.studio.storage.ReviewedFile
+import dev.renakoni.voicebox.studio.storage.removeReviewedFiles
+import dev.renakoni.voicebox.studio.community.clearIdlePresetDownloads
 import dev.renakoni.voicebox.core.GenerationRequestGate
 
 import dev.renakoni.voicebox.core.OfficialDownloadState
@@ -309,8 +312,10 @@ class VoiceBoxBackendService : Service() {
         }
     }
 
-    internal fun removeOfficialWeights(voice: OfficialVoice, onComplete: (Result<Unit>) -> Unit): Boolean =
+    internal fun removeOfficialWeights(voice: OfficialVoice, onComplete: (Result<Unit>) -> Unit,
+        beforeRemove: () -> Unit = {}): Boolean =
         removeOnWorker(OfficialDownloadState(voice = voice.ref), onComplete) {
+            beforeRemove()
             val ref = voice.ref
             if (ref.backendId == QwenModelPackage.BACKEND) {
                 app.qwenModelPackage.uninstall(QwenModelPackage.TALKER)
@@ -323,7 +328,7 @@ class VoiceBoxBackendService : Service() {
             }
             require(ref.backendId == "gptsovits")
             val provider = modelRepository.provider(ref.backendId)
-            require(provider.officialVoices().any { it.ref == ref })
+            require(bundledGptVoices(gptStorageCatalog(this)).any { it.ref == ref } || provider.officialVoices().any { it.ref == ref })
             val root = requireNotNull(getExternalFilesDir(null)).canonicalFile
             val weights = File(root, "CharacterModels/${ref.variant}/${ref.modelId}/tts_models")
             require(weights.parentFile!!.canonicalFile == weights.parentFile)
@@ -425,12 +430,16 @@ class VoiceBoxBackendService : Service() {
         }
     }
 
-    fun removeModelPart(id: String, part: String, onComplete: (Result<Unit>) -> Unit): Boolean {
+    fun removeModelPart(id: String, part: String, onComplete: (Result<Unit>) -> Unit) =
+        removeModelPart(id, part, onComplete, beforeRemove = {})
+
+    internal fun removeModelPart(id: String, part: String, onComplete: (Result<Unit>) -> Unit, beforeRemove: () -> Unit): Boolean {
         val archive = app.bridgePackages.packages.singleOrNull { it.spec.id == id } ?: return false
         val target = if (id == MingModelPackage.BACKEND && part == MingModelPackage.OFFICIAL) {
             OfficialDownloadState(voice = MingModelPackage.modelRef)
         } else OfficialDownloadState(packageId = id)
         return removeOnWorker(target, onComplete) { context ->
+            beforeRemove()
             val provider = modelRepository.provider(id)
             if (part == BRIDGE_PART) {
                 try {
@@ -450,6 +459,11 @@ class VoiceBoxBackendService : Service() {
             }
         }
     }
+
+    internal fun removeStorageFiles(files: List<ReviewedFile>, communityDownloads: Boolean, onComplete: (Result<Unit>) -> Unit) =
+        importOnWorker(onComplete, message = R.string.storage_removing) { _, _ ->
+            if (communityDownloads) clearIdlePresetDownloads { removeReviewedFiles(files) } else removeReviewedFiles(files)
+        }
 
     private fun removeOnWorker(target: OfficialDownloadState, onComplete: (Result<Unit>) -> Unit,
         remove: (GenerationContext) -> Unit): Boolean = importOnWorker(onComplete = { result ->

@@ -32,6 +32,14 @@ internal class MingModelPackage(context: Context) {
     fun modelPacks() = modelParts.map(::pack)
     fun officialPack() = pack(OFFICIAL)
 
+    fun storageFiles(part: String): List<File> {
+        val root = context.getExternalFilesDir(null)?.canonicalFile?.resolve(MODEL_DIRECTORY) ?: return emptyList()
+        return packs.getValue(part).keys.flatMap { name ->
+            val file = File(root, name)
+            listOf(file, File(file.parentFile, ".${file.name}.download"))
+        }
+    }
+
     private fun pack(part: String): ResourcePack {
         val files = packs.getValue(part)
         val target = directory
@@ -52,13 +60,10 @@ internal class MingModelPackage(context: Context) {
     }
 
     fun uninstall(part: String) {
-        val target = context.getExternalFilesDir(null)?.canonicalFile?.resolve(MODEL_DIRECTORY) ?: return
-        val files = packs.getValue(part).keys.map(target::resolve)
+        val files = storageFiles(part)
+        if (files.isEmpty()) return
         check(files.map { it.parentFile!! }.distinct().all { it.canonicalFile == it.absoluteFile })
-        files.forEach { file ->
-            Files.deleteIfExists(file.toPath())
-            Files.deleteIfExists(File(file.parentFile, ".${file.name}.download").toPath())
-        }
+        files.forEach { Files.deleteIfExists(it.toPath()) }
         if (part == HTP) deleteFileTree(File(context.cacheDir, "ming-htp"))
     }
 

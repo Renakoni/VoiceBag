@@ -3,7 +3,6 @@
 package dev.renakoni.voicebox.studio.community
 
 import android.content.res.Resources
-import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -47,7 +46,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -64,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.renakoni.voicebox.R
+import dev.renakoni.voicebox.studio.formatStorageSize
 import dev.renakoni.voicebox.core.community.CommunityVoice
 import dev.renakoni.voicebox.studio.RoundedProgress
 import dev.renakoni.voicebox.studio.SectionLabel
@@ -475,7 +474,6 @@ private fun CommunityVoiceRow(
 private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, modifier: Modifier) {
     val browser = vm.community
     val resources = LocalResources.current
-    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val name = voice.displayName(resources.configuration.locales[0].language)
     val downloads = browser.downloads
@@ -488,7 +486,7 @@ private fun CommunityVoiceDetails(vm: StudioViewModel, voice: CommunityVoice, mo
     val pair = contents?.pairs?.let { it.singleOrNull() ?: it.getOrNull(pairIndex) }
     val enabled = !vm.busy && !vm.fileBusy && vm.canBrowseCommunity
     val importReady = vm.canImportCommunity(voice)
-    val sizeText = Formatter.formatShortFileSize(context, voice.bytes)
+    val sizeText = formatStorageSize(voice.bytes)
     val needsV4Vocoder = importReady && voice.architecture == "v4" &&
         vm.resourcePacks["gptsovits"].orEmpty().any { "v4" in it.variants && !it.installed }
 

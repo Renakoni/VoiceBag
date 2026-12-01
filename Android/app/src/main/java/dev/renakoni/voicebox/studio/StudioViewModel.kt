@@ -1,5 +1,10 @@
 package dev.renakoni.voicebox.studio
 
+import dev.renakoni.voicebox.studio.storage.StorageAction
+import dev.renakoni.voicebox.studio.storage.StorageInventory
+import dev.renakoni.voicebox.studio.storage.StorageItem
+import dev.renakoni.voicebox.studio.storage.StorageSnapshot
+
 import dev.renakoni.voicebox.bridge.OfficialVoice
 import dev.renakoni.voicebox.bridge.ResourcePack
 import dev.renakoni.voicebox.bridge.VoiceImport
@@ -43,6 +48,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -352,7 +358,52 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }.also { bridgeOfferCheck = it }
     }
 
-    internal fun refreshResources() {
+    internal suspend fun measureStorage(): StorageSnapshot {
+        val scan = storageScan()
+        return withContext(Dispatchers.IO) { scan() }
+    }
+
+    internal var storageRevision by mutableIntStateOf(0)
+        private set
+
+    private fun storageScan(): () -> StorageSnapshot {
+        val installed = models
+        val catalog = officialModels
+        val saved = voices
+        val usable = bridgeStates.orEmpty().filterValues { it.usable }.keys
+        return { StorageInventory(app, installed, catalog, saved, usable).scan() }
+    }
+
+    internal fun removeStorage(item: StorageItem) {
+        val backend = service ?: return
+        if (loading || busy || fileBusy || community.downloads.activeId != null) return
+        val complete: (Result<Unit>) -> Unit = { result ->
+            fileBusy = false
+            storageRevision++
+            result.onFailure {
+                Log.w("VoiceStudio", "Storage removal failed", it)
+                notify(UiText(R.string.storage_changed))
+            }
+            refreshResources(warmup = false)
+        }
+        val scan = storageScan()
+        val verify = {
+            val current = scan().items.singleOrNull { it.action == item.action }
+            check(current != null && current.contents.toSet() == item.contents.toSet() &&
+                current.dependents.toSet() == item.dependents.toSet())
+        }
+        fileBusy = true
+        audio.stop()
+        val accepted = when (val action = item.action) {
+            is StorageAction.Pack -> backend.removeModelPart(action.backend, action.part, complete, verify)
+            is StorageAction.Official -> backend.removeOfficialWeights(action.voice, complete, verify)
+            StorageAction.Files, StorageAction.Downloads -> backend.removeStorageFiles(item.contents, action == StorageAction.Downloads, complete)
+            else -> false
+        }
+        if (!accepted) { fileBusy = false; notify(UiText(R.string.engine_busy)) }
+    }
+
+    internal fun refreshResources(warmup: Boolean = true) {
         resourceUpdates?.cancel()
         resourceUpdates = viewModelScope.launch {
             loading = true
@@ -414,7 +465,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 capabilities = data.capabilities
                 if (!canBrowseCommunity) community.close()
                 restoreVoiceSelection()
-                syncDefaults()
+                syncDefaults(warmup)
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 Log.e("VoiceStudio", "Cannot load voices", error)
@@ -825,7 +876,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private fun referenceLanguage(voice: StudioVoice) = if (voice.model.backendId == QwenModelPackage.BACKEND) ""
         else ReferenceLanguage.resolve(voice.referenceLanguage, voice.transcript)
 
-    private fun syncDefaults() {
+    private fun syncDefaults(warmup: Boolean = true) {
         if (busy) return
         val backendService = service ?: return
         val voice = selectedVoice
@@ -840,7 +891,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
         backendService.setActiveDefaults(ActiveDefaults(backend, model.ref, creationSettings.outputLanguage.takeIf { creationSettings.usesOutputLanguage }.orEmpty(), voice.audioPath,
             voice.transcript, promptLanguage = referenceLanguage(voice),
-            options = options, auxiliaryReferenceAudioPaths = auxiliaryPaths), warmupEnabled)
+            options = options, auxiliaryReferenceAudioPaths = auxiliaryPaths), warmupEnabled && warmup)
     }
 
     fun importRuntimePackage(uri: Uri) {

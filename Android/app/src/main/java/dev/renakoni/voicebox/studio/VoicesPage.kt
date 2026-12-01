@@ -1,6 +1,5 @@
 package dev.renakoni.voicebox.studio
 
-import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -29,7 +28,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -229,7 +227,7 @@ private fun MingOfficialVoiceRow(vm: StudioViewModel, pack: ResourcePack, voice:
             downloading -> weightTitle + (status.percent?.let { " · $it%" } ?: "")
             !installed && error != null -> error.resolve(resources)
             !installed -> resources.getString(R.string.ming_official_weights_download,
-                Formatter.formatShortFileSize(LocalContext.current, pack.downloadBytes))
+                formatStorageSize(pack.downloadBytes))
             voice == null && !vm.modelPreview -> resources.getString(R.string.shared_resources_missing)
             selected -> resources.getString(R.string.selected)
             else -> null
@@ -310,7 +308,7 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
             downloading -> status.label?.resolve(resources).orEmpty() + (status.percent?.let { " $it%" } ?: "")
             !ready && error != null -> error.resolve(resources)
             !installed && weightPack != null -> resources.getString(R.string.ming_official_weights_download,
-                Formatter.formatShortFileSize(LocalContext.current, weightPack.remainingBytes))
+                formatStorageSize(weightPack.remainingBytes))
             !installed -> resources.getString(R.string.not_downloaded)
             !ready && qwen -> resources.getString(R.string.install_missing_model_parts, resources.getString(R.string.qwen_audio_codec))
             !ready -> resources.getString(R.string.shared_resources_missing)

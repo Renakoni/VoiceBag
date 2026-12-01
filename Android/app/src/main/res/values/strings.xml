@@ -37,13 +37,13 @@
     <string name="vocoder_converting">Converting the vocoder</string>
     <string name="download_verified">Verification complete. Converting model</string>
     <string name="model_incomplete">The model files are incomplete. Download the model again.</string>
-    <string name="reference_size_limit">Select a reference audio file no larger than 32 MB.</string>
+    <string name="reference_size_limit">Select a reference audio file no larger than 33.55 MB.</string>
     <string name="resource_root_failed">Could not create the app resources folder.</string>
     <string name="resource_staging_failed">Could not create a temporary folder for the import.</string>
     <string name="resource_invalid_path">All files in the package must be under RuntimeAssets/ and have valid paths.</string>
     <string name="resource_duplicate_files">The package contains duplicate files or too many entries.</string>
     <string name="resource_directory_failed">Could not create the resource folder.</string>
-    <string name="resource_extraction_limit">The extracted package exceeds the 4 GiB limit.</string>
+    <string name="resource_extraction_limit">The extracted package exceeds the 4.29 GB limit.</string>
     <string name="resource_missing_files">The package is missing files: %1$s</string>
     <string name="voice_version_unsupported">This voice model version is not supported.</string>
     <string name="voice_directory_invalid">The voice model folder is invalid.</string>
@@ -51,7 +51,7 @@
     <string name="voice_name_length">Enter a voice name between 1 and 80 characters long.</string>
     <string name="reference_required">Select reference audio and enter its transcript.</string>
     <string name="transcript_required">Enter the words spoken in the reference audio.</string>
-    <string name="reference_file_invalid">Select a valid reference audio file no larger than 32 MB.</string>
+    <string name="reference_file_invalid">Select a valid reference audio file no larger than 33.55 MB.</string>
     <string name="reference_extension_missing">The reference audio file needs a valid file extension.</string>
     <string name="model_directory_failed">Could not create the model folder.</string>
     <string name="reading_gpt">Reading GPT weights</string>
@@ -62,7 +62,7 @@
     <string name="converting_weights">Converting weights %1$d/%2$d</string>
     <string name="installing_optimized_model">Installing the optimized model</string>
     <string name="saving_reference">Saving voice reference</string>
-    <string name="checkpoint_size_limit">Each weight file must be no larger than 2 GB. Select exported model weights.</string>
+    <string name="checkpoint_size_limit">Each weight file must be no larger than 2.15 GB. Select exported model weights.</string>
     <string name="checkpoint_empty">The weight file is empty or damaged.</string>
     <string name="checkpoint_zip_required">Select a .ckpt or .pth weight file in PyTorch ZIP format.</string>
     <string name="checkpoint_format_unsupported">This weight file format is not supported.</string>

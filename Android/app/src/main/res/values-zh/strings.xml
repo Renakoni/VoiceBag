@@ -37,13 +37,13 @@
     <string name="vocoder_converting">正在转换声码器</string>
     <string name="download_verified">校验完成，正在转换</string>
     <string name="model_incomplete">模型文件不完整，请重新下载。</string>
-    <string name="reference_size_limit">请选择不超过 32 MB 的参考音频。</string>
+    <string name="reference_size_limit">请选择不超过 33.55 MB 的参考音频。</string>
     <string name="resource_root_failed">无法创建应用资源目录。</string>
     <string name="resource_staging_failed">无法创建资源导入临时目录。</string>
     <string name="resource_invalid_path">资源包内的所有文件必须位于 RuntimeAssets/ 目录下，且路径必须有效。</string>
     <string name="resource_duplicate_files">资源包文件重复或数量过多。</string>
     <string name="resource_directory_failed">无法创建资源目录。</string>
-    <string name="resource_extraction_limit">资源包解压内容超过 4 GiB 限制。</string>
+    <string name="resource_extraction_limit">资源包解压内容超过 4.29 GB 限制。</string>
     <string name="resource_missing_files">资源包缺少文件：%1$s</string>
     <string name="voice_version_unsupported">不支持此音色版本。</string>
     <string name="voice_directory_invalid">无效的音色目录。</string>
@@ -51,7 +51,7 @@
     <string name="voice_name_length">请填写 1 至 80 字的音色名称。</string>
     <string name="reference_required">请选择参考音频并填写原文。</string>
     <string name="transcript_required">请填写参考音频对应的原文。</string>
-    <string name="reference_file_invalid">请选择有效的参考音频，文件不能超过 32 MB。</string>
+    <string name="reference_file_invalid">请选择有效的参考音频，文件不能超过 33.55 MB。</string>
     <string name="reference_extension_missing">参考音频缺少有效的文件扩展名。</string>
     <string name="model_directory_failed">无法创建模型目录。</string>
     <string name="reading_gpt">读取 GPT 权重</string>
@@ -62,7 +62,7 @@
     <string name="converting_weights">转换权重 %1$d/%2$d</string>
     <string name="installing_optimized_model">安装优化模型</string>
     <string name="saving_reference">保存音色参考</string>
-    <string name="checkpoint_size_limit">单个权重文件不能超过 2 GB。请选择导出的模型权重。</string>
+    <string name="checkpoint_size_limit">单个权重文件不能超过 2.15 GB。请选择导出的模型权重。</string>
     <string name="checkpoint_empty">权重文件为空或已损坏。</string>
     <string name="checkpoint_zip_required">请选择 PyTorch ZIP 格式的 .ckpt / .pth 权重。</string>
     <string name="checkpoint_format_unsupported">不支持此权重文件格式。</string>

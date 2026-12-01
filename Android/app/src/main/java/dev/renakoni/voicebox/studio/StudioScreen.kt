@@ -8,6 +8,7 @@ import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.requiresPairedReference
 import dev.renakoni.voicebox.studio.community.CommunityReferenceInput
 import dev.renakoni.voicebox.studio.community.CommunityVoicesPage
+import dev.renakoni.voicebox.studio.storage.StoragePage
 import kotlinx.coroutines.delay
 
 import androidx.activity.compose.BackHandler
@@ -61,7 +62,7 @@ internal enum class StudioTab(val label: Int) : StudioDestination {
 }
 
 private enum class StudioDetail : StudioDestination {
-    PICKER, VOICE_EDITOR, CHECKPOINT_EDITOR, COMMUNITY, ABOUT,
+    PICKER, VOICE_EDITOR, CHECKPOINT_EDITOR, COMMUNITY, ABOUT, STORAGE,
 }
 
 private data class StudioPage(
@@ -84,8 +85,10 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
     }
     val appUpdate: AppUpdateViewModel = viewModel()
     var showingAbout by rememberSaveable { mutableStateOf(false) }
+    var showingStorage by rememberSaveable { mutableStateOf(false) }
     val closeAbout = { showingAbout = false; vm.tab = StudioTab.SETTINGS }
     val page = when {
+        showingStorage -> StudioPage(StudioDetail.STORAGE)
         showingAbout -> StudioPage(StudioDetail.ABOUT)
         vm.checkpointDraft != null -> StudioPage(StudioDetail.CHECKPOINT_EDITOR, checkpoint = vm.checkpointDraft)
         vm.draft != null -> StudioPage(StudioDetail.VOICE_EDITOR, voice = vm.draft)
@@ -96,7 +99,8 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
     val notice = vm.notice?.resolve(resources)
     LaunchedEffect(vm.notice, notice) { notice?.let { snackbar.showSnackbar(it); vm.clearNotice() } }
     BackHandler(page.destination != StudioTab.CREATE) {
-        if (showingAbout) closeAbout()
+        if (showingStorage) showingStorage = false
+        else if (showingAbout) closeAbout()
         else if (vm.recordingMs != null) vm.cancelReferenceRecording()
         else if (vm.checkpointDraft != null) vm.closeCheckpointImport()
         else if (vm.draft != null) vm.closeEditor()
@@ -159,7 +163,12 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
                     StudioDetail.PICKER -> VoicePickerPage(vm, Modifier.fillMaxWidth())
                     StudioTab.CREATE -> CreatePage(vm, saveAudio, shareAudio, sendQqAudio, pickRuntimePackage, Modifier.fillMaxWidth())
                     StudioTab.VOICES -> VoicesPage(vm, Modifier.fillMaxWidth())
-                    StudioTab.SETTINGS -> SettingsPage(vm, { showingAbout = true }, { openLink(PROJECT_URL) }, Modifier.fillMaxWidth())
+                    StudioTab.SETTINGS -> SettingsPage(vm, { showingAbout = true }, { openLink(PROJECT_URL) },
+                        { showingStorage = true }, Modifier.fillMaxWidth())
+                    StudioDetail.STORAGE -> StoragePage(vm, { showingStorage = false }, {
+                        showingStorage = false
+                        vm.tab = StudioTab.VOICES
+                    })
                     StudioTab.MODELS -> ModelsPage(vm, Modifier.fillMaxWidth())
                     StudioDetail.ABOUT -> AboutPage(closeAbout, appUpdate::open, openLink, Modifier.fillMaxWidth())
                 }

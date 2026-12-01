@@ -1,0 +1,230 @@
+package dev.renakoni.voicebox.studio.storage
+
+import dev.renakoni.voicebox.MingModelPackage
+import dev.renakoni.voicebox.QwenModelPackage
+import dev.renakoni.voicebox.R
+import dev.renakoni.voicebox.VoiceBoxApplication
+import dev.renakoni.voicebox.VoiceBoxBackendService
+import dev.renakoni.voicebox.bundledGptVoices
+import dev.renakoni.voicebox.gptStorageCatalog
+import dev.renakoni.voicebox.bridge.CharacterModel
+import dev.renakoni.voicebox.bridge.ModelRef
+import dev.renakoni.voicebox.bridge.OfficialVoice
+import dev.renakoni.voicebox.core.fileStamp
+import dev.renakoni.voicebox.studio.StudioVoice
+import dev.renakoni.voicebox.studio.displayName
+import org.json.JSONObject
+import java.io.File
+
+internal enum class StorageGroup(val title: Int, val detail: Int) {
+    MODELS(R.string.storage_models, R.string.storage_models_detail),
+    BRIDGES(R.string.storage_bridges, R.string.storage_bridges_detail),
+    SHARED(R.string.storage_shared, R.string.storage_shared_detail),
+    VOICES(R.string.storage_voices, R.string.storage_voices_detail),
+    AUDIO(R.string.storage_audio, R.string.storage_audio_detail),
+    CACHE(R.string.storage_cache, R.string.storage_cache_detail),
+    INSTALL(R.string.storage_install, R.string.storage_install_detail),
+}
+
+internal sealed interface StorageAction {
+    data class Pack(val backend: String, val part: String) : StorageAction
+    data class Official(val voice: OfficialVoice) : StorageAction
+    data object Files : StorageAction
+    data object Downloads : StorageAction
+    data object Voices : StorageAction
+}
+
+internal data class StorageItem(
+    val group: StorageGroup, val name: String, val detail: String,
+    val bytes: Long, val contents: List<ReviewedFile>, val action: StorageAction?,
+    val dependents: List<String> = emptyList(),
+) {
+    val removalBytes get() = contents.sumOf { it.target.bytes }
+}
+
+internal data class StorageSnapshot(val items: List<StorageItem>) {
+    val total = items.sumOf { it.bytes }
+    val cache = items.filter { it.group == StorageGroup.CACHE }
+}
+
+internal class StorageInventory(
+    private val app: VoiceBoxApplication, models: List<CharacterModel>,
+    private val catalog: List<OfficialVoice>, private val voices: List<StudioVoice>,
+    private val usable: Set<String>,
+) {
+    private val external = app.getExternalFilesDir(null)?.canonicalFile
+    private val privateRoot = app.noBackupFilesDir.canonicalFile
+    private val filesRoot = app.filesDir.canonicalFile
+    private val cache = app.cacheDir.canonicalFile
+    private val codeCache = app.codeCacheDir.canonicalFile
+    private val modelNames = models.associate { it.ref to it.displayName }.toMutableMap()
+    private val claimed = mutableSetOf<File>()
+    private val items = mutableListOf<StorageItem>()
+    private fun text(id: Int) = app.getString(id)
+
+    fun scan(): StorageSnapshot {
+        rebuildableCache(external, cache, codeCache).forEach { (title, files) ->
+            record(StorageGroup.CACHE, text(title), "", files, StorageAction.Files)
+        }
+        val modelCatalog = gptStorageCatalog(app)
+        external?.let { root ->
+            characterModels(root, modelCatalog)
+            gptResources(root, modelCatalog)
+            val lora = File(root, ".gpt-packages/lora-base")
+            for (variant in safeChildren(lora)) {
+                for (file in safeChildren(variant).filter { it.name in setOf("s2Gv4.pth", "s2Gv5turbo.pth") }) {
+                    add(StorageGroup.INSTALL, file.name, listOf(file), text(R.string.storage_lora), StorageAction.Files)
+                }
+            }
+            val output = File(root, "GeneratedAudio")
+            for (file in safeChildren(output)) {
+                if (file.extension.equals("wav", true) && MeasuredFile.read(file) != null)
+                    add(StorageGroup.AUDIO, file.name, listOf(file), text(R.string.storage_audio_file), StorageAction.Files)
+            }
+            val offline = File(root, "VoiceBoxImports")
+            for (entry in safeChildren(offline)) {
+                add(StorageGroup.INSTALL, entry.name, listOf(entry), text(R.string.storage_offline))
+            }
+            add(StorageGroup.INSTALL, text(R.string.storage_support), listOf(File(root, ".gpt-packages"), File(root, "RuntimeAssets")))
+        }
+        otherModels()
+        val bridges = app.bridgePackages.packages
+        for (archive in bridges) {
+            val id = archive.spec.id
+            val files = safeChildren(File(privateRoot, "model-runtimes/$id")).filterNot { it.name == ".lock" }
+            add(StorageGroup.BRIDGES, archive.spec.displayName, files, text(R.string.storage_bridges_detail),
+                StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), refs(id))
+        }
+        add(StorageGroup.SHARED, "Qualcomm QNN", listOf(File(filesRoot, "QualcommRuntime")),
+            text(R.string.storage_qnn), models = refs("voxcpm15") + refs("gptsovits"))
+        val recordings = File(filesRoot, "studio_references")
+        voices.filterNot { it.builtIn }.groupBy { it.audioPath }.forEach { (path, users) ->
+            val file = File(path)
+            if (file.parentFile == recordings) add(StorageGroup.VOICES, users.joinToString(", ") { it.name },
+                listOf(file), text(R.string.storage_clone_voice))
+        }
+        add(StorageGroup.VOICES, text(R.string.storage_references), listOf(recordings))
+        add(StorageGroup.VOICES, text(R.string.storage_avatars), listOf(File(filesRoot, "studio_avatars")))
+        add(StorageGroup.VOICES, text(R.string.storage_community_refs), listOf(File(privateRoot, "community-references")))
+        add(StorageGroup.INSTALL, text(R.string.storage_community_files), listOf(File(privateRoot, "community-downloads")),
+            text(R.string.storage_community_detail), StorageAction.Downloads)
+        add(StorageGroup.INSTALL, text(R.string.storage_staged), listOf(File(privateRoot, "community-import")))
+        return StorageSnapshot(items.sortedByDescending { it.bytes })
+    }
+
+    private fun refs(backend: String) = (modelNames.keys + voices.map { it.model }).filter { it.backendId == backend }.toSet()
+
+    private fun characterModels(root: File, manifest: JSONObject) {
+        val official = (bundledGptVoices(manifest) + catalog).associateBy { it.ref }
+        for (variant in listOf("v2", "v2Pro", "v2ProPlus", "v4", "v5turbo")) {
+            for (dir in safeChildren(File(root, "CharacterModels/$variant")).filterNot { it.name.startsWith('.') }) {
+                val ref = ModelRef("gptsovits", variant, dir.name)
+                val voice = official[ref]
+                val weights = File(dir, "tts_models")
+                val name = voice?.displayName(app.resources) ?: modelNames[ref] ?: voices.firstOrNull { it.model == ref }?.name
+                    ?: dir.name
+                if (attributes(weights)?.isDirectory == true) modelNames[ref] = name
+                val action = if (voice != null) StorageAction.Official(voice) else StorageAction.Voices
+                add(StorageGroup.MODELS, name, listOf(weights),
+                    "GPT-SoVITS · $variant · " + text(if (voice != null) R.string.storage_official else R.string.storage_imported),
+                    action, setOf(ref))
+                add(StorageGroup.VOICES, name, safeChildren(dir).filter { it != weights }, text(R.string.storage_character_reference))
+            }
+        }
+    }
+
+    private fun gptResources(root: File, manifest: JSONObject) {
+        val runtime = File(root, "RuntimeAssets")
+        val work = File(root, ".gpt-packages")
+        val outputs = app.assets.open("gpt-resources/official-runtime/resources.lock.json").bufferedReader()
+            .use { JSONObject(it.readText()).getJSONObject("outputs").keys().asSequence().toList() }
+        val common = manifest.getJSONArray("runtime").let { rows ->
+            List(rows.length()) { File(runtime, rows.getJSONObject(it).getString("path")) }
+        } + manifest.getJSONArray("languageFrontends").let { rows ->
+            List(rows.length()) { rows.getJSONObject(it).getString("path") }.map { name ->
+                if (name.startsWith("pos-")) File(runtime, "language_frontends/english/$name") else File(work, "languages/$name")
+            }
+        }
+        val parts = mapOf("common" to R.string.pack_gpt_common, "v4-vocoder" to R.string.pack_gpt_v4_vocoder,
+            "v5-vocoder" to R.string.pack_gpt_vocoder)
+        for ((id, title) in parts) {
+            val downloads = when (id) {
+                "common" -> common
+                "v4-vocoder" -> listOf(File(work, "v4-vocoder.pth"))
+                else -> listOf(File(work, "vocoder.pth"))
+            }
+            val managed = downloads + outputs.filter { path ->
+                val prefix = path.substringBefore('/')
+                (if (prefix in parts) prefix else "common") == id
+            }.map { File(runtime, it) }
+            val extra = when (id) {
+                "common" -> listOf(File(runtime, "chinese-hubert-base/chinese-hubert-base_weights.bin"),
+                    File(runtime, "chinese-hubert-base/.chinese-hubert-base_weights.bin.tmp"),
+                    File(work, "derived/RuntimeAssets/chinese-hubert-base/chinese-hubert-base_weights.bin.stamp"),
+                    File(root, "ReferenceAudioCache"), File(work, "prepare/language_frontends/english/external"),
+                    File(work, "prepare/language_frontends/japanese"))
+                "v4-vocoder" -> listOf(File(work, id))
+                else -> listOf(File(work, "vocoder"))
+            }
+            val files = managed + managed.map { File(work, "receipts/${it.relativeTo(root).path}.lock") } +
+                downloads.map { File(it.parentFile, ".${it.name}.download") } + extra
+            val affected = refs("gptsovits").filter { id == "common" || it.variant == if (id == "v4-vocoder") "v4" else "v5turbo" }.toSet()
+            add(StorageGroup.SHARED, text(title), files, "GPT-SoVITS",
+                if ("gptsovits" in usable) StorageAction.Pack("gptsovits", id) else null, affected)
+        }
+    }
+
+    private fun otherModels() {
+        val ming = app.mingModelPackage
+        val ref = MingModelPackage.modelRef
+        for (part in listOf(MingModelPackage.OFFICIAL) + ming.modelParts) {
+            val official = part == MingModelPackage.OFFICIAL
+            val extra = if (part == MingModelPackage.HTP) listOf(File(cache, "ming-htp")) else emptyList()
+            add(if (official) StorageGroup.MODELS else StorageGroup.SHARED, text(MingModelPackage.partTitle(part)),
+                ming.storageFiles(part) + extra, "Ming-TTS", StorageAction.Pack(ref.backendId, part), setOf(ref))
+        }
+        val qwen = "qwen3"
+        for (dir in safeChildren(File(privateRoot, "qwen3-voices")).filterNot { it.name.startsWith('.') }) {
+            val model = ModelRef(qwen, "Q4_K_M", dir.name)
+            val name = modelNames[model] ?: voices.firstOrNull { it.model == model }?.name ?: dir.name
+            if (attributes(File(dir, "talker.gguf"))?.isRegularFile == true) modelNames[model] = name
+            add(StorageGroup.MODELS, name, listOf(dir), "Qwen3-TTS · " + text(R.string.storage_imported), StorageAction.Voices, setOf(model))
+        }
+        val talker = ModelRef(qwen, "Q4_K_M", "qwen3-tts-0.6b-base")
+        add(StorageGroup.MODELS, "Qwen3-TTS 0.6B", app.qwenModelPackage.storageFiles(QwenModelPackage.TALKER),
+            text(R.string.storage_official), StorageAction.Pack(qwen, QwenModelPackage.TALKER), setOf(talker))
+        add(StorageGroup.SHARED, text(R.string.qwen_audio_codec), app.qwenModelPackage.storageFiles(QwenModelPackage.CODEC),
+            "Qwen3-TTS", StorageAction.Pack(qwen, QwenModelPackage.CODEC), refs(qwen))
+        val vox = "voxcpm15"
+        val root = File(privateRoot, "voxcpm15-models")
+        val model = ModelRef(vox, "Q8_0", "default")
+        add(StorageGroup.MODELS, "VoxCPM 1.5", listOf(File(root, "official")), text(R.string.storage_official),
+            catalog.find { it.ref == model }?.let { StorageAction.Official(it) }, setOf(model))
+        add(StorageGroup.SHARED, text(R.string.voxcpm_basic_resources),
+            listOf("basic", "htp", "qnn").map { File(root, it) } + File(codeCache, "voxcpm15"), "VoxCPM 1.5",
+            if (vox in usable) StorageAction.Pack(vox, "basic") else null, refs(vox))
+    }
+
+    private fun add(group: StorageGroup, name: String, roots: List<File>, detail: String = "",
+        action: StorageAction? = null, models: Set<ModelRef> = emptySet()) {
+        val files = mutableMapOf<File, ReviewedFile>()
+        fun visit(file: File) {
+            if (file != file.canonicalFile) return
+            val attrs = attributes(file) ?: return
+            if (attrs.isDirectory) safeChildren(file).forEach(::visit)
+            else if (attrs.isRegularFile) files[file] = ReviewedFile(MeasuredFile(file, attrs.size(), attrs.fileStamp()))
+        }
+        roots.forEach(::visit)
+        record(group, name, detail, files.values.toList(), action, models)
+    }
+
+    private fun record(group: StorageGroup, name: String, detail: String, files: List<ReviewedFile>,
+        action: StorageAction?, models: Set<ModelRef> = emptySet()) {
+        val bytes = files.filter { claimed.add(it.target.file) }.sumOf { it.target.bytes }
+        if (bytes == 0L) return
+        val consumers = if (group == StorageGroup.MODELS) emptyList() else models.mapNotNull(modelNames::get)
+        val affected = (consumers + voices.filter { it.model in models }.map { it.name }).distinct()
+        items += StorageItem(group, name, detail, bytes, files, action, affected)
+        if (group == StorageGroup.MODELS) for (ref in models) modelNames.putIfAbsent(ref, name)
+    }
+}

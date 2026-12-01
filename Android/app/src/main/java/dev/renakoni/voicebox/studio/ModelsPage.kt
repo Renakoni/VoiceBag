@@ -1,6 +1,5 @@
 package dev.renakoni.voicebox.studio
 
-import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -116,7 +115,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
         unsupported || states == null || download?.running == true -> null
         hasUpdate -> stringResource(R.string.model_update_available)
         complete -> stringResource(R.string.backend_installed)
-        expanded && remaining > 0 -> stringResource(R.string.model_remaining, Formatter.formatShortFileSize(context, remaining))
+        expanded && remaining > 0 -> stringResource(R.string.model_remaining, formatStorageSize(remaining))
         else -> stringResource(R.string.model_parts_ready, ready, total)
     }
     val chevron by animateFloatAsState(if (expanded) 180f else 0f, tween(220), label = "chevron")
@@ -226,7 +225,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                 modifier = actionModifier) {
                 Icon(painterResource(R.drawable.ic_model_download), null, Modifier.size(16.dp))
                 Text(stringResource(R.string.model_download_all))
-                if (remaining > 0) Text(Formatter.formatShortFileSize(context, remaining),
+                if (remaining > 0) Text(formatStorageSize(remaining),
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = Tabular),
                     color = LocalContentColor.current.copy(alpha = .62f))
             }
@@ -262,7 +261,7 @@ private fun ModelPart(title: String, bytes: Long, state: ModelPartState, enabled
         val muted = colors.onSurface.copy(alpha = .55f)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, color = if (state == ModelPartState.MISSING) muted else colors.onSurface)
-            if (bytes > 0) Text(Formatter.formatShortFileSize(LocalContext.current, bytes),
+            if (bytes > 0) Text(formatStorageSize(bytes),
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = Tabular),
                 color = if (state == ModelPartState.MISSING) muted else colors.onSurfaceVariant)
         }
