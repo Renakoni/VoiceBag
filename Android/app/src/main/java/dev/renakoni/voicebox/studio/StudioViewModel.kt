@@ -515,8 +515,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun beginVoice(voice: StudioVoice? = null) {
         if (busy || fileBusy) return
         editorError = null
-        draft = if (voice == null) VoiceDraft(modelRef = selectedVoice?.model?.takeIf(::acceptsReference) ?: cloneModels.firstOrNull()?.ref)
-        else VoiceDraft(voice.id, voice.name, voice.model,
+        draft = if (voice == null) {
+            val candidates = cloneModels
+            val base = candidates.firstOrNull { it.ref == selectedVoice?.model } ?: candidates.firstOrNull()
+            VoiceDraft(modelRef = base?.ref)
+        } else VoiceDraft(voice.id, voice.name, voice.model,
             voice.audioPath, voice.audioName, voice.transcript, voice.durationMs, voice.referenceLanguage, voice.avatarPath,
             communityPreset = voice.communityPreset)
     }

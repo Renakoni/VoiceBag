@@ -1,0 +1,35 @@
+diff --git a/common/gguf_parser.cpp b/common/gguf_parser.cpp
+--- a/common/gguf_parser.cpp
++++ b/common/gguf_parser.cpp
+@@ -382,6 +382,7 @@
+ 
+     // Validate offsets and compute data size
+     {
++        const size_t available = size - data_start;
+         size_t expected_offset = 0;
+         for (size_t i = 0; i < info.size(); ++i)
+         {
+@@ -392,6 +393,11 @@
+                 return false;
+             }
+             size_t tensor_bytes = ggml_nbytes(&info[i].t);
++            if (expected_offset > available || tensor_bytes > available - expected_offset)
++            {
++                LOG_ERROR("tensor '{}' extends past the data section", info[i].t.name);
++                return false;
++            }
+             expected_offset += pad(tensor_bytes, alignment);
+         }
+     }
+diff --git a/src/cosyvoice-prompt.cpp b/src/cosyvoice-prompt.cpp
+--- a/src/cosyvoice-prompt.cpp
++++ b/src/cosyvoice-prompt.cpp
+@@ -63,7 +63,7 @@
+ {
+     gguf_parser parser;
+     gguf_loader gguf(parser, data, size);
+-    if (!gguf) return nullptr;
++    if (!gguf.ggml_ctx) return nullptr;
+ 
+     auto feat = ggml_get_tensor(gguf, "feat");
+     auto embedding = ggml_get_tensor(gguf, "embedding");

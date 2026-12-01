@@ -1,8 +1,8 @@
 """Build the CosyVoice Bridge, Release assets and offline-installable VoiceBoxImports.
 
-The experiment must have its pinned .work C++ checkouts, MNN headers and APK
-runtime libraries. Pass the standalone app's models directory as --models.
-The generated catalogs can also be used with release-hosted copies of the files.
+The prepared source must have its pinned .work C++ checkouts, MNN headers and
+runtime libraries. Use --model-catalog for a runtime-only release or --models
+to package the model data as well.
 """
 
 import argparse
@@ -22,14 +22,14 @@ ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
 RELEASE_BASE = "https://github.com/Renakoni/VoiceBag/releases/download"
-RUNTIME_VERSION = 2
+RUNTIME_VERSION = 3
 RUNTIME_TAG = f"cosyvoice-runtime-v{RUNTIME_VERSION}"
 MODELS_TAG = "cosyvoice-models-v1"
 COSY_REVISION = "81ce60cd682ff44b8ab4a9226c097b4aff64d1f6"
 GGML_REVISION = "d9fe7bff3d2bf4d077e25c654486d02c321734aa"
 RUNTIMES = (
     "libc++_shared.so", "libMNN.so", "libMNN_CL.so", "libonnxruntime.so",
-    "libQnnHtp.so", "libQnnHtpPrepare.so", "libQnnSystem.so", "libQnnHtpV75Stub.so", "libQnnHtpV75Skel.so",
+    "libQnnHtp.so", "libQnnSystem.so", "libQnnHtpV75Stub.so", "libQnnHtpV75Skel.so",
 )
 MODELS = {
     "weights": (
@@ -94,9 +94,7 @@ def tracked_sources(checkout, prefix):
 
 def stage_releases(args, imports, catalog, models, archive, model_catalog, sources):
     runtime = release_directory(args.output, args.release_url)
-    data = release_directory(args.output, args.models_url)
-    for path in (runtime, data):
-        path.mkdir(parents=True, exist_ok=True)
+    runtime.mkdir(parents=True, exist_ok=True)
 
     shutil.copyfile(archive, runtime / archive.name)
     shutil.copyfile(catalog, runtime / catalog.name)
@@ -112,6 +110,11 @@ def stage_releases(args, imports, catalog, models, archive, model_catalog, sourc
     source_files.update(tracked_sources(work / "ggml", "ggml"))
     zip_files(runtime / f"{runtime.name}-sources.zip", source_files)
 
+    if args.models is None:
+        print(f"Release assets: {runtime}")
+        return
+    data = release_directory(args.output, args.models_url)
+    data.mkdir(parents=True, exist_ok=True)
     for pack in models["packs"].values():
         for asset in pack["files"].values():
             name = asset["url"].rsplit("/", 1)[-1]
@@ -176,7 +179,9 @@ def main():
     parser.add_argument("--source", required=True, type=Path, help="Prepared cosyvoice-android directory")
     parser.add_argument("--ort-include", required=True, type=Path)
     parser.add_argument("--licenses", required=True, type=Path, help="ONNX Runtime and Qualcomm license directory")
-    parser.add_argument("--models", required=True, type=Path)
+    model_input = parser.add_mutually_exclusive_group(required=True)
+    model_input.add_argument("--models", type=Path, help="Model files to package")
+    model_input.add_argument("--model-catalog", type=Path, help="Published model catalog to reuse")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--catalog", type=Path)
     parser.add_argument("--cmake", default="cmake")
@@ -184,19 +189,26 @@ def main():
     parser.add_argument("--release-url", default=f"{RELEASE_BASE}/{RUNTIME_TAG}")
     parser.add_argument("--models-url", default=f"{RELEASE_BASE}/{MODELS_TAG}")
     args = parser.parse_args()
-    for name in ("source", "ort_include", "licenses", "models", "output", "sdk"):
+    for name in ("source", "ort_include", "licenses", "output", "sdk"):
         setattr(args, name, getattr(args, name).resolve())
     release_directory(args.output, args.release_url)
-    release_directory(args.output, args.models_url)
+    if args.models is not None:
+        args.models = args.models.resolve()
+        release_directory(args.output, args.models_url)
 
     native, runtime, llvm = prepare_native(args)
     run(ANDROID / "gradlew.bat", "-p", ANDROID, ":model:cosyvoice:bundleReleaseAar")
     adapter = ROOT / "build/intermediates/aar_main_jar/release/syncReleaseLibJars/classes.jar"
     imports = args.output / "VoiceBoxImports"
     imports.mkdir(parents=True, exist_ok=True)
-    models = stage_models(args, imports)
     model_catalog = args.output / "cosyvoice-models.json"
-    model_catalog.write_bytes(json_bytes(models))
+    if args.model_catalog is None:
+        models = stage_models(args, imports)
+        model_catalog.write_bytes(json_bytes(models))
+    else:
+        published_catalog = args.model_catalog.read_bytes()
+        models = json.loads(published_catalog)
+        model_catalog.write_bytes(published_catalog)
 
     source_digest = hashlib.sha256()
     sources = [ROOT / "build.gradle.kts", ROOT / "build_package.py"]

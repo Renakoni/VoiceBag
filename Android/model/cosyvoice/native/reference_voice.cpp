@@ -5,8 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <fstream>
-#include <iterator>
 #include <numbers>
 #include <numeric>
 #include <span>
@@ -59,22 +57,13 @@ std::vector<float> resample(std::span<const float> input, int input_hz, int outp
 }  // namespace
 
 ReferenceVoice extract_reference_voice(const std::filesystem::path &tokenizer, const std::filesystem::path &speaker,
-                                       const std::filesystem::path &wave, const std::filesystem::path &transcription) {
-    std::ifstream transcript(transcription, std::ios::binary);
-    std::string text((std::istreambuf_iterator<char>(transcript)), {});
-    const auto last = text.find_last_not_of("\r\n");
-    if (last == std::string::npos || text.find('\0') != std::string::npos) {
-        throw std::runtime_error("The reference transcription must contain UTF-8 text");
-    }
-    text.resize(last + 1);
+                                       const std::filesystem::path &wave, const std::string &transcript) {
     float *raw = nullptr;
-    ReferenceVoice result{};
-    if (!cosyvoice_audio_load_from_file(wave.c_str(), &raw, &result.samples, &result.sample_rate)) {
+    uint32_t count = 0, rate = 0;
+    if (!cosyvoice_audio_load_from_file(wave.c_str(), &raw, &count, &rate)) {
         throw std::runtime_error("Cannot load " + wave.string());
     }
     std::unique_ptr<float, decltype(&cosyvoice_audio_free)> pcm(raw, cosyvoice_audio_free);
-    const auto rate = result.sample_rate;
-    const auto count = result.samples;
     if (!pcm || rate < 16000 || count < rate / 10 || count > 30ull * rate) {
         throw std::runtime_error("Reference audio requires 16 kHz or more and 0.1–30 seconds");
     }
@@ -85,9 +74,9 @@ ReferenceVoice extract_reference_voice(const std::filesystem::path &tokenizer, c
     if (!frontend) {
         throw std::runtime_error("Cannot load the reference encoders");
     }
-    result.prompt.reset(cosyvoice_frontend_prompt_speech_direct(frontend.get(), speech_16.data(), speech_16.size(),
-                                                                 speech_24.data(), speech_24.size(), text.c_str()));
-    if (!result.prompt) {
+    ReferenceVoice result(cosyvoice_frontend_prompt_speech_direct(frontend.get(), speech_16.data(), speech_16.size(),
+        speech_24.data(), speech_24.size(), transcript.c_str()), cosyvoice_prompt_speech_free);
+    if (!result) {
         throw std::runtime_error("Cannot extract the reference voice");
     }
     return result;

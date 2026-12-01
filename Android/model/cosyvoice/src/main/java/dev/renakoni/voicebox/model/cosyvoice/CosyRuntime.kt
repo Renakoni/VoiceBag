@@ -26,7 +26,6 @@ internal class CosyRuntime(private val context: Context, private val directory: 
     private val allowNpu: Boolean, private val cpuThreads: Int) : BackendRuntime {
     private var handle = 0L
     private var activeVoice: File? = null
-    private val unavailable = mutableSetOf<Mode>()
     override var runtimeLabel = backend.label
         private set
 
@@ -45,8 +44,19 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         check(handle != 0L) { "Cannot open CosyVoice" }
     }
 
-    private fun prepareVoice(request: GenerationRequest): File {
-        if (request.characterModel.ref == example) return resources.prompt
+    private fun useVoice(voice: File) {
+        if (voice != activeVoice) {
+            CosyNative.setVoice(handle, voice.absolutePath)
+            activeVoice = voice
+        }
+    }
+
+    private fun prepareVoice(request: GenerationRequest, onExtract: () -> Unit) {
+        if (request.characterModel.ref == example) {
+            open()
+            useVoice(resources.prompt)
+            return
+        }
         val audio = File(request.referenceAudioPath)
         val text = request.referenceText.trim()
         require(audio.isFile && text.isNotEmpty() && '\u0000' !in text) { "CosyVoice requires reference audio and its transcript" }
@@ -63,27 +73,38 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         }
         digest.update(audioDigest)
         val cached = File(resources.cache, "${digest.digest(text.toByteArray()).toHexString()}.gguf")
-        if (cached.isFile) return cached
+        if (cached.isFile) {
+            open()
+            try {
+                useVoice(cached)
+                return
+            } catch (error: IllegalStateException) {
+                request.context.checkCancelled()
+                if (!cached.delete()) throw error
+                Log.w(TAG, "Could not load cached reference features. Extracting them again.", error)
+            }
+        }
         if (!resources.hasEncoders) {
             throw BackendFailure("COSYVOICE_CLONE_ENCODERS_REQUIRED", UiText("cosyvoice_clone_encoders_required").resolve(context.resources))
         }
 
+        onExtract()
         // Release the synthesis weights before the CPU reference encoders allocate their ONNX sessions.
         close()
         val wav = if (audio.extension.equals("wav", ignoreCase = true)) audio else {
             val pcm = requireNotNull(MediaAudioDecoder.decodeMonoPcm(audio)) { "Cannot decode CosyVoice reference audio" }
             File(work, "reference.wav").also { WavFileWriter.writeMonoPcm16(it, pcm.samples, pcm.sampleRate) }
         }
-        val transcript = File(work, "reference.txt").apply { writeText(text) }
         val pending = File.createTempFile("prompt-", ".partial", resources.cache)
         try {
-            CosyNative.extract(resources.encoders.absolutePath, wav.absolutePath, transcript.absolutePath, pending.absolutePath)
+            CosyNative.extract(resources.encoders.absolutePath, wav.absolutePath, text.toByteArray(), pending.absolutePath)
             request.context.checkCancelled()
             Files.move(pending.toPath(), cached.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             pending.delete()
         }
-        return cached
+        open()
+        useVoice(cached)
     }
 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
@@ -97,19 +118,8 @@ internal class CosyRuntime(private val context: Context, private val directory: 
             UiText("prototype_stage_initializing_backend", "CosyVoice").resolve(context.resources))
         CosyNative.load(directory)
         check(resources.cache.mkdirs() || resources.cache.isDirectory)
-        if (request.characterModel.ref != example) {
+        prepareVoice(request) {
             callbacks.onStage(GenerationStage.PREPARING_FEATURES, UiText("saving_reference").resolve(context.resources))
-        }
-        val voice = prepareVoice(request)
-        open()
-        if (voice != activeVoice) {
-            try {
-                CosyNative.setVoice(handle, voice.absolutePath)
-                activeVoice = voice
-            } catch (error: IllegalStateException) {
-                if (voice != resources.prompt) voice.delete()
-                throw error
-            }
         }
         val setupMs = (SystemClock.elapsedRealtimeNanos() - start) / 1e6
         val modes = when {
@@ -122,7 +132,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         val text = request.synthesisText.toByteArray()
         val instruction = options.instruction.toByteArray()
         var failure: IllegalStateException? = null
-        for (mode in modes.filterNot { it in unavailable }) {
+        for (mode in modes) {
             request.context.checkCancelled()
             runtimeLabel = mode.label
             callbacks.onStage(GenerationStage.RUNNING_INFERENCE,
@@ -164,7 +174,6 @@ internal class CosyRuntime(private val context: Context, private val directory: 
                 request.context.checkCancelled()
                 if (mode == Mode.CPU || (stream != null && chunks != 0)) throw error
                 Log.w(TAG, "${mode.label} failed before playback. Trying the next synthesis mode.", error)
-                if (request.options.isEmpty()) unavailable += mode
                 failure = error
                 continue
             }

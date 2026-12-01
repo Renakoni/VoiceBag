@@ -5,25 +5,19 @@
 #include <filesystem>
 #include <memory>
 #include <span>
-#include <string>
 #include <vector>
 
 struct AcousticResult {
     std::vector<float> mel;
     std::vector<float> pcm;
-    double conditioner_ms;
-    double flow_resize_ms;
-    double flow_ms;
-    double hift_prepare_ms;
-    double hift_ms;
 };
 
 class AcousticPipeline {
 public:
     AcousticPipeline(const std::filesystem::path &directory, cosyvoice_prompt_speech_t prompt,
-                     const std::string &hift_backend, const std::filesystem::path &opencl_cache = {},
-                     bool streaming = false);
+                     bool htp, const std::filesystem::path &opencl_cache, bool streaming);
     ~AcousticPipeline();
+    void set_reference(cosyvoice_prompt_speech_t prompt);
     AcousticResult synthesize(std::span<const int> tokens, float speed);
     AcousticResult infer_mel(std::span<const int> tokens, bool finalize);
     void render_pcm(AcousticResult &result, std::size_t from_frame = 0);

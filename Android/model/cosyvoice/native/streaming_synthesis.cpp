@@ -10,8 +10,8 @@
 #include <stdexcept>
 #include <thread>
 
-AcousticResult synthesize_stream(AcousticPipeline &acoustic, cosyvoice_context_t engine, cosyvoice_prompt_t prompt,
-                                std::span<const int> text, cosyvoice_tts_audio_callback_t output, void *user_data) {
+void synthesize_stream(AcousticPipeline &acoustic, cosyvoice_context_t engine, cosyvoice_prompt_t prompt,
+                       std::span<const int> text, cosyvoice_tts_audio_callback_t output, void *user_data) {
     constexpr unsigned base_hop = 25;
     constexpr unsigned lookahead = 3;
     constexpr unsigned mel_channels = 80;
@@ -80,7 +80,7 @@ AcousticResult synthesize_stream(AcousticPipeline &acoustic, cosyvoice_context_t
         }
     } join{llm, mutex, ready, stopped};
 
-    AcousticResult result{};
+    std::vector<float> previous_mel;
     std::size_t emitted = 0;
     while (true) {
         Chunk chunk;
@@ -95,13 +95,13 @@ AcousticResult synthesize_stream(AcousticPipeline &acoustic, cosyvoice_context_t
             ready.notify_all();
         }
         auto part = acoustic.infer_mel(chunk.tokens, chunk.final);
-        const auto previous_frames = result.mel.size() / mel_channels;
+        const auto previous_frames = previous_mel.size() / mel_channels;
         const auto frames = part.mel.size() / mel_channels;
         if (frames < previous_frames || (!chunk.final && frames <= right_mel)) {
             throw std::runtime_error("Unexpected streaming Mel length");
         }
         for (std::size_t band = 0; band < mel_channels && previous_frames; ++band) {
-            std::copy_n(result.mel.data() + band * previous_frames, previous_frames, part.mel.data() + band * frames);
+            std::copy_n(previous_mel.data() + band * previous_frames, previous_frames, part.mel.data() + band * frames);
         }
         const auto available = (chunk.final ? frames : frames - right_mel) * samples_per_mel;
         if (available > emitted) {
@@ -111,14 +111,9 @@ AcousticResult synthesize_stream(AcousticPipeline &acoustic, cosyvoice_context_t
             }
         }
         emitted = available;
-        result.mel = std::move(part.mel);
-        result.conditioner_ms += part.conditioner_ms;
-        result.flow_resize_ms += part.flow_resize_ms;
-        result.flow_ms += part.flow_ms;
-        result.hift_prepare_ms += part.hift_prepare_ms;
-        result.hift_ms += part.hift_ms;
         if (chunk.final) {
-            return result;
+            return;
         }
+        previous_mel = std::move(part.mel);
     }
 }

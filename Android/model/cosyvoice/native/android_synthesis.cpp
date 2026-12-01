@@ -3,12 +3,14 @@
 #include "streaming_synthesis.h"
 
 #include <android/log.h>
+#include <cosyvoice-internal.h>
 #include <cosyvoice-lowlevel.h>
 #include <dlfcn.h>
 #include <ggml-backend.h>
 #include <ggml-cpu.h>
 #include <jni.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <stdexcept>
@@ -92,12 +94,22 @@ struct Synthesizer {
     void set_voice(const fs::path &path) {
         decltype(voice) next_voice(cosyvoice_prompt_speech_load_from_file(path.c_str()), cosyvoice_prompt_speech_free);
         if (!next_voice) throw std::runtime_error("Cannot load the CosyVoice reference features");
+        // Align old cached references as well as freshly extracted ones.
+        const auto count = std::min(next_voice->tokens.second, next_voice->feat.shape[0] / 2);
+        if (count == 0 || next_voice->feat.shape[1] != 80 || next_voice->feat.stride != 80 ||
+            next_voice->embedding.shape[0] != 1 || next_voice->embedding.shape[1] != 192) {
+            throw std::runtime_error("Incompatible CosyVoice3 voice features");
+        }
+        next_voice->tokens.second = count;
+        next_voice->feat.shape[0] = count * 2;
         decltype(prompt) next_prompt(cosyvoice_prompt_init_from_prompt_speech(engine.get(), next_voice.get()),
                                      cosyvoice_prompt_free);
         if (!next_prompt) throw std::runtime_error("Cannot initialize the CosyVoice prompt");
-        acoustic.reset();
-        stream.reset();
-        backend.clear();
+        if (acoustic) acoustic->set_reference(next_voice.get());
+        if (stream) {
+            stream.reset();
+            backend.clear();
+        }
         prompt = std::move(next_prompt);
         voice = std::move(next_voice);
     }
@@ -118,7 +130,7 @@ struct Synthesizer {
         } else {
             stream.reset();
             acoustic = std::make_unique<AcousticPipeline>(directory / "acoustic", voice.get(),
-                mode == "htp" ? "htp" : "cpu", cache, mode == "stream-gpu");
+                mode == "htp", cache, mode == "stream-gpu");
         }
         backend = mode;
     }
@@ -128,9 +140,7 @@ struct PcmSink {
     JNIEnv *jni;
     jobject listener;
     jmethodID method;
-    Clock::time_point start;
     std::size_t samples = 0;
-    unsigned int chunks = 0;
 
     static bool add(const float *data, uint32_t count, void *context) {
         if (!count) return true;
@@ -138,13 +148,10 @@ struct PcmSink {
         auto array = self.jni->NewFloatArray(static_cast<jsize>(count));
         if (!array) return false;
         self.jni->SetFloatArrayRegion(array, 0, static_cast<jsize>(count), data);
-        const auto ready = elapsed_ms(self.start);
         const bool accepted = !self.jni->ExceptionCheck() && self.jni->CallBooleanMethod(self.listener, self.method, array);
         self.jni->DeleteLocalRef(array);
         if (!accepted || self.jni->ExceptionCheck()) return false;
         self.samples += count;
-        __android_log_print(ANDROID_LOG_INFO, tag, "pcm_chunk=%u samples=%u ready_ms=%.3f",
-                            ++self.chunks, count, ready);
         return true;
     }
 };
@@ -200,17 +207,16 @@ extern "C" JNIEXPORT void JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_Cos
 }
 
 extern "C" JNIEXPORT void JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_CosyNative_extract(
-    JNIEnv *jni, jclass, jstring models, jstring wav, jstring text, jstring output) {
+    JNIEnv *jni, jclass, jstring models, jstring wav, jbyteArray text, jstring output) {
     try {
         const fs::path directory = string_arg(jni, models);
         const auto start = Clock::now();
         const auto voice = extract_reference_voice(directory / "speech_tokenizer_v3.onnx", directory / "campplus.onnx",
-                                                   string_arg(jni, wav), string_arg(jni, text));
-        if (!cosyvoice_prompt_speech_save_to_file(voice.prompt.get(), string_arg(jni, output).c_str())) {
+                                                   string_arg(jni, wav), utf8_arg(jni, text));
+        if (!cosyvoice_prompt_speech_save_to_file(voice.get(), string_arg(jni, output).c_str())) {
             throw std::runtime_error("Cannot save CosyVoice reference features");
         }
-        __android_log_print(ANDROID_LOG_INFO, tag, "voice_extract_ms=%.3f samples=%u rate=%u",
-                            elapsed_ms(start), voice.samples, voice.sample_rate);
+        __android_log_print(ANDROID_LOG_INFO, tag, "voice_extract_ms=%.3f", elapsed_ms(start));
     } catch (const std::exception &error) {
         report_error(jni, error);
     }
@@ -242,12 +248,8 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
             throw std::invalid_argument("Invalid CosyVoice sampling settings");
         }
         cosyvoice_llm_clear_accepted_tokens(engine);
-        std::unique_ptr<cosyvoice_tokenization_result, decltype(&cosyvoice_tokenization_result_free)> ids(
-            cosyvoice_tokenization_result_create(), cosyvoice_tokenization_result_free);
-        const auto count = cosyvoice_tokenize(cosyvoice_get_tokenizer(engine), text.c_str(), ids.get(), true);
-        if (!count) throw std::runtime_error("No text tokens");
-        const auto tokens = cosyvoice_tokenization_result_get_tokens(ids.get());
-        PcmSink sink{jni, output, method, Clock::now()};
+        const auto synthesis_started = Clock::now();
+        PcmSink sink{jni, output, method};
         bool ok = true;
         if (mode == "stream-cpu") {
             const auto stream = session.stream.get();
@@ -261,6 +263,11 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
                 if (ok) ok = PcmSink::add(speech.data, speech.length, &sink);
             }
         } else {
+            std::unique_ptr<cosyvoice_tokenization_result, decltype(&cosyvoice_tokenization_result_free)> ids(
+                cosyvoice_tokenization_result_create(), cosyvoice_tokenization_result_free);
+            const auto count = cosyvoice_tokenize(cosyvoice_get_tokenizer(engine), text.c_str(), ids.get(), true);
+            if (!count) throw std::runtime_error("No text tokens");
+            const auto tokens = cosyvoice_tokenization_result_get_tokens(ids.get());
             decltype(session.prompt) instructed(nullptr, cosyvoice_prompt_free);
             if (!directive.empty()) {
                 const auto prefix = cosyvoice_get_instruction_prefix(engine);
@@ -271,25 +278,18 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
             }
             const auto prompt = instructed ? instructed.get() : session.prompt.get();
             if (mode == "stream-gpu") {
-                const auto result = synthesize_stream(*session.acoustic, engine, prompt, {tokens, count},
-                                                      PcmSink::add, &sink);
-                __android_log_print(ANDROID_LOG_INFO, tag, "conditioner_ms=%.3f flow_prepare_ms=%.3f flow_ms=%.3f hift_ms=%.3f",
-                    result.conditioner_ms, result.flow_resize_ms, result.flow_ms, result.hift_ms);
+                synthesize_stream(*session.acoustic, engine, prompt, {tokens, count}, PcmSink::add, &sink);
             } else {
                 ok = cosyvoice_llm_job(engine, tokens, count, prompt);
-                const auto llm_ms = elapsed_ms(sink.start);
                 if (ok && cosyvoice_llm_get_n_accepted_tokens(engine)) {
                     auto result = session.acoustic->synthesize({cosyvoice_llm_get_accepted_tokens(engine),
                                                                 cosyvoice_llm_get_n_accepted_tokens(engine)}, speed);
                     ok = PcmSink::add(result.pcm.data(), result.pcm.size(), &sink);
-                    __android_log_print(ANDROID_LOG_INFO, tag,
-                        "llm_ms=%.3f conditioner_ms=%.3f flow_prepare_ms=%.3f flow_ms=%.3f hift_prepare_ms=%.3f hift_ms=%.3f",
-                        llm_ms, result.conditioner_ms, result.flow_resize_ms, result.flow_ms, result.hift_prepare_ms, result.hift_ms);
                 }
             }
         }
         if (!ok || !sink.samples) throw std::runtime_error("CosyVoice synthesis interrupted or failed");
-        const auto elapsed = elapsed_ms(sink.start);
+        const auto elapsed = elapsed_ms(synthesis_started);
         __android_log_print(ANDROID_LOG_INFO, tag,
             "mode=%s total_ms=%.3f samples=%zu rtf=%.5f setup_ms=%.3f",
             mode.c_str(), elapsed, sink.samples, elapsed * 24.0 / sink.samples, setup_ms);

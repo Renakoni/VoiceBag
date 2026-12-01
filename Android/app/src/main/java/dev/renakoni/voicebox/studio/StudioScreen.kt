@@ -324,16 +324,12 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StepTitle("01", resources.getString(R.string.select_base_voice))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                vm.officialModels.forEach { model ->
-                    val installed = vm.modelFor(model)
-                    FilterChip(selected = installed != null && draft.modelRef == installed.ref,
-                        onClick = { installed?.let { vm.edit(draft.copy(modelRef = it.ref)) } },
-                        label = { Text(model.displayName(resources)) }, enabled = installed != null && !vm.fileBusy && !vm.busy)
-                }
-                vm.cloneModels.filterNot { vm.isOfficial(it.ref) }.forEach { model ->
+                val official = vm.officialModels.associateBy { it.ref }
+                vm.cloneModels.forEach { model ->
                     FilterChip(selected = draft.modelRef == model.ref,
                         onClick = { vm.edit(draft.copy(modelRef = model.ref)) },
-                        label = { Text(model.displayName) }, enabled = !vm.fileBusy,
+                        label = { Text(official[model.ref]?.displayName(resources) ?: model.displayName) },
+                        enabled = !vm.fileBusy && !vm.busy,
                         leadingIcon = if (draft.modelRef == model.ref) {
                             { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }
                         } else null)

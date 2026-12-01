@@ -7,17 +7,17 @@
   "minAppVersionCode": 17,
   "minSdk": 31,
   "sourceCommit": "81ce60cd682ff44b8ab4a9226c097b4aff64d1f6",
-  "adapterSourceSha256": "a0f6284da3bafe22f71972c18b5b1ce286c143610df55624bd22e3d9f7d97475",
+  "adapterSourceSha256": "d1b19483955fae34d1474365ec81099709177cb621735b5b5ffe0a0a8f94466d",
   "ggmlSourceCommit": "d9fe7bff3d2bf4d077e25c654486d02c321734aa",
   "format": 2,
   "displayName": "Fun-CosyVoice3-0.5B",
-  "version": 2,
-  "revision": "3051d3ba91c06173ce7eb4aaf7dd18c80fedeafebcd7ee56045c243b573e99e6",
+  "version": 3,
+  "revision": "0ff9ef25b58116fcc48a7401bf5eb5b2c02c4da0b79032138cc61839e75f348c",
   "parts": [
     {
-      "url": "https://github.com/Renakoni/VoiceBag/releases/download/cosyvoice-runtime-v2/cosyvoice-backend-v2-arm64-v8a.zip",
-      "bytes": 52460599,
-      "sha256": "3051d3ba91c06173ce7eb4aaf7dd18c80fedeafebcd7ee56045c243b573e99e6"
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/cosyvoice-runtime-v3/cosyvoice-backend-v3-arm64-v8a.zip",
+      "bytes": 18084393,
+      "sha256": "0ff9ef25b58116fcc48a7401bf5eb5b2c02c4da0b79032138cc61839e75f348c"
     }
   ],
   "files": {
@@ -26,13 +26,12 @@
     "libMNN.so": 2566896,
     "libMNN_CL.so": 2249416,
     "libQnnHtp.so": 2642248,
-    "libQnnHtpPrepare.so": 83686128,
     "libQnnHtpV75Skel.so": 16320864,
     "libQnnHtpV75Stub.so": 638216,
     "libQnnSystem.so": 2689368,
     "libc++_shared.so": 1253544,
     "libonnxruntime.so": 21105856,
-    "libvoicebox_cosyvoice.so": 3322984,
+    "libvoicebox_cosyvoice.so": 3310072,
     "licenses/MNN-LICENSE.txt": 11546,
     "licenses/ONNXRuntime-LICENSE.txt": 1094,
     "licenses/ONNXRuntime-NOTICE.txt": 331175,
@@ -41,7 +40,7 @@
     "licenses/Voicebox-LICENSE.txt": 34255,
     "licenses/cosyvoice.cpp-LICENSE.txt": 1085,
     "licenses/ggml-LICENSE.txt": 1099,
-    "tasks.jar": 27020
+    "tasks.jar": 27320
   },
   "initialResourcePacks": [
     {
