@@ -475,6 +475,12 @@ class VoiceBoxBackendService : Service() {
         val active = officialDownloadState.value
         if (active.requestId != requestId || !active.running || active.cancelRequested || !cancelGeneration(requestId)) return false
         officialDownloadState.value = active.copy(cancelRequested = true)
+        mainHandler.postDelayed({
+            val current = officialDownloadState.value
+            if (current.requestId == requestId && current.cancelRequested) {
+                officialDownloadState.value = if (current.finished) OfficialDownloadState() else current.copy(running = false)
+            }
+        }, DOWNLOAD_CANCEL_DISPLAY_MS)
         return true
     }
 
@@ -483,21 +489,27 @@ class VoiceBoxBackendService : Service() {
         val context = GenerationContext()
         val active = target.copy(requestId = context.requestId, running = true, percent = 0)
         val accepted = importOnWorker<Unit>(context = context, message = R.string.download_preparing, onComplete = { result ->
-            if (officialDownloadState.value.requestId != context.requestId) return@importOnWorker
-            val error = result.exceptionOrNull()?.takeUnless {
-                context.cancellationReason != null || it is java.util.concurrent.CancellationException
+            val current = officialDownloadState.value
+            if (current.requestId != context.requestId) return@importOnWorker
+            val finished = if (current.cancelRequested) {
+                // Keep the resource refresh even when the canceled download is already hidden.
+                current.copy(finished = true)
+            } else {
+                val error = result.exceptionOrNull()?.takeUnless {
+                    context.cancellationReason != null || it is java.util.concurrent.CancellationException
+                }
+                if (error != null) Log.w("OfficialModels", "Model download failed", error)
+                target.copy(requestId = context.requestId, finished = true,
+                    label = if (result.isSuccess) UiText(R.string.download_complete) else null,
+                    error = error?.let { it.userText() ?: UiText(R.string.download_failed) })
             }
-            if (error != null) Log.w("OfficialModels", "Model download failed", error)
-            val finished = target.copy(requestId = context.requestId, finished = true,
-                label = if (result.isSuccess) UiText(R.string.download_complete) else null,
-                error = error?.let { it.userText() ?: UiText(R.string.download_failed) })
             officialDownloadState.value = finished
             mainHandler.postDelayed({ officialDownloadState.compareAndSet(finished, OfficialDownloadState()) }, 4_000L)
         }) { _, _ ->
             val progress: (UiText, Int?) -> Unit = { label, percent ->
                 mainHandler.post {
                     val current = officialDownloadState.value
-                    if (current.requestId == context.requestId && current.running)
+                    if (current.requestId == context.requestId && current.running && !current.cancelRequested)
                         officialDownloadState.value = current.copy(label = label, percent = percent)
                 }
             }
@@ -956,6 +968,7 @@ class VoiceBoxBackendService : Service() {
         private const val NOTIFICATION_CHANNEL_ID = "voicebox_backend_service"
         private const val NOTIFICATION_ID = 2001
         private const val TIMING_LOG_TAG = "VoiceBoxTiming"
+        private const val DOWNLOAD_CANCEL_DISPLAY_MS = 3_500L
         private const val GENERATION_WAKE_LOCK_TIMEOUT_MS = 30L * 60L * 1_000L
         internal const val ACTION_RELOAD_INFERENCE_SETTINGS =
             "dev.renakoni.voicebox.action.RELOAD_INFERENCE_SETTINGS"
