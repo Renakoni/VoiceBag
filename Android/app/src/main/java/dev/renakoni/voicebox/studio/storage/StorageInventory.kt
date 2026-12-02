@@ -16,14 +16,14 @@ import dev.renakoni.voicebox.studio.displayName
 import org.json.JSONObject
 import java.io.File
 
-internal enum class StorageGroup(val title: Int, val detail: Int) {
-    MODELS(R.string.storage_models, R.string.storage_models_detail),
-    BRIDGES(R.string.storage_bridges, R.string.storage_bridges_detail),
-    SHARED(R.string.storage_shared, R.string.storage_shared_detail),
-    VOICES(R.string.storage_voices, R.string.storage_voices_detail),
-    AUDIO(R.string.storage_audio, R.string.storage_audio_detail),
-    CACHE(R.string.storage_cache, R.string.storage_cache_detail),
-    INSTALL(R.string.storage_install, R.string.storage_install_detail),
+internal enum class StorageGroup(val title: Int) {
+    MODELS(R.string.storage_models),
+    BRIDGES(R.string.storage_bridges),
+    SHARED(R.string.storage_shared),
+    VOICES(R.string.storage_voices),
+    AUDIO(R.string.storage_audio),
+    CACHE(R.string.storage_cache),
+    INSTALL(R.string.storage_install),
 }
 
 internal sealed interface StorageAction {
@@ -76,15 +76,9 @@ internal class StorageInventory(
                     add(StorageGroup.INSTALL, file.name, listOf(file), text(R.string.storage_lora), StorageAction.Files)
                 }
             }
-            val output = File(root, "GeneratedAudio")
-            for (file in safeChildren(output)) {
-                if (file.extension.equals("wav", true) && MeasuredFile.read(file) != null)
-                    add(StorageGroup.AUDIO, file.name, listOf(file), text(R.string.storage_audio_file), StorageAction.Files)
-            }
-            val offline = File(root, "VoiceBoxImports")
-            for (entry in safeChildren(offline)) {
-                add(StorageGroup.INSTALL, entry.name, listOf(entry), text(R.string.storage_offline))
-            }
+            val audio = safeChildren(File(root, "GeneratedAudio")).filter { it.extension.equals("wav", true) }
+                .mapNotNull { MeasuredFile.read(it) }.map { ReviewedFile(it) }
+            record(StorageGroup.AUDIO, text(R.string.storage_audio), "", audio, StorageAction.Files)
             add(StorageGroup.INSTALL, text(R.string.storage_support), listOf(File(root, ".gpt-packages"), File(root, "RuntimeAssets")))
         }
         otherModels()
@@ -92,9 +86,15 @@ internal class StorageInventory(
         for (archive in bridges) {
             val id = archive.spec.id
             val files = safeChildren(File(privateRoot, "model-runtimes/$id")).filterNot { it.name == ".lock" }
-            add(StorageGroup.BRIDGES, archive.spec.displayName, files, text(R.string.storage_bridges_detail),
-                StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), refs(id))
+            val name = archive.spec.displayName
+            add(StorageGroup.BRIDGES, name, files, action = StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), models = refs(id))
+            for ((version, sources) in archive.offlineArchives()) {
+                val archives = sources.mapNotNull { MeasuredFile.read(it) }.map { ReviewedFile(it) }
+                record(StorageGroup.BRIDGES, app.getString(R.string.storage_bridge_archive, name, version),
+                    text(R.string.storage_bridge_archive_detail), archives, StorageAction.Files)
+            }
         }
+        external?.let { add(StorageGroup.INSTALL, text(R.string.storage_offline), listOf(File(it, "VoiceBoxImports"))) }
         add(StorageGroup.SHARED, "Qualcomm QNN", listOf(File(filesRoot, "QualcommRuntime")),
             text(R.string.storage_qnn), models = refs("voxcpm15") + refs("gptsovits"))
         val recordings = File(filesRoot, "studio_references")
@@ -209,6 +209,7 @@ internal class StorageInventory(
         action: StorageAction? = null, models: Set<ModelRef> = emptySet()) {
         val files = mutableMapOf<File, ReviewedFile>()
         fun visit(file: File) {
+            if (group == StorageGroup.INSTALL && file in claimed) return
             if (file != file.canonicalFile) return
             val attrs = attributes(file) ?: return
             if (attrs.isDirectory) safeChildren(file).forEach(::visit)

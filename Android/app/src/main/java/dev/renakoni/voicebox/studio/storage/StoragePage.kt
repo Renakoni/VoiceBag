@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.renakoni.voicebox.R
+import dev.renakoni.voicebox.VoiceBoxBackendService
 import dev.renakoni.voicebox.studio.formatStorageSize
 import dev.renakoni.voicebox.studio.StudioViewModel
 import kotlinx.coroutines.CancellationException
@@ -81,7 +83,8 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                                 .fillMaxHeight().background(accents[group.ordinal]))
                         }
                     }
-                    val summary = data.items.firstOrNull { it.group in setOf(StorageGroup.MODELS, StorageGroup.BRIDGES, StorageGroup.SHARED) }
+                    val summary = data.items.firstOrNull { it.group == StorageGroup.MODELS || it.group == StorageGroup.SHARED ||
+                        (it.group == StorageGroup.BRIDGES && it.action is StorageAction.Pack) }
                     if (summary != null) Text(stringResource(R.string.storage_largest, summary.name, formatStorageSize(summary.bytes)),
                         Modifier.clickable { expanded = summary.group }.padding(vertical = 6.dp),
                         style = MaterialTheme.typography.bodyMedium)
@@ -94,21 +97,25 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                 }
                 for (group in StorageGroup.entries) {
                     val rows = groups[group].orEmpty()
-                    val open = expanded == group
+                    val audio = group == StorageGroup.AUDIO
+                    val open = expanded == group && rows.isNotEmpty() && !audio
                     item(key = group.name) {
                         HorizontalDivider()
                         val state = stringResource(if (open) R.string.storage_expanded_state else R.string.storage_collapsed)
-                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = if (open) null else group }
-                            .semantics { stateDescription = state }.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
+                        val action = if (rows.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) {
+                            if (audio) review = rows.single() else expanded = if (open) null else group
+                        }.semantics { if (!audio) stateDescription = state }
+                        Row(Modifier.fillMaxWidth().then(action).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Spacer(Modifier.size(9.dp).background(accents[group.ordinal], CircleShape))
                             Text(stringResource(group.title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             Text(formatStorageSize(rows.sumOf { it.bytes }), style = MaterialTheme.typography.bodyMedium)
-                            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(if (open) 180f else 0f))
+                            when {
+                                rows.isEmpty() -> Spacer(Modifier.size(20.dp))
+                                audio -> Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
+                                else -> Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(if (open) 180f else 0f))
+                            }
                         }
-                        if (open) Text(stringResource(group.detail), Modifier.padding(bottom = 10.dp),
-                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        if (open && rows.isEmpty()) Text(stringResource(R.string.storage_empty), Modifier.padding(bottom = 12.dp))
                     }
                     if (open) items(rows) { row ->
                         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { review = row }
@@ -116,7 +123,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(Modifier.weight(1f)) {
                                 Text(row.name, style = MaterialTheme.typography.bodyLarge)
-                                if (row.detail.isNotEmpty()) Text(row.detail, style = MaterialTheme.typography.bodySmall,
+                                if (group == StorageGroup.MODELS && row.detail.isNotEmpty()) Text(row.detail, style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant)
                             }
                             Text(formatStorageSize(row.bytes), style = MaterialTheme.typography.bodyMedium)
@@ -133,7 +140,8 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
         val deleting = row.action != null && row.action != StorageAction.Voices
         AlertDialog(onDismissRequest = { review = null }, title = { Text(row.name) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(row.detail.ifBlank { stringResource(row.group.detail) })
+                if (row.group == StorageGroup.AUDIO) Text(stringResource(R.string.storage_audio_detail, row.contents.size))
+                else if (row.detail.isNotEmpty()) Text(row.detail)
                 Text(if (deleting) stringResource(R.string.storage_reclaim, formatStorageSize(row.removalBytes))
                     else stringResource(R.string.storage_on_device, formatStorageSize(row.bytes)))
                 if (cacheIncluded > 0) Text(stringResource(R.string.storage_includes_cache, formatStorageSize(cacheIncluded)))
@@ -155,26 +163,28 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                     val included = row.contents.mapTo(hashSetOf()) { it.target.file }
                     data?.cache.orEmpty().forEach { kind ->
                         val bytes = kind.contents.filter { it.target.file in included }.sumOf { it.target.bytes }
-                        if (bytes > 0) Text("${kind.name} · ${formatStorageSize(bytes)}")
+                        if (bytes > 0 && kind.name != row.name) Text("${kind.name} · ${formatStorageSize(bytes)}")
                     }
                     Text(stringResource(R.string.storage_cache_effect))
                 }
-                if (row.group in setOf(StorageGroup.MODELS, StorageGroup.SHARED, StorageGroup.BRIDGES)) {
-                    if (row.dependents.isNotEmpty()) {
-                        var all by remember(row) { mutableStateOf(false) }
-                        val names = if (all) row.dependents else row.dependents.take(3)
-                        Text(stringResource(R.string.storage_dependencies, names.joinToString(", ")))
-                        if (!all && names.size < row.dependents.size) TextButton({ all = true }) {
-                            Text(stringResource(R.string.storage_show_dependents, row.dependents.size))
-                        }
-                    }
+                if (!direct && row.group in setOf(StorageGroup.MODELS, StorageGroup.SHARED, StorageGroup.BRIDGES)) {
                     if (deleting) Text(stringResource(when ((row.action as? StorageAction.Pack)?.part) {
+                        VoiceBoxBackendService.BRIDGE_PART -> R.string.storage_bridge_effect
                         "ming-htp" -> R.string.storage_accel_effect
                         "ming-clone" -> R.string.storage_clone_effect
                         else -> R.string.storage_model_effect
                     }))
                     else if (row.action == StorageAction.Voices) Text(stringResource(R.string.storage_manage_import))
                     else if (row.group != StorageGroup.SHARED || row.name != "Qualcomm QNN") Text(stringResource(R.string.storage_bridge_needed))
+                    if (row.dependents.isNotEmpty()) {
+                        var show by remember(row) { mutableStateOf(false) }
+                        val state = stringResource(if (show) R.string.storage_expanded_state else R.string.storage_collapsed)
+                        TextButton({ show = !show }, Modifier.semantics { stateDescription = state }) {
+                            Text(stringResource(R.string.storage_show_dependents, row.dependents.size))
+                            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp).rotate(if (show) 180f else 0f))
+                        }
+                        if (show) Text(row.dependents.joinToString("\n"))
+                    }
                 }
             }
         }, confirmButton = {
@@ -182,6 +192,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                 deleting -> TextButton({ review = null; vm.removeStorage(row) }, enabled = enabled) {
                     Text(stringResource(when {
                         row.group == StorageGroup.CACHE -> R.string.storage_clear
+                        row.group == StorageGroup.AUDIO -> R.string.storage_delete_audio
                         direct -> R.string.storage_remove
                         else -> R.string.model_remove_action
                     }))

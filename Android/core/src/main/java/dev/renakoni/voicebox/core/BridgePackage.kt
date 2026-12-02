@@ -190,7 +190,7 @@ class BridgePackage(
                 var received = 0L
                 spec.parts.forEachIndexed { index, part ->
                     val remainingBytes = spec.files.entries.sumOf { if (it.key in seen) 0L else it.value }
-                    useArchive(part, stagedImport(spec, part), archive, remainingBytes, checkCancelled, { percent ->
+                    useArchive(part, stagedImports(spec, part).firstOrNull(), archive, remainingBytes, checkCancelled, { percent ->
                         progress(((received + part.bytes * percent / 100) * 99 / spec.downloadBytes).toInt())
                     }) { source ->
                         extractArchive(spec.files, source, staging, seen, index == spec.parts.lastIndex, checkCancelled) { names ->
@@ -216,13 +216,16 @@ class BridgePackage(
         }
     }
 
-    private fun stagedImport(spec: BridgePackageSpec, part: BridgePart): File? {
-        val root = imports ?: return null
+    fun offlineArchives(): Map<Int, List<File>> = listOf(spec, bundled).distinctBy { it.version }
+        .associate { offer -> offer.version to offer.parts.flatMap { stagedImports(offer, it) } }
+
+    private fun stagedImports(spec: BridgePackageSpec, part: BridgePart): List<File> {
+        val root = imports ?: return emptyList()
         val name = part.url.substringAfterLast('/')
         val versioned = File(root, "${spec.id}-runtime-v${spec.version}/$name")
         // Some releases reuse the same ZIP filename across versions.
         val flat = File(root, name).takeIf { spec.version == bundled.version || "-v${spec.version}-" in name }
-        return listOfNotNull(versioned, flat).firstOrNull { it.isFile && it.length() == part.bytes }
+        return listOfNotNull(versioned, flat).filter { it.isFile && it.length() == part.bytes }
     }
 
     fun uninstall() {

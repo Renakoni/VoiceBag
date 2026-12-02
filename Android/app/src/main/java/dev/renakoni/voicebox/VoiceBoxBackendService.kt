@@ -571,7 +571,8 @@ class VoiceBoxBackendService : Service() {
             }
             generationGate.release(context)
             publishState(GenerationStage.IDLE, false, state.requestedBackend,
-                state.resolvedBackend, state.runtimeLabel, "", initializedModelId = null)
+                state.resolvedBackend, state.runtimeLabel, "", initializedModelId = null,
+                latestOutputFilePath = state.latestOutputFilePath?.takeIf { File(it).isFile })
             mainHandler.post { onComplete(result) }
         }
         return true
