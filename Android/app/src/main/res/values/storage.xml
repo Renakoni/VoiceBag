@@ -52,4 +52,19 @@
     <string name="storage_remove">Delete</string>
     <string name="storage_show_dependents">Related models and voices (%1$d)</string>
     <string name="storage_on_device">On this device · %1$s</string>
+    <string name="storage_categories">Categories</string>
+    <string name="storage_expand_all">Expand all</string>
+    <string name="storage_collapse_all">Collapse all</string>
+    <string name="storage_item_count_one">%1$d item</string>
+    <string name="storage_item_count">%1$d items</string>
+    <string name="storage_audio_count_one">%1$d recording</string>
+    <string name="storage_audio_count">%1$d recordings</string>
+    <string name="storage_empty">Empty</string>
+    <string name="storage_largest_label">Largest component</string>
+    <string name="storage_clear_action">Clear cache</string>
+    <string name="storage_refresh">Refresh storage</string>
+    <string name="storage_breakdown_title">Breakdown</string>
+    <string name="storage_measuring">Measuring storage…</string>
+    <string name="storage_reclaim_label">Space to reclaim</string>
+    <string name="storage_on_device_label">On this device</string>
 </resources>

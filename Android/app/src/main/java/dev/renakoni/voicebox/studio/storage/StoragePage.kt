@@ -1,17 +1,33 @@
+@file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+)
+
 package dev.renakoni.voicebox.studio.storage
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,17 +35,66 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.VoiceBoxBackendService
-import dev.renakoni.voicebox.studio.formatStorageSize
+import dev.renakoni.voicebox.studio.SectionLabel
+import dev.renakoni.voicebox.studio.StatusTag
+import dev.renakoni.voicebox.studio.StudioButton
+import dev.renakoni.voicebox.studio.StudioButtonStyle
+import dev.renakoni.voicebox.studio.StudioCard
+import dev.renakoni.voicebox.studio.StudioControlShape
 import dev.renakoni.voicebox.studio.StudioViewModel
+import dev.renakoni.voicebox.studio.formatStorageSize
+import dev.renakoni.voicebox.studio.oklch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+private const val TABULAR_NUMERALS = "tnum"
+
+// Distinct, perceptually balanced OKLCH hues tuned separately for dark and light studio surfaces.
+private fun groupAccent(group: StorageGroup, dark: Boolean): Color = when (group) {
+    StorageGroup.MODELS -> if (dark) oklch(.76, .145, 42.0) else oklch(.54, .155, 40.0)
+    StorageGroup.BRIDGES -> if (dark) oklch(.76, .135, 238.0) else oklch(.50, .155, 246.0)
+    StorageGroup.SHARED -> if (dark) oklch(.76, .125, 160.0) else oklch(.49, .125, 164.0)
+    StorageGroup.VOICES -> if (dark) oklch(.75, .145, 294.0) else oklch(.50, .160, 296.0)
+    StorageGroup.AUDIO -> if (dark) oklch(.81, .140, 92.0) else oklch(.55, .145, 82.0)
+    StorageGroup.CACHE -> if (dark) oklch(.74, .155, 354.0) else oklch(.54, .165, 355.0)
+    StorageGroup.INSTALL -> if (dark) oklch(.70, .035, 220.0) else oklch(.50, .040, 225.0)
+}
+
+private fun groupIcon(group: StorageGroup): Int = when (group) {
+    StorageGroup.MODELS -> R.drawable.ic_models
+    StorageGroup.BRIDGES -> R.drawable.ic_storage_bridge
+    StorageGroup.SHARED -> R.drawable.ic_storage_shared
+    StorageGroup.VOICES -> R.drawable.ic_storage_voices
+    StorageGroup.AUDIO -> R.drawable.ic_storage_audio
+    StorageGroup.CACHE -> R.drawable.ic_storage_cache
+    StorageGroup.INSTALL -> R.drawable.ic_storage_install
+}
+
+private fun formatShare(bytes: Long, total: Long): String {
+    if (total <= 0L || bytes <= 0L) return "0%"
+    val pct = (bytes.toDouble() / total.toDouble()) * 100.0
+    return if (pct < 1.0) "<1%" else "${pct.roundToInt()}%"
+}
+
+private fun splitFormattedSize(formatted: String): Pair<String, String> {
+    val idx = formatted.indexOf(' ')
+    return if (idx > 0) formatted.substring(0, idx) to formatted.substring(idx + 1) else formatted to ""
+}
 
 @Composable
 internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -> Unit) {
@@ -37,8 +102,13 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
     var retry by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
     var measuring by remember { mutableStateOf(true) }
-    var expanded by rememberSaveable { mutableStateOf<StorageGroup?>(null) }
+    var expandedGroups by rememberSaveable { mutableStateOf(listOf<String>()) }
     var review by remember { mutableStateOf<StorageItem?>(null) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < 0.5f
+
     val occupied = vm.busy || vm.fileBusy || vm.loading || vm.community.downloads.activeId != null
     LaunchedEffect(occupied, vm.connected, vm.storageRevision, retry) {
         if (!occupied || snapshot == null) {
@@ -51,157 +121,920 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
             } catch (error: Exception) {
                 android.util.Log.w("Storage", "Could not measure managed files", error)
                 failed = true
-            } finally { measuring = false }
+            } finally {
+                measuring = false
+            }
         }
     }
+
     val enabled = !occupied && vm.connected && !measuring && !failed
     val data = snapshot
+
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_settings)) }
-            Text(stringResource(R.string.storage_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        TopAppBar(
+            title = {
+                Text(
+                    stringResource(R.string.storage_title),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            navigationIcon = {
+                IconButton(onClick = back) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back_settings))
+                }
+            },
+            actions = {
+                IconButton(onClick = { retry++ }, enabled = !measuring && !occupied) {
+                    Icon(Icons.Default.Refresh, stringResource(R.string.storage_refresh), Modifier.size(21.dp))
+                }
+            },
+            windowInsets = WindowInsets(0, 0, 0, 0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
+        )
+        Box(Modifier.fillMaxWidth().height(2.dp)) {
+            if (measuring) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxSize(),
+                    trackColor = colors.outlineVariant.copy(alpha = 0.25f),
+                    gapSize = 0.dp,
+                )
+            }
         }
-        if (measuring) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (failed) {
-            Text(stringResource(R.string.storage_scan_failed), Modifier.padding(horizontal = 20.dp))
-            TextButton({ retry++ }, Modifier.padding(start = 12.dp)) { Text(stringResource(R.string.update_retry)) }
-        }
-        if (data != null) {
-            val groups = remember(data) { data.items.groupBy { it.group } }
-            val cacheBytes = data.cache.sumOf { it.bytes }
-            val colors = MaterialTheme.colorScheme
-            val accents = listOf(colors.primary, colors.tertiary, colors.secondary, colors.primaryContainer,
-                colors.tertiaryContainer, colors.secondaryContainer, colors.outline)
-            LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-                item {
-                    Text(stringResource(R.string.storage_total), style = MaterialTheme.typography.labelLarge)
-                    Text(formatStorageSize(data.total), style = MaterialTheme.typography.headlineMedium)
-                    if (data.total > 0) Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(10.dp).clip(CircleShape)) {
-                        StorageGroup.entries.forEach { group ->
-                            val bytes = groups[group].orEmpty().sumOf { it.bytes }
-                            if (bytes > 0) Spacer(Modifier.weight((bytes.toDouble() / data.total).toFloat())
-                                .fillMaxHeight().background(accents[group.ordinal]))
+
+        if (failed && data == null) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.TopCenter) {
+                StudioCard(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(stringResource(R.string.storage_scan_failed), style = MaterialTheme.typography.bodyLarge)
+                        StudioButton(onClick = { retry++ }, style = StudioButtonStyle.Secondary) {
+                            Text(stringResource(R.string.update_retry))
                         }
-                    }
-                    val summary = data.items.firstOrNull { it.group == StorageGroup.MODELS || it.group == StorageGroup.SHARED ||
-                        (it.group == StorageGroup.BRIDGES && it.action is StorageAction.Pack) }
-                    if (summary != null) Text(stringResource(R.string.storage_largest, summary.name, formatStorageSize(summary.bytes)),
-                        Modifier.clickable { expanded = summary.group }.padding(vertical = 6.dp),
-                        style = MaterialTheme.typography.bodyMedium)
-                    val clear = stringResource(R.string.storage_clear)
-                    OutlinedButton(onClick = {
-                        review = StorageItem(StorageGroup.CACHE, clear, "", cacheBytes, data.cache.flatMap { it.contents }, StorageAction.Files)
-                    }, enabled = enabled && cacheBytes > 0, modifier = Modifier.padding(vertical = 8.dp)) {
-                        Text(stringResource(R.string.storage_clear_size, formatStorageSize(cacheBytes)))
                     }
                 }
-                for (group in StorageGroup.entries) {
-                    val rows = groups[group].orEmpty()
-                    val audio = group == StorageGroup.AUDIO
-                    val open = expanded == group && rows.isNotEmpty() && !audio
-                    item(key = group.name) {
-                        HorizontalDivider()
-                        val state = stringResource(if (open) R.string.storage_expanded_state else R.string.storage_collapsed)
-                        val action = if (rows.isEmpty()) Modifier else Modifier.clickable(role = Role.Button) {
-                            if (audio) review = rows.single() else expanded = if (open) null else group
-                        }.semantics { if (!audio) stateDescription = state }
-                        Row(Modifier.fillMaxWidth().then(action).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Spacer(Modifier.size(9.dp).background(accents[group.ordinal], CircleShape))
-                            Text(stringResource(group.title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            Text(formatStorageSize(rows.sumOf { it.bytes }), style = MaterialTheme.typography.bodyMedium)
-                            when {
-                                rows.isEmpty() -> Spacer(Modifier.size(20.dp))
-                                audio -> Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
-                                else -> Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(if (open) 180f else 0f))
+            }
+        } else if (data == null) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.storage_measuring),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        } else {
+            val groups = remember(data) { data.items.groupBy { it.group } }
+            val groupTotals = remember(data) {
+                StorageGroup.entries.associateWith { group -> groups[group].orEmpty().sumOf { it.bytes } }
+            }
+            val cacheBytes = remember(data) { data.cache.sumOf { it.bytes } }
+            val largest = remember(data) {
+                data.items.firstOrNull {
+                    it.group == StorageGroup.MODELS ||
+                        it.group == StorageGroup.SHARED ||
+                        (it.group == StorageGroup.BRIDGES && it.action is StorageAction.Pack)
+                }
+            }
+            val expandableGroups = remember(groups) {
+                StorageGroup.entries.filter { it != StorageGroup.AUDIO && groups[it].orEmpty().isNotEmpty() }
+            }
+            val allExpanded = expandableGroups.isNotEmpty() && expandableGroups.all { it.name in expandedGroups }
+
+            fun toggleGroup(group: StorageGroup) {
+                expandedGroups = if (group.name in expandedGroups) {
+                    expandedGroups - group.name
+                } else {
+                    expandedGroups + group.name
+                }
+            }
+
+            fun revealGroup(group: StorageGroup) {
+                val rows = groups[group].orEmpty()
+                if (rows.isEmpty()) return
+                if (group == StorageGroup.AUDIO) {
+                    review = rows.single()
+                    return
+                }
+                if (group.name !in expandedGroups) {
+                    expandedGroups = expandedGroups + group.name
+                }
+                val baseIndex = (if (failed) 1 else 0) + 2 // overview + section header
+                scope.launch { listState.animateScrollToItem(baseIndex + group.ordinal) }
+            }
+
+            val clearTitle = stringResource(R.string.storage_clear)
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (failed) {
+                    item(key = "scan_warning") {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.errorContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    stringResource(R.string.storage_scan_failed),
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onErrorContainer,
+                                )
+                                TextButton(onClick = { retry++ }) {
+                                    Text(stringResource(R.string.update_retry))
+                                }
                             }
                         }
                     }
-                    if (open) items(rows) { row ->
-                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { review = row }
-                            .heightIn(min = 52.dp).padding(start = 19.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(row.name, style = MaterialTheme.typography.bodyLarge)
-                                if (group == StorageGroup.MODELS && row.detail.isNotEmpty()) Text(row.detail, style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant)
+                }
+
+                item(key = "overview") {
+                    StorageOverviewCard(
+                        totalBytes = data.total,
+                        groupTotals = groupTotals,
+                        largest = largest,
+                        cacheBytes = cacheBytes,
+                        clearEnabled = enabled && cacheBytes > 0L,
+                        dark = dark,
+                        onSelectGroup = ::revealGroup,
+                        onClearCache = {
+                            review = StorageItem(
+                                StorageGroup.CACHE,
+                                clearTitle,
+                                "",
+                                cacheBytes,
+                                data.cache.flatMap { it.contents },
+                                StorageAction.Files,
+                            )
+                        },
+                    )
+                }
+
+                item(key = "categories_header") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionLabel(stringResource(R.string.storage_categories), Modifier.weight(1f))
+                        if (expandableGroups.size > 1) {
+                            StudioButton(
+                                onClick = {
+                                    expandedGroups = if (allExpanded) emptyList() else expandableGroups.map { it.name }
+                                },
+                                style = StudioButtonStyle.Quiet,
+                            ) {
+                                Text(
+                                    stringResource(if (allExpanded) R.string.storage_collapse_all else R.string.storage_expand_all),
+                                    color = colors.primary,
+                                )
                             }
-                            Text(formatStorageSize(row.bytes), style = MaterialTheme.typography.bodyMedium)
                         }
+                    }
+                }
+
+                for (group in StorageGroup.entries) {
+                    val rows = groups[group].orEmpty()
+                    val groupBytes = groupTotals[group] ?: 0L
+                    val open = group != StorageGroup.AUDIO && rows.isNotEmpty() && group.name in expandedGroups
+                    item(key = group.name) {
+                        StorageGroupCard(
+                            group = group,
+                            rows = rows,
+                            groupBytes = groupBytes,
+                            totalBytes = data.total,
+                            open = open,
+                            accent = groupAccent(group, dark),
+                            onHeaderClick = {
+                                if (group == StorageGroup.AUDIO) {
+                                    rows.singleOrNull()?.let { review = it }
+                                } else if (rows.isNotEmpty()) {
+                                    toggleGroup(group)
+                                }
+                            },
+                            onItemClick = { review = it },
+                        )
                     }
                 }
             }
         }
     }
+
     review?.let { row ->
-        val fromCache = data?.cache.orEmpty().flatMap { it.contents }.map { it.target.file }.toHashSet()
-        val cacheIncluded = if (row.group == StorageGroup.CACHE) 0L else row.contents.filter { it.target.file in fromCache }.sumOf { it.target.bytes }
-        val direct = row.action == StorageAction.Files || row.action == StorageAction.Downloads
-        val deleting = row.action != null && row.action != StorageAction.Voices
-        AlertDialog(onDismissRequest = { review = null }, title = { Text(row.name) }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (row.group == StorageGroup.AUDIO) Text(stringResource(R.string.storage_audio_detail, row.contents.size))
-                else if (row.detail.isNotEmpty()) Text(row.detail)
-                Text(if (deleting) stringResource(R.string.storage_reclaim, formatStorageSize(row.removalBytes))
-                    else stringResource(R.string.storage_on_device, formatStorageSize(row.bytes)))
-                if (cacheIncluded > 0) Text(stringResource(R.string.storage_includes_cache, formatStorageSize(cacheIncluded)))
-                if (row.group == StorageGroup.MODELS) {
-                    val breakdown = remember(row, data) {
-                        row.contents.filterNot { it.target.file in fromCache }.groupBy {
-                            when (it.target.file.extension.lowercase()) {
-                                "bin", "gguf", "data", "f32", "safetensors" -> R.string.storage_weight_files
-                                "onnx" -> R.string.storage_graphs
-                                else -> R.string.storage_model_other
-                            }
-                        }.mapValues { (_, files) -> files.sumOf { it.target.bytes } }
-                    }
-                    for ((label, bytes) in breakdown.entries.sortedByDescending { it.value }) {
-                        Text("${stringResource(label)} · ${formatStorageSize(bytes)}")
+        StorageItemSheet(
+            row = row,
+            data = data,
+            accent = groupAccent(row.group, dark),
+            enabled = enabled,
+            onDismiss = { review = null },
+            onDelete = {
+                review = null
+                vm.removeStorage(row)
+            },
+            onOpenVoices = {
+                review = null
+                openVoices()
+            },
+        )
+    }
+}
+
+@Composable
+private fun StorageOverviewCard(
+    totalBytes: Long,
+    groupTotals: Map<StorageGroup, Long>,
+    largest: StorageItem?,
+    cacheBytes: Long,
+    clearEnabled: Boolean,
+    dark: Boolean,
+    onSelectGroup: (StorageGroup) -> Unit,
+    onClearCache: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val (amount, unit) = remember(totalBytes) { splitFormattedSize(formatStorageSize(totalBytes)) }
+    val activeGroups = remember(groupTotals) {
+        StorageGroup.entries.mapNotNull { group ->
+            val bytes = groupTotals[group] ?: 0L
+            if (bytes > 0L) group to bytes else null
+        }
+    }
+
+    StudioCard(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        amount,
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontFeatureSettings = TABULAR_NUMERALS,
+                            letterSpacing = (-0.6).sp,
+                        ),
+                        color = colors.onSurface,
+                    )
+                    if (unit.isNotEmpty()) {
+                        Text(
+                            unit,
+                            Modifier.padding(bottom = 5.dp),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = TABULAR_NUMERALS,
+                            ),
+                            color = colors.onSurfaceVariant,
+                        )
                     }
                 }
-                if (row.group == StorageGroup.CACHE) {
-                    val included = row.contents.mapTo(hashSetOf()) { it.target.file }
-                    data?.cache.orEmpty().forEach { kind ->
-                        val bytes = kind.contents.filter { it.target.file in included }.sumOf { it.target.bytes }
-                        if (bytes > 0 && kind.name != row.name) Text("${kind.name} · ${formatStorageSize(bytes)}")
-                    }
-                    Text(stringResource(R.string.storage_cache_effect))
-                }
-                if (!direct && row.group in setOf(StorageGroup.MODELS, StorageGroup.SHARED, StorageGroup.BRIDGES)) {
-                    if (deleting) Text(stringResource(when ((row.action as? StorageAction.Pack)?.part) {
-                        VoiceBoxBackendService.BRIDGE_PART -> R.string.storage_bridge_effect
-                        "ming-htp" -> R.string.storage_accel_effect
-                        "ming-clone" -> R.string.storage_clone_effect
-                        else -> R.string.storage_model_effect
-                    }))
-                    else if (row.action == StorageAction.Voices) Text(stringResource(R.string.storage_manage_import))
-                    else if (row.group != StorageGroup.SHARED || row.name != "Qualcomm QNN") Text(stringResource(R.string.storage_bridge_needed))
-                    if (row.dependents.isNotEmpty()) {
-                        var show by remember(row) { mutableStateOf(false) }
-                        val state = stringResource(if (show) R.string.storage_expanded_state else R.string.storage_collapsed)
-                        TextButton({ show = !show }, Modifier.semantics { stateDescription = state }) {
-                            Text(stringResource(R.string.storage_show_dependents, row.dependents.size))
-                            Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(18.dp).rotate(if (show) 180f else 0f))
+                Text(
+                    stringResource(R.string.storage_total),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+
+            // Segmented distribution bar with crisp gaps and a visual floor for small non-zero slices.
+            Box(
+                Modifier.fillMaxWidth().height(12.dp).clip(CircleShape)
+                    .background(colors.surfaceContainerHigh),
+            ) {
+                if (totalBytes > 0L && activeGroups.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        activeGroups.forEach { (group, bytes) ->
+                            val raw = (bytes.toDouble() / totalBytes.toDouble()).toFloat()
+                            Spacer(
+                                Modifier.weight(maxOf(raw, 0.018f)).fillMaxHeight()
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(groupAccent(group, dark)),
+                            )
                         }
-                        if (show) Text(row.dependents.joinToString("\n"))
                     }
                 }
             }
-        }, confirmButton = {
-            when {
-                deleting -> TextButton({ review = null; vm.removeStorage(row) }, enabled = enabled) {
-                    Text(stringResource(when {
-                        row.group == StorageGroup.CACHE -> R.string.storage_clear
-                        row.group == StorageGroup.AUDIO -> R.string.storage_delete_audio
-                        direct -> R.string.storage_remove
-                        else -> R.string.model_remove_action
-                    }))
+
+            if (activeGroups.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    activeGroups.forEach { (group, bytes) ->
+                        val accent = groupAccent(group, dark)
+                        Row(
+                            Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) { onSelectGroup(group) }
+                                .padding(horizontal = 4.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+                            Text(
+                                stringResource(group.title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurface,
+                            )
+                            Text(
+                                formatShare(bytes, totalBytes),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_NUMERALS),
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
-                row.action == StorageAction.Voices -> TextButton({ review = null; openVoices() }) { Text(stringResource(R.string.tab_voices)) }
-                else -> TextButton({ review = null }) { Text(stringResource(android.R.string.ok)) }
             }
-        }, dismissButton = {
-            if (row.action != null) TextButton({ review = null }) { Text(stringResource(R.string.cancel)) }
-        })
+        }
+
+        if (largest != null) {
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable(role = Role.Button) { onSelectGroup(largest.group) }
+                    .heightIn(min = 54.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(groupAccent(largest.group, dark)))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        stringResource(R.string.storage_largest_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        largest.name,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    formatStorageSize(largest.bytes),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = TABULAR_NUMERALS,
+                    ),
+                    color = colors.onSurface,
+                )
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    null,
+                    Modifier.size(18.dp),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        }
+
+        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier.size(8.dp).clip(CircleShape).background(
+                    if (cacheBytes > 0L) groupAccent(StorageGroup.CACHE, dark)
+                    else colors.outlineVariant,
+                ),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    stringResource(StorageGroup.CACHE.title),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = colors.onSurface,
+                )
+                Text(
+                    formatStorageSize(cacheBytes),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMERALS),
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            StudioButton(
+                onClick = onClearCache,
+                enabled = clearEnabled,
+                style = if (cacheBytes > 0L) StudioButtonStyle.Primary else StudioButtonStyle.Secondary,
+            ) {
+                Text(stringResource(R.string.storage_clear_action))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageGroupCard(
+    group: StorageGroup,
+    rows: List<StorageItem>,
+    groupBytes: Long,
+    totalBytes: Long,
+    open: Boolean,
+    accent: Color,
+    onHeaderClick: () -> Unit,
+    onItemClick: (StorageItem) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val hasItems = rows.isNotEmpty()
+    val audio = group == StorageGroup.AUDIO
+    val chevron by animateFloatAsState(if (open) 180f else 0f, tween(220), label = "storage_chevron")
+    val stateLabel = stringResource(if (open) R.string.storage_expanded_state else R.string.storage_collapsed)
+
+    val subtitle = when {
+        !hasItems -> stringResource(R.string.storage_empty)
+        audio -> {
+            val count = rows.single().contents.size
+            val countText = stringResource(if (count == 1) R.string.storage_audio_count_one else R.string.storage_audio_count, count)
+            if (totalBytes > 0L) "$countText · ${formatShare(groupBytes, totalBytes)}" else countText
+        }
+        else -> {
+            val countText = stringResource(if (rows.size == 1) R.string.storage_item_count_one else R.string.storage_item_count, rows.size)
+            if (totalBytes > 0L) "$countText · ${formatShare(groupBytes, totalBytes)}" else countText
+        }
+    }
+
+    StudioCard(Modifier.fillMaxWidth()) {
+        val interactive = if (!hasItems) Modifier else {
+            Modifier.clickable(role = Role.Button, onClick = onHeaderClick)
+                .semantics { if (!audio) stateDescription = stateLabel }
+        }
+        Row(
+            Modifier.fillMaxWidth().then(interactive)
+                .heightIn(min = 64.dp)
+                .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val badgeShape = RoundedCornerShape(11.dp)
+            Box(
+                Modifier.size(38.dp).clip(badgeShape)
+                    .background(accent.copy(alpha = if (hasItems) 0.15f else 0.07f))
+                    .then(
+                        if (open) Modifier.border(1.dp, accent.copy(alpha = 0.38f), badgeShape)
+                        else Modifier,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(groupIcon(group)),
+                    contentDescription = null,
+                    modifier = Modifier.size(19.dp),
+                    tint = if (hasItems) accent else colors.onSurfaceVariant.copy(alpha = 0.45f),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(group.title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (hasItems) colors.onSurface else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMERALS),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                formatStorageSize(groupBytes),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (hasItems) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFeatureSettings = TABULAR_NUMERALS,
+                ),
+                color = if (hasItems) colors.onSurface else colors.onSurfaceVariant,
+            )
+            when {
+                !hasItems -> Unit
+                audio -> Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    null,
+                    Modifier.size(20.dp),
+                    tint = colors.onSurfaceVariant,
+                )
+                else -> Icon(
+                    Icons.Default.KeyboardArrowDown,
+                    null,
+                    Modifier.size(20.dp).rotate(chevron),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(200)) + fadeOut(tween(120)),
+        ) {
+            val maxRowBytes = remember(rows) { rows.maxOfOrNull { it.bytes } ?: 0L }
+            Column(Modifier.fillMaxWidth().background(colors.surfaceContainerLow)) {
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
+                rows.forEachIndexed { index, row ->
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clickable(role = Role.Button) { onItemClick(row) }
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    row.name,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = colors.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (group == StorageGroup.MODELS && row.detail.isNotEmpty()) {
+                                    Text(
+                                        row.detail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    formatStorageSize(row.bytes),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMERALS),
+                                    color = colors.onSurface,
+                                )
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    null,
+                                    Modifier.size(16.dp),
+                                    tint = colors.onSurfaceVariant.copy(alpha = 0.65f),
+                                )
+                            }
+                        }
+                        if (rows.size > 1 && maxRowBytes > 0L) {
+                            Box(
+                                Modifier.fillMaxWidth().height(3.dp).clip(CircleShape)
+                                    .background(colors.outlineVariant.copy(alpha = 0.24f)),
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth((row.bytes.toFloat() / maxRowBytes.toFloat()).coerceIn(0.025f, 1f))
+                                        .fillMaxHeight().clip(CircleShape)
+                                        .background(accent.copy(alpha = 0.78f)),
+                                )
+                            }
+                        }
+                    }
+                    if (index < rows.lastIndex) {
+                        HorizontalDivider(
+                            Modifier.padding(horizontal = 16.dp),
+                            color = colors.outlineVariant.copy(alpha = 0.24f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageItemSheet(
+    row: StorageItem,
+    data: StorageSnapshot?,
+    accent: Color,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onDelete: () -> Unit,
+    onOpenVoices: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val fromCache = remember(data) {
+        data?.cache.orEmpty().flatMap { it.contents }.map { it.target.file }.toHashSet()
+    }
+    val cacheIncluded = remember(row, fromCache) {
+        if (row.group == StorageGroup.CACHE) 0L
+        else row.contents.filter { it.target.file in fromCache }.sumOf { it.target.bytes }
+    }
+    val direct = row.action == StorageAction.Files || row.action == StorageAction.Downloads
+    val deleting = row.action != null && row.action != StorageAction.Voices
+
+    val modelBreakdown = remember(row, fromCache) {
+        if (row.group != StorageGroup.MODELS) emptyList()
+        else row.contents.filterNot { it.target.file in fromCache }.groupBy {
+            when (it.target.file.extension.lowercase()) {
+                "bin", "gguf", "data", "f32", "safetensors" -> R.string.storage_weight_files
+                "onnx" -> R.string.storage_graphs
+                else -> R.string.storage_model_other
+            }
+        }.mapValues { (_, files) -> files.sumOf { it.target.bytes } }
+            .entries.sortedByDescending { it.value }
+            .map { it.key to it.value }
+    }
+
+    val cacheBreakdown = remember(row, data) {
+        if (row.group != StorageGroup.CACHE) emptyList()
+        else {
+            val included = row.contents.mapTo(hashSetOf()) { it.target.file }
+            data?.cache.orEmpty().mapNotNull { kind ->
+                val bytes = kind.contents.filter { it.target.file in included }.sumOf { it.target.bytes }
+                if (bytes > 0L && kind.name != row.name) kind.name to bytes else null
+            }
+        }
+    }
+
+    val effectMessage = when {
+        row.group == StorageGroup.AUDIO -> stringResource(R.string.storage_audio_detail, row.contents.size)
+        row.group == StorageGroup.CACHE -> stringResource(R.string.storage_cache_effect)
+        !direct && row.group in setOf(StorageGroup.MODELS, StorageGroup.SHARED, StorageGroup.BRIDGES) -> when {
+            deleting -> stringResource(
+                when ((row.action as? StorageAction.Pack)?.part) {
+                    VoiceBoxBackendService.BRIDGE_PART -> R.string.storage_bridge_effect
+                    "ming-htp" -> R.string.storage_accel_effect
+                    "ming-clone" -> R.string.storage_clone_effect
+                    else -> R.string.storage_model_effect
+                },
+            )
+            row.action == StorageAction.Voices -> stringResource(R.string.storage_manage_import)
+            row.group != StorageGroup.SHARED || row.name != "Qualcomm QNN" -> stringResource(R.string.storage_bridge_needed)
+            else -> null
+        }
+        else -> null
+    }
+
+    val isDestructive = deleting && row.group != StorageGroup.CACHE
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.outlineVariant) },
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                        .background(accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(groupIcon(row.group)),
+                        contentDescription = null,
+                        modifier = Modifier.size(21.dp),
+                        tint = accent,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(row.name, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                    val meta = if (row.group == StorageGroup.AUDIO || row.detail.isEmpty()) {
+                        stringResource(row.group.title)
+                    } else {
+                        row.detail
+                    }
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colors.surfaceContainer,
+                border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            stringResource(if (deleting) R.string.storage_reclaim_label else R.string.storage_on_device_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Text(
+                            formatStorageSize(if (deleting) row.removalBytes else row.bytes),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = TABULAR_NUMERALS,
+                            ),
+                            color = colors.onSurface,
+                        )
+                    }
+                    if (cacheIncluded > 0L) {
+                        Text(
+                            stringResource(R.string.storage_includes_cache, formatStorageSize(cacheIncluded)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    if (modelBreakdown.isNotEmpty() || cacheBreakdown.isNotEmpty()) {
+                        HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
+                        Text(
+                            stringResource(R.string.storage_breakdown_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                        modelBreakdown.forEach { (labelId, bytes) ->
+                            BreakdownRow(stringResource(labelId), formatStorageSize(bytes))
+                        }
+                        cacheBreakdown.forEach { (name, bytes) ->
+                            BreakdownRow(name, formatStorageSize(bytes))
+                        }
+                    }
+                }
+            }
+
+            if (effectMessage != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isDestructive) colors.errorContainer.copy(alpha = 0.42f) else colors.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        effectMessage,
+                        Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isDestructive) colors.onErrorContainer else colors.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (!direct && row.group in setOf(StorageGroup.MODELS, StorageGroup.SHARED, StorageGroup.BRIDGES) &&
+                row.dependents.isNotEmpty()
+            ) {
+                var showDependents by remember(row) { mutableStateOf(false) }
+                val depChevron by animateFloatAsState(if (showDependents) 180f else 0f, tween(200), label = "dep_chevron")
+                val depState = stringResource(if (showDependents) R.string.storage_expanded_state else R.string.storage_collapsed)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button) { showDependents = !showDependents }
+                            .semantics { stateDescription = depState }
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.storage_show_dependents, row.dependents.size),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.onSurface,
+                        )
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            null,
+                            Modifier.size(20.dp).rotate(depChevron),
+                            tint = colors.onSurfaceVariant,
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = showDependents,
+                        enter = expandVertically(tween(200)) + fadeIn(tween(160)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(120)),
+                    ) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            row.dependents.forEach { dependent ->
+                                StatusTag(dependent)
+                            }
+                        }
+                    }
+                }
+            }
+
+            when {
+                deleting -> Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StudioButton(
+                        onClick = onDismiss,
+                        style = StudioButtonStyle.Secondary,
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    val actionLabel = stringResource(
+                        when {
+                            row.group == StorageGroup.CACHE -> R.string.storage_clear
+                            row.group == StorageGroup.AUDIO -> R.string.storage_delete_audio
+                            direct -> R.string.storage_remove
+                            else -> R.string.model_remove_action
+                        },
+                    )
+                    if (isDestructive) {
+                        Button(
+                            onClick = onDelete,
+                            enabled = enabled,
+                            shape = StudioControlShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.error,
+                                contentColor = colors.onError,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                        ) {
+                            Text(actionLabel, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                        }
+                    } else {
+                        StudioButton(
+                            onClick = onDelete,
+                            enabled = enabled,
+                            style = StudioButtonStyle.Primary,
+                            modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                        ) {
+                            Text(actionLabel)
+                        }
+                    }
+                }
+                row.action == StorageAction.Voices -> Row(
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StudioButton(
+                        onClick = onDismiss,
+                        style = StudioButtonStyle.Secondary,
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    StudioButton(
+                        onClick = onOpenVoices,
+                        style = StudioButtonStyle.Primary,
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                    ) {
+                        Text(stringResource(R.string.tab_voices))
+                    }
+                }
+                else -> StudioButton(
+                    onClick = onDismiss,
+                    style = StudioButtonStyle.Secondary,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 46.dp),
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BreakdownRow(label: String, size: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            label,
+            Modifier.weight(1f).padding(end = 12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurface,
+        )
+        Text(
+            size,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_NUMERALS),
+            color = colors.onSurfaceVariant,
+        )
     }
 }
