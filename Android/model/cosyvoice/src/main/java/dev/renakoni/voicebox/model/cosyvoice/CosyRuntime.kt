@@ -29,6 +29,16 @@ internal class CosyRuntime(private val context: Context, private val directory: 
     private val htpConfiguration by lazy {
         resources.htp.configuration()?.also { CosyNative.configureHtp(it.backend) }
     }
+    private val openClAvailable by lazy {
+        try {
+            CosyNative.loadOpenCl(directory)
+            true
+        } catch (error: IllegalStateException) {
+            Log.w(TAG, "Cannot initialize OpenCL. Using CPU synthesis.", error)
+            false
+        }
+    }
+    private val failedModes = mutableSetOf<Mode>()
     override var backend = execution
         private set
     override var runtimeLabel = execution.label
@@ -128,7 +138,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
             callbacks.onStage(GenerationStage.PREPARING_FEATURES, UiText("saving_reference").resolve(context.resources))
         }
         val modes = when {
-            execution == ExecutionBackend.CPU -> listOf(Mode.CPU)
+            execution == ExecutionBackend.CPU || !openClAvailable -> listOf(Mode.CPU)
             stream != null -> listOf(Mode.STREAM_GPU, Mode.CPU)
             allowNpu -> listOf(Mode.HTP, Mode.GPU, Mode.CPU)
             else -> listOf(Mode.GPU, Mode.CPU)
@@ -138,16 +148,18 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         val instruction = options.instruction.toByteArray()
         for (mode in modes) {
             request.context.checkCancelled()
+            if (mode in failedModes) continue
             var chunks = 0
             var samples = 0
             var firstPcmMs = 0.0
+            var prepared = false
             val seconds = try {
-                if (mode != Mode.CPU) CosyNative.loadOpenCl(directory)
                 val htp = if (mode == Mode.HTP) {
                     checkNotNull(htpConfiguration) { "CosyVoice NPU resources are unavailable" }
                 } else null
                 CosyNative.prepare(handle, mode.nativeId, htp?.source?.absolutePath, htp?.backend?.absolutePath,
                     htp?.cache?.absolutePath)
+                prepared = true
                 request.context.checkCancelled()
                 backend = if (mode == Mode.CPU) ExecutionBackend.CPU else ExecutionBackend.WEBGPU
                 runtimeLabel = mode.label
@@ -185,6 +197,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
             } catch (error: IllegalStateException) {
                 request.context.checkCancelled()
                 if (mode == Mode.CPU || (stream != null && chunks != 0)) throw error
+                if (!prepared) failedModes += mode
                 Log.w(TAG, "${mode.label} failed before playback. Trying the next synthesis mode.", error)
                 continue
             }

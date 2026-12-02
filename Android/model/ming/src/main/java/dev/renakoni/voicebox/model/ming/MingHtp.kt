@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Log
 import dev.renakoni.voicebox.bridge.AccelerationInfo
 import dev.renakoni.voicebox.core.DeviceFacts
+import dev.renakoni.voicebox.core.deleteFileTree
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -38,19 +39,23 @@ internal object MingHtp {
         val weights = File(graph, "flow.data")
         val revision = directory.parentFile!!.name
         val runtime = runtimeDirectory(context)
-        val qnn = File(runtime, "libQnnHtp.so")
-        val ort = File(runtime, "libonnxruntime-qnn.so")
-        val identity = listOf(Build.TIME, source.length(), source.lastModified(), weights.length(), weights.lastModified(),
-            qnn.length(), qnn.lastModified(), ort.length(), ort.lastModified()).joinToString("-")
-        val cache = File(context.cacheDir, "ming-htp/$revision-$identity.onnx")
+        val arch = DeviceFacts.hexagonArch
+        val libraries = listOf("libQnnHtp.so", "libQnnSystem.so", "libQnnHtpPrepare.so", "libonnxruntime-qnn.so",
+            "libQnnHtpV${arch}Stub.so", "libQnnHtpV${arch}Skel.so").map { File(runtime, it) }
+        val fileIdentity = (listOf(source, weights) + libraries).joinToString("-") { "${it.length()}-${it.lastModified()}" }
+        val identity = "${Build.TIME}-${arch}-${fileIdentity}"
+        val root = File(context.cacheDir, "ming-htp")
+        val current = File(root, revision)
+        val cache = File(current, "$identity.onnx")
         if (cache.length() > 0) return cache
         load(directory)
         val temporary = File(work, "flow.onnx")
         prepare(runtime.absolutePath, source.absolutePath, temporary.absolutePath)
         check(temporary.length() > 0) { "Ming HTP context was not written" }
-        cache.parentFile!!.mkdirs()
+        current.mkdirs()
         Files.move(temporary.toPath(), cache.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        cache.parentFile!!.listFiles()?.filter { it != cache }?.forEach { it.delete() }
+        root.listFiles().orEmpty().filter { it != current }.forEach(::deleteFileTree)
+        current.listFiles().orEmpty().filter { it != cache }.forEach(::deleteFileTree)
         return cache
     }
 }

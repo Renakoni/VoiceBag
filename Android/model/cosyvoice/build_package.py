@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
 RELEASE_BASE = "https://github.com/Renakoni/VoiceBag/releases/download"
-RUNTIME_VERSION = 5
+RUNTIME_VERSION = 6
 RUNTIME_TAG = f"cosyvoice-runtime-v{RUNTIME_VERSION}"
 MODELS_TAG = "cosyvoice-models-v1"
 COSY_REVISION = "81ce60cd682ff44b8ab4a9226c097b4aff64d1f6"
@@ -196,6 +196,14 @@ def stage_htp(args, imports):
     return archive, catalog
 
 
+def check_model_catalog(models, htp):
+    packs = models["packs"]
+    if set(packs) != set(MODELS) or any(set(packs[group]["files"]) != set(paths) for group, paths in MODELS.items()):
+        raise ValueError("The CosyVoice catalog must include every synthesis graph, reference file and encoder")
+    if set(htp["files"]) != {"hift-decoder-448.onnx", "CosyVoice-LICENSE.txt"}:
+        raise ValueError("The CosyVoice HTP archive must include the HiFT source graph and its license")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, type=Path, help="Prepared cosyvoice-android directory")
@@ -221,9 +229,6 @@ def main():
         args.models = args.models.resolve()
         release_directory(args.output, args.models_url)
 
-    libraries, runtime, llvm = prepare_native(args)
-    run(ANDROID / "gradlew.bat", "-p", ANDROID, ":model:cosyvoice:bundleReleaseAar")
-    adapter = ROOT / "build/intermediates/aar_main_jar/release/syncReleaseLibJars/classes.jar"
     imports = args.output / "VoiceBoxImports"
     imports.mkdir(parents=True, exist_ok=True)
     model_catalog = args.output / "cosyvoice-models.json"
@@ -237,6 +242,11 @@ def main():
         htp_archive, htp_catalog = stage_htp(args, imports)
     else:
         htp_archive, htp_catalog = None, args.htp_catalog
+    check_model_catalog(models, json.loads(htp_catalog.read_bytes()))
+
+    libraries, runtime, llvm = prepare_native(args)
+    run(ANDROID / "gradlew.bat", "-p", ANDROID, ":model:cosyvoice:bundleReleaseAar")
+    adapter = ROOT / "build/intermediates/aar_main_jar/release/syncReleaseLibJars/classes.jar"
 
     source_digest = hashlib.sha256()
     sources = [ROOT / "build.gradle.kts", ROOT / "build_package.py"]

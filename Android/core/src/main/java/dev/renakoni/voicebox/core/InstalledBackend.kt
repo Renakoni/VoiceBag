@@ -101,14 +101,15 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
 
     private fun configuredRuntime(execution: ExecutionBackend, probeIfMissing: Boolean): BackendRuntime? {
         val options = settings()
-        val state = accelerationState()
         val allowGpu = options.getBoolean("allowGpu")
         val allowNpu = options.getBoolean("allowNpu")
+        fun open(selection: RuntimeSelection): BackendRuntime = WorkerRuntime(context, id, selection.backend,
+            Bundle(options).apply { putBoolean("allowNpu", selection.npu) }, retain = true)
+        if (execution == ExecutionBackend.CPU || !allowGpu) return open(RuntimeSelection(ExecutionBackend.CPU))
+        val state = accelerationState()
         val selected = if (probeIfMissing) state.select(execution, allowGpu, allowNpu,
             { probe(false, options) }, { probe(true, options) })
         else state.known(execution, allowGpu, allowNpu) ?: return null
-        fun open(selection: RuntimeSelection): BackendRuntime = WorkerRuntime(context, id, selection.backend,
-            Bundle(options).apply { putBoolean("allowNpu", selection.npu) }, retain = true)
         return if (selected.backend == ExecutionBackend.CPU) open(selected)
         else AccelerationRuntime(selected, ::open) { failed, error ->
             state.failed(failed)

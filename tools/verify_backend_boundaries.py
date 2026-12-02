@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
+import runpy
 import struct
 from zipfile import ZipFile
 
@@ -106,14 +107,8 @@ def verify_package(spec, data):
             require(abi == "arm64-v8a", "Expected CosyVoice ARM64 package")
             libs = COSY_LIBS
             assets = {"assets/models.json", "assets/htp.json"} | {f"licenses/{name}" for name in COSY_NOTICES}
-            groups = json.loads(archive.read("assets/models.json"))["packs"]
-            reference = {"reference.wav", "reference.txt", "prompt.gguf"}
-            encoders = {"speech_tokenizer_v3.onnx", "campplus.onnx"}
-            require(set(groups) == {"weights", "reference", "encoders"}
-                    and set(groups["reference"]["files"]) == reference and set(groups["encoders"]["files"]) == encoders
-                    and not ((reference | encoders) & groups["weights"]["files"].keys())
-                    and "model.gguf" in groups["weights"]["files"],
-                    "CosyVoice needs separate synthesis weights, reference data and cloning encoders")
+            check_catalog = runpy.run_path(str(ANDROID / "model/cosyvoice/build_package.py"))["check_model_catalog"]
+            check_catalog(json.loads(archive.read("assets/models.json")), json.loads(archive.read("assets/htp.json")))
             require(not spec.get("optionalResourcePacks")
                     and [part["id"] for part in spec.get("initialResourcePacks", [])] == ["encoders"],
                     "CosyVoice Models requires the cloning encoders")
@@ -155,6 +150,7 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--voxcpm15", type=Path, help="VoxCPM bridge for APKs that offer VoxCPM 1.5")
     parser.add_argument("--cosyvoice", type=Path, help="CosyVoice bridge for APKs that offer CosyVoice3")
+    parser.add_argument("--shared-runtime", type=Path, help="Published shared QNN archive")
     parser.add_argument("--mapping", type=Path, help="R8 mapping.txt from this APK's build")
     args = parser.parse_args()
     check_sources()
@@ -178,6 +174,16 @@ def main():
                 "Host bundles bridge packages")
         host_abis = {n.split("/")[1] for n in app.namelist() if n.startswith("lib/") and n.endswith(".so")}
         report = {"host_classes": len(host)}
+        if "assets/shared-runtime.json" in app.namelist():
+            shared = json.loads(app.read("assets/shared-runtime.json"))
+            check_libraries = runpy.run_path(str(ANDROID / "model/build_shared_runtime.py"))["check_runtime_libraries"]
+            check_libraries(shared["files"].keys())
+            if args.shared_runtime is not None:
+                require(args.shared_runtime.stat().st_size == shared["bytes"], "Shared runtime archive size differs")
+                with ZipFile(args.shared_runtime) as distribution:
+                    sizes = {entry.filename: entry.file_size for entry in distribution.infolist()}
+                    require(len(sizes) == len(distribution.infolist()) and sizes == shared["files"],
+                            "Shared runtime file inventory differs")
         weights = json.loads(app.read("assets/qwen3-models.json"))
         require(set(weights) == {"qwen-talker-0.6b-base-Q4_K_M.gguf", "qwen-tokenizer-12hz-F32.gguf"},
                 "Qwen requires exactly the Q4 Talker and F32 codec")

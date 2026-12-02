@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '8'
+VERSION = '9'
 CONTRACT = 1  # Bump only when this bridge needs a different host interface.
 MIN_APP_VERSION_CODE = 18
 ABI = 'arm64-v8a'
@@ -58,18 +58,20 @@ def adapt_synthesis(source):
     old = '        } catch(Throwable error) {error.printStackTrace();System.exit(1);}\n'
     assert source.count(old) == 1
     source = source.replace(old, '').replace('"auto","cpu","webgpu"', '"auto","cpu","webgpu","htp"')
-    source = replace_once(source, 'args.length<=5', 'args.length<=6')
-    source = replace_once(source, '[THREADS]"', '[THREADS] [STREAM_DIR]"')
+    source = replace_once(source, 'args.length<=5', 'args.length<=7')
+    source = replace_once(source, '[THREADS]"', '[THREADS] [VOCODER_THREADS] [STREAM_DIR]"')
     anchor = '            TaskRequest request=new TaskRequest'
     source = replace_once(source, anchor,
-        '            Path stream=args.length==6?new File(args[5]).toPath().toAbsolutePath():null;\n' + anchor)
-    source = replace_once(source, 'String threads,int startIndex)', 'String threads,int startIndex,Path stream)')
+        '            String audioThreads=args.length>5?args[5]:threads;\n'
+        '            Path stream=args.length==7?new File(args[6]).toPath().toAbsolutePath():null;\n' + anchor)
+    source = replace_once(source, 'String threads,int startIndex)', 'String threads,String audioThreads,int startIndex,Path stream)')
+    source = replace_once(source, 'env.put("MING_AUDIO_THREADS","2");', 'env.put("MING_AUDIO_THREADS",audioThreads);')
     source = replace_once(source, 'JSONArray inputs=new JSONArray();', '')
     source = replace_once(source,
         '            inputs.put(new JSONObject().put("text",fragments.get(i)).put("tokens",new JSONArray(ids)));\n', '')
     source = replace_once(source, 'text(work.resolve("inputs.json"),inputs.toString(2));', '')
     for index in (0, 1):
-        source = source.replace(f',mode,threads,{index})', f',mode,threads,{index},stream)')
+        source = source.replace(f',mode,threads,{index})', f',mode,threads,audioThreads,{index},stream)')
     source = replace_once(source, '        Files.write(work.resolve("blocks.i64"),blocks.array());',
         '''        if (stream!=null) {
             blocks=ByteBuffer.allocate(8*fragments.size()).order(ByteOrder.LITTLE_ENDIAN);
@@ -97,9 +99,9 @@ def adapt_synthesis(source):
     anchor = '        return outputs;'
     source = replace_once(source, anchor, '        if (stream==null) for (Path pcm : outputs) SilenceTrim.trim(pcm);\n' + anchor)
     source = replace_once(source, 'concatenate(outputs,output)', 'stream==null?concatenate(outputs,output):StreamFragments.concatenate(stream,outputs.size(),output)')
-    anchor = 'subList(0,1),voice,null,mode,threads,0,stream)'
+    anchor = 'subList(0,1),voice,null,mode,threads,audioThreads,0,stream)'
     assert source.count(anchor) == 1, 'Review changed Ming first-fragment conditioning before packaging'
-    return source.replace(anchor, 'subList(0,1),voice,transcript,mode,threads,0,stream)')
+    return source.replace(anchor, 'subList(0,1),voice,transcript,mode,threads,audioThreads,0,stream)')
 
 
 def replace_once(source, anchor, replacement):
