@@ -261,7 +261,7 @@ private fun ModelPart(title: String, bytes: Long, state: ModelPartState, enabled
         val muted = colors.onSurface.copy(alpha = .55f)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, color = if (state == ModelPartState.MISSING) muted else colors.onSurface)
-            if (bytes > 0) Text(formatStorageSize(bytes),
+            if (bytes > 0) Text(stringResource(R.string.storage_download_size, formatStorageSize(bytes)),
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = Tabular),
                 color = if (state == ModelPartState.MISSING) muted else colors.onSurfaceVariant)
         }

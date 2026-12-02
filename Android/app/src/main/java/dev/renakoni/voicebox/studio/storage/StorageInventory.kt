@@ -13,6 +13,7 @@ import dev.renakoni.voicebox.bridge.OfficialVoice
 import dev.renakoni.voicebox.core.fileStamp
 import dev.renakoni.voicebox.studio.StudioVoice
 import dev.renakoni.voicebox.studio.displayName
+import dev.renakoni.voicebox.studio.formatStorageSize
 import org.json.JSONObject
 import java.io.File
 
@@ -87,7 +88,8 @@ internal class StorageInventory(
             val id = archive.spec.id
             val files = safeChildren(File(privateRoot, "model-runtimes/$id")).filterNot { it.name == ".lock" }
             val name = archive.spec.displayName
-            add(StorageGroup.BRIDGES, name, files, action = StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), models = refs(id))
+            val downloadSize = archive.installedDownloadBytes?.let { app.getString(R.string.storage_download_size, formatStorageSize(it)) }
+            add(StorageGroup.BRIDGES, name, files, downloadSize.orEmpty(), StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), refs(id))
             for ((version, sources) in archive.offlineArchives()) {
                 val archives = sources.mapNotNull { MeasuredFile.read(it) }.map { ReviewedFile(it) }
                 record(StorageGroup.BRIDGES, app.getString(R.string.storage_bridge_archive, name, version),

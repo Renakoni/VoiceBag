@@ -13,7 +13,8 @@
     <string name="storage_audio_detail">将删除应用内的 %1$d 段生成音频。已导出的副本会保留。</string>
     <string name="storage_delete_audio">清空生成音频</string>
     <string name="storage_cache">可重建缓存</string>
-    <string name="storage_install">安装与导入文件</string>
+    <string name="storage_install">安装文件</string>
+    <string name="storage_download_size">下载大小 · %1$s</string>
     <string name="storage_expanded">运行时展开的权重副本</string>
     <string name="storage_features">参考音频特征</string>
     <string name="storage_accel_cache">设备加速缓存</string>
@@ -36,7 +37,7 @@
     <string name="storage_community_refs">已保存的社区参考音频包</string>
     <string name="storage_character_reference">角色参考音频与音色信息</string>
     <string name="storage_official">官方模型</string>
-    <string name="storage_imported">导入或社区模型</string>
+    <string name="storage_imported">外部模型</string>
     <string name="storage_removing">正在释放空间</string>
     <string name="storage_changed">清理未能完成。请查看刷新后的占用，再重试。</string>
     <string name="storage_scan_failed">读取存储占用失败。</string>

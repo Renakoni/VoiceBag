@@ -125,13 +125,16 @@ class BridgePackage(
         val revision get() = directory.parentFile!!.name
     }
     val active get() = installedSlot()?.asActive(spec)
+    val installedDownloadBytes get() = installedSlot()?.catalog(spec)?.downloadBytes
+
+    private fun Slot.catalog(target: BridgePackageSpec) = when (revision) {
+        target.revision -> target
+        bundled.revision -> bundled
+        else -> null
+    }
 
     private fun Slot.asActive(target: BridgePackageSpec): InstalledBridge? {
-        val known = when (revision) {
-            target.revision -> target
-            bundled.revision -> bundled
-            else -> null
-        }
+        val known = catalog(target)
         return runCatching {
             val meta = known?.json ?: JSONObject(File(directory, "bridge.json").readText())
             val code = meta.getString("code")

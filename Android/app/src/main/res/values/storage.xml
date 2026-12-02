@@ -14,6 +14,7 @@
     <string name="storage_delete_audio">Clear generated audio</string>
     <string name="storage_cache">Rebuildable cache</string>
     <string name="storage_install">Installation files</string>
+    <string name="storage_download_size">Download size · %1$s</string>
     <string name="storage_expanded">Expanded runtime weights</string>
     <string name="storage_features">Reference-audio features</string>
     <string name="storage_accel_cache">Device acceleration cache</string>
@@ -36,7 +37,7 @@
     <string name="storage_community_refs">Saved community reference audio</string>
     <string name="storage_character_reference">Character reference audio and metadata</string>
     <string name="storage_official">Official model</string>
-    <string name="storage_imported">Imported or community model</string>
+    <string name="storage_imported">External model</string>
     <string name="storage_removing">Reclaiming storage</string>
     <string name="storage_changed">Could not complete cleanup. Review the refreshed sizes and try again.</string>
     <string name="storage_scan_failed">Could not read storage usage.</string>
