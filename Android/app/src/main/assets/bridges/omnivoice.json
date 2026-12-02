@@ -7,14 +7,14 @@
   "minSdk": 31,
   "minAppVersionCode": 18,
   "format": 2,
-  "version": 1,
+  "version": 2,
   "displayName": "OmniVoice",
-  "revision": "a638f70dd6408ac44be17357076dfa1d2e58f3cbc2ae3e285ec6d923b29119e9",
+  "revision": "8bae8ae982e29852515ba94028626b25b758bc1650ca014fb3e3b65ac793b0fd",
   "parts": [
     {
-      "url": "https://github.com/Renakoni/VoiceBag/releases/download/omnivoice-runtime-v1/omnivoice-backend-v1-arm64-v8a.zip",
-      "bytes": 2795684,
-      "sha256": "a638f70dd6408ac44be17357076dfa1d2e58f3cbc2ae3e285ec6d923b29119e9"
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/omnivoice-runtime-v2/omnivoice-backend-v2-arm64-v8a.zip",
+      "bytes": 2798411,
+      "sha256": "8bae8ae982e29852515ba94028626b25b758bc1650ca014fb3e3b65ac793b0fd"
     }
   ],
   "files": {
@@ -22,13 +22,13 @@
     "bridge.json": 191,
     "libQnnGpu.so": 6366528,
     "libc++_shared.so": 1253544,
-    "libvoicebox_omnivoice.so": 146560,
+    "libvoicebox_omnivoice.so": 146640,
     "licenses/Android-NDK-NOTICE.txt": 516438,
     "licenses/ONNXRuntime-LICENSE.txt": 1094,
     "licenses/Qualcomm-LICENSE.pdf": 147577,
     "licenses/Qualcomm-NOTICE.txt": 129238,
     "licenses/Voicebox-LICENSE.txt": 34255,
-    "tasks.jar": 22349
+    "tasks.jar": 24880
   },
   "initialResourcePacks": [
     {

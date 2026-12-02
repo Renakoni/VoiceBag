@@ -24,11 +24,14 @@ extern "C" JNIEXPORT jlong JNICALL Java_dev_renakoni_voicebox_model_omnivoice_Sy
 extern "C" JNIEXPORT void JNICALL Java_dev_renakoni_voicebox_model_omnivoice_Synth_close(JNIEnv*,jclass,jlong handle) {
     delete reinterpret_cast<Engine*>(handle);
 }
-extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_renakoni_voicebox_model_omnivoice_Synth_generate(JNIEnv* e,jclass,jlong handle,jintArray ids,jintArray ref,jint frames,jfloat rms,jint seed,jstring noise) {
+extern "C" JNIEXPORT jfloatArray JNICALL Java_dev_renakoni_voicebox_model_omnivoice_Synth_generate(
+    JNIEnv* e, jclass, jlong handle, jintArray ids, jintArray ref, jint frames, jfloat rms, jint seed,
+    jint steps, jfloat guidanceScale, jfloat positionTemperature, jstring noise) {
     try {
         std::vector<float> uniforms;
         if(noise) uniforms=read<float>(utf(e,noise));
-        auto audio=reinterpret_cast<Engine*>(handle)->generate(ints(e,ids),ints(e,ref),frames,rms,seed,uniforms);
+        auto audio=reinterpret_cast<Engine*>(handle)->generate(
+            ints(e,ids), ints(e,ref), frames, rms, seed, uniforms, steps, guidanceScale, positionTemperature);
         auto out=e->NewFloatArray(audio.pcm.size());
         if(out) e->SetFloatArrayRegion(out,0,audio.pcm.size(),audio.pcm.data());
         return out;

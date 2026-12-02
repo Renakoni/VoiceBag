@@ -21,6 +21,7 @@ internal class OmniRuntime(private val context: Context, private val directory: 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         val start = SystemClock.elapsedRealtimeNanos()
         request.context.checkCancelled()
+        val options = OmniSynthesisOptions(request.options)
         val cloning = request.referenceAudioPath.isNotBlank()
         require(cloning == request.referenceText.isNotBlank() && request.auxiliaryReferenceAudioPaths.isEmpty())
         if (cloning && resources.encoders.missing.isNotEmpty()) {
@@ -40,7 +41,7 @@ internal class OmniRuntime(private val context: Context, private val directory: 
         } else synth.clearReference()
         val language = request.language.takeUnless { it.isBlank() || it == "auto" } ?: "None"
         val samples = try {
-            synth.sentence(request.synthesisText, language, 42) {
+            synth.sentence(request.synthesisText, language, 42, options) {
                 request.context.checkCancelled()
                 callbacks.onStage(GenerationStage.RUNNING_INFERENCE,
                     UiText("prototype_stage_running_inference").resolve(context.resources))
@@ -54,7 +55,7 @@ internal class OmniRuntime(private val context: Context, private val directory: 
         val output = File(OutputStorage(requireNotNull(context.getExternalFilesDir(null))).outputRoot(),
             "omnivoice-${UUID.randomUUID()}.wav")
         Synth.wav(output, pcm)
-        Log.i("OmniVoiceWorker", "route=$route clone=$cloning steps=32 samples=${samples.size} seconds=$seconds")
+        Log.i("OmniVoiceWorker", "route=$route clone=$cloning steps=${options.steps} samples=${samples.size} seconds=$seconds")
         return GeneratedAudioFile(output, samples.size, 24000, seconds)
     }
 

@@ -252,11 +252,13 @@ public:
         decoder=std::make_unique<Stage>(env,dac,"cpu");
     }
     Audio generate(const std::vector<int>& ids,const std::vector<int32_t>& ref,int t,float rms,
-                   uint32_t seed,const std::vector<float>& uniform={},int steps=32) {
+                   uint32_t seed,const std::vector<float>& uniform,int steps,
+                   float guidanceScale,float positionTemperature) {
         int r=ref.size()/8,p=ids.size(),c=p+r+t;
         int u=partition?partition:c;
         if(t<1 || steps<1 || p<1 || c>u || u+t>n || ref.size()%8 ||
            (!uniform.empty() && uniform.size()!=size_t(steps*8*t))) throw std::runtime_error("Invalid request dimensions");
+        if(sampler && guidanceScale!=2.f) throw std::runtime_error("The fused sampling graph requires guidance scale 2.0");
         for(int v:ref) if(v<0||v>=1024) throw std::runtime_error("Invalid reference code");
         std::vector<float> hidden(n*1024,0),cosine(n*128),sine(n*128),mask(n*n,-10000);
         for(int i=0;i<p;++i) {
@@ -285,6 +287,8 @@ public:
         codes.assign(8*t,1024);
         std::mt19937 rng(seed);
         std::uniform_real_distribution<float> rand(0.f,1.f);
+        const float positionDivisor=std::max(1.f,positionTemperature);
+        const float positionNoiseScale=std::min(1.f,positionTemperature);
         std::vector<float> noise(t*8),scores(t*8);
         std::vector<int> order(t*8),pred(t*8);
         int cap=sampler?sampler->rows()/2:(compactHead?compactHead->rows()/2:0);
@@ -329,7 +333,9 @@ public:
             result.head_ms+=ms(start);
             start=Clock::now();
             auto data=logits.GetTensorData<float>();
-            for(int i=0;i<t*8;++i) noise[i]=uniform.empty()?rand(rng):uniform[step*t*8+i];
+            if(positionTemperature>0.f) {
+                for(int i=0;i<t*8;++i) noise[i]=uniform.empty()?rand(rng):uniform[step*t*8+i];
+            }
             auto select=[&](int first,int end){
                 float row[1025];
                 for(int i=first;i<end;++i){
@@ -344,11 +350,15 @@ public:
                         auto cond=data+((cap?0:p+r)+frame)*8200+cb*1025;
                         auto uncond=data+((cap?cap:u)+frame)*8200+cb*1025;
                         float vmax;
-                        int best=guided_row(cond,uncond,row,vmax);
+                        int best=guided_row(cond,uncond,row,vmax,guidanceScale);
                         pred[i]=best;
                         confidence=row[best]-vmax-std::log(sum_exp(row,vmax));
                     }
-                    scores[i]=(confidence-cb*5.f)/5.f-std::log(-std::log(noise[i]+1e-10f)+1e-10f);
+                    scores[i]=confidence-cb*5.f;
+                    if(positionTemperature>0.f) {
+                        // Scale scores and noise together to avoid overflow at very low temperatures.
+                        scores[i]=scores[i]/positionDivisor-positionNoiseScale*std::log(-std::log(noise[i]+1e-10f)+1e-10f);
+                    }
                 }
             };
             if(sampler) select(0,8*t);

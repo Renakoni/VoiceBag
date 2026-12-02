@@ -48,10 +48,14 @@ private class OmniProvider(private val context: Context, private val directory: 
     }
     override fun variantLabel(variant: String) = ""
     override fun resourceHint(variant: String): String? = null
-    override val controls = emptyList<OptionControl>()
+    override val controls: List<OptionControl> by lazy {
+        val resources = context.resources
+        val host = resources.getResourcePackageName(dev.renakoni.voicebox.core.R.string.voicebox_message_package)
+        OmniSynthesisOptions.controls.filter { resources.getIdentifier(it.label, "string", host) != 0 }
+    }
     override fun studioOptions(values: Map<String, String>) = validateOptions(values)
     override fun validateOptions(options: Map<String, String>): Map<String, String> {
-        require(options.isEmpty()) { "OmniVoice uses the 32-step offline preset" }
+        OmniSynthesisOptions(options)
         return options
     }
 

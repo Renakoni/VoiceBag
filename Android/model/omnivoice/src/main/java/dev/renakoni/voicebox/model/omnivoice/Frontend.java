@@ -84,8 +84,9 @@ final class Frontend {
             return weights[i>=0?i:-i-2];
         }).sum();
     }
-    int duration(String text,String ref,int refFrames) {
+    int duration(String text,String ref,int refFrames,double speed) {
         double frames=refFrames>0 ? weight(text)*refFrames/weight(ref) : weight(text)*25/weight("Nice to meet you.");
-        return Math.max(1,(int)(frames<50 ? 50*Math.cbrt(frames/50) : frames));
+        double estimated=frames<50 ? 50*Math.cbrt(frames/50) : frames;
+        return Math.max(1,(int)(estimated/speed));
     }
 }

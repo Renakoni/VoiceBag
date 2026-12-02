@@ -10,7 +10,8 @@ import java.util.*;
 final class Synth implements AutoCloseable {
     private static native long open(String root,int bucket,String route,String libs);
     private static native void close(long handle);
-    private static native float[] generate(long handle,int[] ids,int[] ref,int frames,float rms,int seed,String noise);
+    private static native float[] generate(long handle, int[] ids, int[] ref, int frames, float rms, int seed,
+                                           int steps, float guidanceScale, float positionTemperature, String noise);
     private static native int[] encode(String root,float[] pcm,int rate,float[] rms);
     final Frontend frontend;
     private final File root, encoders, shared;
@@ -98,9 +99,9 @@ final class Synth implements AutoCloseable {
             Files.move(tmp,cache,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(tmp); }
     }
-    float[] sentence(String text,String lang,int seed,Runnable onReady) {
+    float[] sentence(String text,String lang,int seed,OmniSynthesisOptions options,Runnable onReady) {
         int[] ids=frontend.ids(text,transcript,lang);
-        int refFrames=codes.length/8,frames=frontend.duration(text,transcript,refFrames);
+        int refFrames=codes.length/8,frames=frontend.duration(text,transcript,refFrames,options.getSpeed());
         int required=ids.length+refFrames+2*frames;
         int chosen=Integer.MAX_VALUE;
         File[] dirs=root.listFiles();
@@ -122,7 +123,8 @@ final class Synth implements AutoCloseable {
             close(); handle=open(root.getAbsolutePath(),chosen,route,shared.getAbsolutePath()); bucket=chosen;
         }
         onReady.run();
-        return generate(handle,ids,codes,frames,rms,seed,null);
+        return generate(handle, ids, codes, frames, rms, seed,
+            options.getSteps(), options.getGuidanceScale(), options.getPositionTemperature(), null);
     }
     void clearReference() {
         transcript = "";

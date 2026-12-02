@@ -530,4 +530,5 @@
     <string name="lora_structure_unsupported">These LoRA weights do not match the model attention layers. Check the architecture and A/B weight pairs.</string>
     <string name="omnivoice_clone_encoders">OmniVoice voice cloning encoders</string>
     <string name="omnivoice_encoders_required">Install the OmniVoice voice cloning encoders in Models to use reference audio.</string>
+    <string name="omnivoice_position_temperature">Position temperature</string>
 </resources>

@@ -3,14 +3,14 @@
 #include <cmath>
 
 namespace omni {
-inline int guided_row(const float* cond,const float* uncond,float* row,float& maximum){
+inline int guided_row(const float* cond,const float* uncond,float* row,float& maximum,float guidanceScale){
     auto best=vdupq_n_f32(-INFINITY);
     for(int j=0;j<1024;j+=4){
         auto c=vld1q_f32(cond+j),u=vld1q_f32(uncond+j);
-        auto x=vfmaq_n_f32(c,vsubq_f32(c,u),2.f);
+        auto x=vfmaq_n_f32(c,vsubq_f32(c,u),guidanceScale);
         vst1q_f32(row+j,x);best=vmaxq_f32(best,x);
     }
-    row[1024]=cond[1024]+2.f*(cond[1024]-uncond[1024]);
+    row[1024]=cond[1024]+guidanceScale*(cond[1024]-uncond[1024]);
     float value=vmaxvq_f32(best);
     maximum=std::max(value,row[1024]);
     for(int j=0;j<1024;j+=4) {

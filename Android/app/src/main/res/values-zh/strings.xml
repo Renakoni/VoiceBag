@@ -525,4 +525,5 @@
     <string name="lora_structure_unsupported">LoRA 权重与模型的注意力层不匹配，请检查模型版本和 A/B 权重是否配套。</string>
     <string name="omnivoice_clone_encoders">OmniVoice 音色克隆编码器</string>
     <string name="omnivoice_encoders_required">请在模型页安装 OmniVoice 音色克隆编码器，再使用参考音频。</string>
+    <string name="omnivoice_position_temperature">位置温度</string>
 </resources>
