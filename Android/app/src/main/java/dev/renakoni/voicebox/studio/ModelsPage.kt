@@ -201,7 +201,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                             val state = packStates.getValue(pack.id)
                             val actionEnabled = if (state == ModelPartState.CURRENT) !gpt || bridgeState?.usable == true
                                 else offersReady && canDownload
-                            ModelPart(title, if (state == ModelPartState.UPDATE) pack.remainingBytes else pack.downloadBytes,
+                            ModelPart(title, if (pack.installed) pack.downloadBytes else pack.remainingBytes,
                                 state, enabled && actionEnabled,
                                 remove = { vm.removeModelPart(spec.id, pack.id) },
                                 install = { vm.installModelParts(spec.id, pack.id) })

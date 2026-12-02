@@ -2,7 +2,6 @@
     <string name="storage_other_versions">%1$s（其他版本）</string>
     <string name="storage_title">存储管理</string>
     <string name="storage_total">已管理文件占用</string>
-    <string name="storage_largest">最大组件 · %1$s · %2$s</string>
     <string name="storage_models">模型本体</string>
     <string name="storage_bridges">推理桥接包</string>
     <string name="storage_bridge_archive">%1$s v%2$d 离线包</string>
@@ -20,7 +19,6 @@
     <string name="storage_features">参考音频特征</string>
     <string name="storage_accel_cache">设备加速缓存</string>
     <string name="storage_clear">清理可重建缓存</string>
-    <string name="storage_clear_size">清理缓存 · %1$s</string>
     <string name="storage_cache_effect">下次合成会按需重建缓存，可能稍慢。模型、录音和生成音频会保留。</string>
     <string name="storage_lora">LoRA 导入时可复用的基础权重。删除后，再次导入可能需要重新下载。</string>
     <string name="storage_offline">其他离线导入文件</string>
@@ -42,9 +40,6 @@
     <string name="storage_removing">正在释放空间</string>
     <string name="storage_changed">清理未能完成。请查看刷新后的占用，再重试。</string>
     <string name="storage_scan_failed">读取存储占用失败。</string>
-    <string name="storage_collapsed">已收起</string>
-    <string name="storage_expanded_state">已展开</string>
-    <string name="storage_reclaim">预计释放 · %1$s</string>
     <string name="storage_includes_cache">其中含 %1$s 可重建缓存。</string>
     <string name="storage_accel_effect">移除后仍可使用设备支持的其他推理方式。</string>
     <string name="storage_clone_effect">Ming 使用参考录音克隆音色时需重新安装此包，已保存的录音会保留。</string>
@@ -53,16 +48,14 @@
     <string name="storage_bridge_needed">可在「模型」中安装兼容桥接包，再管理此组件。</string>
     <string name="storage_remove">删除</string>
     <string name="storage_show_dependents">关联的模型和音色（%1$d）</string>
-    <string name="storage_on_device">本机占用 · %1$s</string>
     <string name="storage_categories">分类明细</string>
-    <string name="storage_expand_all">全部展开</string>
-    <string name="storage_collapse_all">全部收起</string>
-    <string name="storage_item_count_one">%1$d 项</string>
-    <string name="storage_item_count">%1$d 项</string>
-    <string name="storage_audio_count_one">%1$d 段录音</string>
-    <string name="storage_audio_count">%1$d 段录音</string>
+    <plurals name="storage_item_count">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
+    <plurals name="storage_audio_count">
+        <item quantity="other">%1$d 段录音</item>
+    </plurals>
     <string name="storage_empty">暂无占用</string>
-    <string name="storage_largest_label">最大组件</string>
     <string name="storage_clear_action">清理缓存</string>
     <string name="storage_refresh">刷新存储占用</string>
     <string name="storage_breakdown_title">占用构成</string>

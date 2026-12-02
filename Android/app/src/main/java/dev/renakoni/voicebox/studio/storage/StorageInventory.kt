@@ -32,6 +32,7 @@ internal sealed interface StorageAction {
     data class Official(val voice: OfficialVoice) : StorageAction
     data object Files : StorageAction
     data object Downloads : StorageAction
+    data object NeedsBridge : StorageAction
     data object Voices : StorageAction
 }
 
@@ -176,7 +177,7 @@ internal class StorageInventory(
                 downloads.map { File(it.parentFile, ".${it.name}.download") } + extra
             val affected = refs("gptsovits").filter { id == "common" || it.variant == if (id == "v4-vocoder") "v4" else "v5turbo" }.toSet()
             add(StorageGroup.SHARED, text(title), files, "GPT-SoVITS",
-                if ("gptsovits" in usable) StorageAction.Pack("gptsovits", id) else null, affected)
+                if ("gptsovits" in usable) StorageAction.Pack("gptsovits", id) else StorageAction.NeedsBridge, affected)
         }
     }
 
@@ -205,10 +206,10 @@ internal class StorageInventory(
         val root = File(privateRoot, "voxcpm15-models")
         val model = ModelRef(vox, "Q8_0", "default")
         add(StorageGroup.MODELS, "VoxCPM 1.5", listOf(File(root, "official")), text(R.string.storage_official),
-            catalog.find { it.ref == model }?.let { StorageAction.Official(it) }, setOf(model))
+            catalog.find { it.ref == model }?.let { StorageAction.Official(it) } ?: StorageAction.NeedsBridge, setOf(model))
         add(StorageGroup.SHARED, text(R.string.voxcpm_basic_resources),
             listOf("basic", "htp", "qnn").map { File(root, it) } + File(codeCache, "voxcpm15"), "VoxCPM 1.5",
-            if (vox in usable) StorageAction.Pack(vox, "basic") else null, refs(vox))
+            if (vox in usable) StorageAction.Pack(vox, "basic") else StorageAction.NeedsBridge, refs(vox))
     }
 
     private fun cosyModels() {
@@ -218,26 +219,25 @@ internal class StorageInventory(
         val packs = assets?.takeIf { MeasuredFile.read(it) != null }?.let {
             runCatching { JSONObject(it.readText()).getJSONObject("packs") }.getOrNull()
         }
-        val official = catalog.find { it.ref.backendId == id }
-        val models = refs(id)
-        // The bridge removes only its current weights/reference revisions and the entire HTP directory.
-        // Retain other revisions in the inventory with their own read-only size.
-        for (current in listOf(true, false)) {
-            fun directories(part: String): List<File> {
-                val revision = packs?.optJSONObject(part)?.optString("revision")
-                return safeChildren(File(cosy, part)).filter { (it.name == revision) == current }
-            }
-            val htp = if (current == (packs != null)) listOf(File(cosy, "htp")) else emptyList()
-            val other = !current && packs != null
-            val name = text(R.string.cosyvoice_official_voice)
-            val encoders = text(R.string.cosyvoice_clone_encoders)
-            add(StorageGroup.MODELS, if (other) app.getString(R.string.storage_other_versions, name) else name,
-                directories("weights") + directories("reference") + htp, text(R.string.storage_official),
-                official?.takeIf { current }?.let { StorageAction.Official(it) }, models)
-            add(StorageGroup.SHARED, if (other) app.getString(R.string.storage_other_versions, encoders) else encoders,
-                directories("encoders"), "CosyVoice3",
-                if (current && id in usable) StorageAction.Pack(id, "encoders") else null, models)
+        // Without a bridge catalog the revision is unknown. Keep those files together for inspection.
+        fun revisions(part: String): Pair<List<File>, List<File>> {
+            val revision = packs?.optJSONObject(part)?.optString("revision")
+            return safeChildren(File(cosy, part)).partition { packs == null || it.name == revision }
         }
+        val (weights, oldWeights) = revisions("weights")
+        val (reference, oldReference) = revisions("reference")
+        val (encoders, oldEncoders) = revisions("encoders")
+        val name = text(R.string.cosyvoice_official_voice)
+        val encoderName = text(R.string.cosyvoice_clone_encoders)
+        val officialLabel = text(R.string.storage_official)
+        val models = refs(id)
+        val official = catalog.find { it.ref.backendId == id }
+        add(StorageGroup.MODELS, name, weights + reference + File(cosy, "htp"), officialLabel,
+            official?.takeIf { packs != null }?.let { StorageAction.Official(it) } ?: StorageAction.NeedsBridge, models)
+        add(StorageGroup.SHARED, encoderName, encoders, "CosyVoice3",
+            if (packs != null && id in usable) StorageAction.Pack(id, "encoders") else StorageAction.NeedsBridge, models)
+        add(StorageGroup.MODELS, app.getString(R.string.storage_other_versions, name), oldWeights + oldReference, officialLabel)
+        add(StorageGroup.SHARED, app.getString(R.string.storage_other_versions, encoderName), oldEncoders, "CosyVoice3")
     }
 
     private fun add(group: StorageGroup, name: String, roots: List<File>, detail: String = "",
@@ -245,9 +245,8 @@ internal class StorageInventory(
         val files = mutableMapOf<File, ReviewedFile>()
         fun visit(file: File) {
             if (group == StorageGroup.INSTALL && file in claimed) return
-            if (file != file.canonicalFile) return
             val attrs = attributes(file) ?: return
-            if (attrs.isDirectory) safeChildren(file).forEach(::visit)
+            if (attrs.isDirectory) safeChildren(file, attrs).forEach(::visit)
             else if (attrs.isRegularFile) files[file] = ReviewedFile(MeasuredFile(file, attrs.size(), attrs.fileStamp()))
         }
         roots.forEach(::visit)
@@ -256,11 +255,14 @@ internal class StorageInventory(
 
     private fun record(group: StorageGroup, name: String, detail: String, files: List<ReviewedFile>,
         action: StorageAction?, models: Set<ModelRef> = emptySet()) {
-        val bytes = files.filter { claimed.add(it.target.file) }.sumOf { it.target.bytes }
+        val counted = files.filter { claimed.add(it.target.file) }
+        val bytes = counted.sumOf { it.target.bytes }
         if (bytes == 0L) return
         val consumers = if (group == StorageGroup.MODELS) emptyList() else models.mapNotNull(modelNames::get)
         val affected = (consumers + voices.filter { it.model in models }.map { it.name }).distinct()
-        items += StorageItem(group, name, detail, bytes, files, action, affected)
+        // An engine uninstall also removes any rebuildable cache inside its own directories.
+        val contents = if (action is StorageAction.Pack || action is StorageAction.Official) files else counted
+        items += StorageItem(group, name, detail, bytes, contents, action, affected)
         if (group == StorageGroup.MODELS) for (ref in models) modelNames.putIfAbsent(ref, name)
     }
 }

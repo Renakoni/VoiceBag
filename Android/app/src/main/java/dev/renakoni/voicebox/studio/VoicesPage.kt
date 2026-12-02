@@ -227,7 +227,7 @@ private fun MingOfficialVoiceRow(vm: StudioViewModel, pack: ResourcePack, voice:
             downloading -> weightTitle + (status.percent?.let { " · $it%" } ?: "")
             !installed && error != null -> error.resolve(resources)
             !installed -> resources.getString(R.string.ming_official_weights_download,
-                formatStorageSize(pack.downloadBytes))
+                formatStorageSize(pack.remainingBytes))
             voice == null && !vm.modelPreview -> resources.getString(R.string.shared_resources_missing)
             selected -> resources.getString(R.string.selected)
             else -> null

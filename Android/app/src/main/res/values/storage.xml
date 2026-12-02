@@ -2,7 +2,6 @@
     <string name="storage_other_versions">%1$s (other versions)</string>
     <string name="storage_title">Storage management</string>
     <string name="storage_total">Managed storage</string>
-    <string name="storage_largest">Largest component · %1$s · %2$s</string>
     <string name="storage_models">Models</string>
     <string name="storage_bridges">Inference bridges</string>
     <string name="storage_bridge_archive">%1$s v%2$d installer</string>
@@ -20,7 +19,6 @@
     <string name="storage_features">Reference-audio features</string>
     <string name="storage_accel_cache">Device acceleration cache</string>
     <string name="storage_clear">Clear rebuildable cache</string>
-    <string name="storage_clear_size">Clear cache · %1$s</string>
     <string name="storage_cache_effect">The next synthesis may take longer while the cache is rebuilt. Models, recordings and generated audio are kept.</string>
     <string name="storage_lora">These base weights can be reused for LoRA imports. Importing again may require a download.</string>
     <string name="storage_offline">Other offline imports</string>
@@ -42,9 +40,6 @@
     <string name="storage_removing">Reclaiming storage</string>
     <string name="storage_changed">Could not complete cleanup. Review the refreshed sizes and try again.</string>
     <string name="storage_scan_failed">Could not read storage usage.</string>
-    <string name="storage_collapsed">Collapsed</string>
-    <string name="storage_expanded_state">Expanded</string>
-    <string name="storage_reclaim">Estimated space to reclaim · %1$s</string>
     <string name="storage_includes_cache">Includes %1$s of rebuildable cache.</string>
     <string name="storage_accel_effect">Models can still use other supported acceleration modes.</string>
     <string name="storage_clone_effect">Ming reference-audio cloning will require this pack again. Saved recordings are kept.</string>
@@ -53,16 +48,16 @@
     <string name="storage_bridge_needed">Install a compatible bridge in Models to manage this component.</string>
     <string name="storage_remove">Delete</string>
     <string name="storage_show_dependents">Related models and voices (%1$d)</string>
-    <string name="storage_on_device">On this device · %1$s</string>
     <string name="storage_categories">Categories</string>
-    <string name="storage_expand_all">Expand all</string>
-    <string name="storage_collapse_all">Collapse all</string>
-    <string name="storage_item_count_one">%1$d item</string>
-    <string name="storage_item_count">%1$d items</string>
-    <string name="storage_audio_count_one">%1$d recording</string>
-    <string name="storage_audio_count">%1$d recordings</string>
+    <plurals name="storage_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="storage_audio_count">
+        <item quantity="one">%1$d recording</item>
+        <item quantity="other">%1$d recordings</item>
+    </plurals>
     <string name="storage_empty">Empty</string>
-    <string name="storage_largest_label">Largest component</string>
     <string name="storage_clear_action">Clear cache</string>
     <string name="storage_refresh">Refresh storage</string>
     <string name="storage_breakdown_title">Breakdown</string>

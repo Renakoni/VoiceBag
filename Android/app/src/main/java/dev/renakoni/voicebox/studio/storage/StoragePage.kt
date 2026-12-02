@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -91,11 +92,6 @@ private fun formatShare(bytes: Long, total: Long): String {
     return if (pct < 1.0) "<1%" else "${pct.roundToInt()}%"
 }
 
-private fun splitFormattedSize(formatted: String): Pair<String, String> {
-    val idx = formatted.indexOf(' ')
-    return if (idx > 0) formatted.substring(0, idx) to formatted.substring(idx + 1) else formatted to ""
-}
-
 @Composable
 internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -> Unit) {
     var snapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
@@ -103,7 +99,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
     var failed by remember { mutableStateOf(false) }
     var measuring by remember { mutableStateOf(true) }
     var expandedGroups by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var review by remember { mutableStateOf<StorageItem?>(null) }
+    var review by remember(snapshot, failed) { mutableStateOf<StorageItem?>(null) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
@@ -127,7 +123,8 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
         }
     }
 
-    val enabled = !occupied && vm.connected && !measuring && !failed
+    val canRefresh = !occupied && !measuring
+    val enabled = canRefresh && vm.connected && !failed
     val data = snapshot
 
     Column(Modifier.fillMaxSize()) {
@@ -145,7 +142,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                 }
             },
             actions = {
-                IconButton(onClick = { retry++ }, enabled = !measuring && !occupied) {
+                IconButton(onClick = { retry++ }, enabled = canRefresh) {
                     Icon(Icons.Default.Refresh, stringResource(R.string.storage_refresh), Modifier.size(21.dp))
                 }
             },
@@ -170,7 +167,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(stringResource(R.string.storage_scan_failed), style = MaterialTheme.typography.bodyLarge)
-                        StudioButton(onClick = { retry++ }, style = StudioButtonStyle.Secondary) {
+                        StudioButton(onClick = { retry++ }, enabled = canRefresh, style = StudioButtonStyle.Secondary) {
                             Text(stringResource(R.string.update_retry))
                         }
                     }
@@ -189,20 +186,8 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
             val groupTotals = remember(data) {
                 StorageGroup.entries.associateWith { group -> groups[group].orEmpty().sumOf { it.bytes } }
             }
-            val cacheBytes = remember(data) { data.cache.sumOf { it.bytes } }
-            val largest = remember(data) {
-                data.items.firstOrNull {
-                    it.group == StorageGroup.MODELS ||
-                        it.group == StorageGroup.SHARED ||
-                        (it.group == StorageGroup.BRIDGES && it.action is StorageAction.Pack)
-                }
-            }
+            val cacheBytes = groupTotals.getValue(StorageGroup.CACHE)
             val visibleGroups = StorageGroup.entries.filter { it != StorageGroup.INSTALL || !groups[it].isNullOrEmpty() }
-            val expandableGroups = remember(groups) {
-                StorageGroup.entries.filter { it != StorageGroup.AUDIO && groups[it].orEmpty().isNotEmpty() }
-            }
-            val allExpanded = expandableGroups.isNotEmpty() && expandableGroups.all { it.name in expandedGroups }
-
             fun toggleGroup(group: StorageGroup) {
                 expandedGroups = if (group.name in expandedGroups) {
                     expandedGroups - group.name
@@ -253,7 +238,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.onErrorContainer,
                                 )
-                                TextButton(onClick = { retry++ }) {
+                                TextButton(onClick = { retry++ }, enabled = canRefresh) {
                                     Text(stringResource(R.string.update_retry))
                                 }
                             }
@@ -266,7 +251,6 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                     StorageOverviewCard(
                         totalBytes = data.total,
                         groupTotals = groupTotals,
-                        largest = largest,
                         cacheBytes = cacheBytes,
                         clearEnabled = enabled && cacheBytes > 0L,
                         dark = dark,
@@ -285,25 +269,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                 }
 
                 item(key = "categories_header") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SectionLabel(stringResource(R.string.storage_categories), Modifier.weight(1f))
-                        if (expandableGroups.size > 1) {
-                            StudioButton(
-                                onClick = {
-                                    expandedGroups = if (allExpanded) emptyList() else expandableGroups.map { it.name }
-                                },
-                                style = StudioButtonStyle.Quiet,
-                            ) {
-                                Text(
-                                    stringResource(if (allExpanded) R.string.storage_collapse_all else R.string.storage_expand_all),
-                                    color = colors.primary,
-                                )
-                            }
-                        }
-                    }
+                    SectionLabel(stringResource(R.string.storage_categories), Modifier.padding(top = 16.dp))
                 }
 
                 for (group in visibleGroups) {
@@ -339,7 +305,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
     review?.let { row ->
         StorageItemSheet(
             row = row,
-            data = data,
+            cache = data?.cache.orEmpty(),
             accent = groupAccent(row.group, dark),
             enabled = enabled,
             onDismiss = { review = null },
@@ -359,7 +325,6 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
 private fun StorageOverviewCard(
     totalBytes: Long,
     groupTotals: Map<StorageGroup, Long>,
-    largest: StorageItem?,
     cacheBytes: Long,
     clearEnabled: Boolean,
     dark: Boolean,
@@ -367,13 +332,8 @@ private fun StorageOverviewCard(
     onClearCache: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val (amount, unit) = remember(totalBytes) { splitFormattedSize(formatStorageSize(totalBytes)) }
-    val activeGroups = remember(groupTotals) {
-        StorageGroup.entries.mapNotNull { group ->
-            val bytes = groupTotals[group] ?: 0L
-            if (bytes > 0L) group to bytes else null
-        }
-    }
+    val (amount, unit) = remember(totalBytes) { formatStorageSize(totalBytes).split(' ') }
+    val activeGroups = remember(groupTotals) { groupTotals.filterValues { it > 0L } }
 
     StudioCard(Modifier.fillMaxWidth()) {
         Column(
@@ -393,17 +353,15 @@ private fun StorageOverviewCard(
                         ),
                         color = colors.onSurface,
                     )
-                    if (unit.isNotEmpty()) {
-                        Text(
-                            unit,
-                            Modifier.padding(bottom = 5.dp),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontFeatureSettings = TABULAR_NUMERALS,
-                            ),
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        unit,
+                        Modifier.padding(bottom = 5.dp),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = TABULAR_NUMERALS,
+                        ),
+                        color = colors.onSurfaceVariant,
+                    )
                 }
                 Text(
                     stringResource(R.string.storage_total),
@@ -417,7 +375,7 @@ private fun StorageOverviewCard(
                 Modifier.fillMaxWidth().height(12.dp).clip(CircleShape)
                     .background(colors.surfaceContainerHigh),
             ) {
-                if (totalBytes > 0L && activeGroups.isNotEmpty()) {
+                if (activeGroups.isNotEmpty()) {
                     Row(
                         Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -463,48 +421,6 @@ private fun StorageOverviewCard(
                         }
                     }
                 }
-            }
-        }
-
-        if (largest != null) {
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable(role = Role.Button) { onSelectGroup(largest.group) }
-                    .heightIn(min = 54.dp)
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(groupAccent(largest.group, dark)))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        stringResource(R.string.storage_largest_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                    Text(
-                        largest.name,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    formatStorageSize(largest.bytes),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = TABULAR_NUMERALS,
-                    ),
-                    color = colors.onSurface,
-                )
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    null,
-                    Modifier.size(18.dp),
-                    tint = colors.onSurfaceVariant,
-                )
             }
         }
 
@@ -557,20 +473,13 @@ private fun StorageGroupHeader(
     val hasItems = rows.isNotEmpty()
     val audio = group == StorageGroup.AUDIO
     val chevron by animateFloatAsState(if (open) 180f else 0f, tween(220), label = "storage_chevron")
-    val stateLabel = stringResource(if (open) R.string.storage_expanded_state else R.string.storage_collapsed)
+    val stateLabel = stringResource(if (open) R.string.expanded else R.string.collapsed)
 
-    val subtitle = when {
-        !hasItems -> stringResource(R.string.storage_empty)
-        audio -> {
-            val count = rows.single().contents.size
-            val countText = stringResource(if (count == 1) R.string.storage_audio_count_one else R.string.storage_audio_count, count)
-            if (totalBytes > 0L) "$countText · ${formatShare(groupBytes, totalBytes)}" else countText
-        }
-        else -> {
-            val countText = stringResource(if (rows.size == 1) R.string.storage_item_count_one else R.string.storage_item_count, rows.size)
-            if (totalBytes > 0L) "$countText · ${formatShare(groupBytes, totalBytes)}" else countText
-        }
-    }
+    val subtitle = if (hasItems) {
+        val count = if (audio) rows.single().contents.size else rows.size
+        val countLabel = if (audio) R.plurals.storage_audio_count else R.plurals.storage_item_count
+        "${pluralStringResource(countLabel, count, count)} · ${formatShare(groupBytes, totalBytes)}"
+    } else stringResource(R.string.storage_empty)
 
     StudioCard(Modifier.fillMaxWidth(), shape = if (open) groupedShape(0, rows.size + 1) else StudioCardShape) {
         val interactive = if (!hasItems) Modifier else {
@@ -715,7 +624,7 @@ private fun StorageGroupRow(row: StorageItem, index: Int, count: Int, maxRowByte
 @Composable
 private fun StorageItemSheet(
     row: StorageItem,
-    data: StorageSnapshot?,
+    cache: List<StorageItem>,
     accent: Color,
     enabled: Boolean,
     onDismiss: () -> Unit,
@@ -723,16 +632,19 @@ private fun StorageItemSheet(
     onOpenVoices: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val fromCache = remember(data) {
-        data?.cache.orEmpty().flatMap { it.contents }.map { it.target.file }.toHashSet()
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    val fromCache = remember(cache) {
+        cache.flatMap { it.contents }.mapTo(hashSetOf()) { it.target.file }
     }
     val cacheIncluded = remember(row, fromCache) {
         if (row.group == StorageGroup.CACHE) 0L
         else row.contents.filter { it.target.file in fromCache }.sumOf { it.target.bytes }
     }
     val direct = row.action == StorageAction.Files || row.action == StorageAction.Downloads
-    val deleting = row.action != null && row.action != StorageAction.Voices
+    val deleting = direct || row.action is StorageAction.Pack || row.action is StorageAction.Official
     val showReclaim = deleting && (row.action as? StorageAction.Pack)?.part != VoiceBoxBackendService.BRIDGE_PART
 
     val modelBreakdown = remember(row, fromCache) {
@@ -748,33 +660,23 @@ private fun StorageItemSheet(
             .map { it.key to it.value }
     }
 
-    val cacheBreakdown = remember(row, data) {
-        if (row.group != StorageGroup.CACHE) emptyList()
-        else {
-            val included = row.contents.mapTo(hashSetOf()) { it.target.file }
-            data?.cache.orEmpty().mapNotNull { kind ->
-                val bytes = kind.contents.filter { it.target.file in included }.sumOf { it.target.bytes }
-                if (bytes > 0L && kind.name != row.name) kind.name to bytes else null
-            }
-        }
-    }
+    // An individual cache row already describes its kind. Only the combined preview needs a breakdown.
+    val cacheBreakdown = if (row.group == StorageGroup.CACHE && cache.none { it === row }) cache else emptyList()
 
     val effectMessage = when {
         row.group == StorageGroup.AUDIO -> stringResource(R.string.storage_audio_detail, row.contents.size)
         row.group == StorageGroup.CACHE -> stringResource(R.string.storage_cache_effect)
-        !direct && row.group in setOf(StorageGroup.MODELS, StorageGroup.SHARED, StorageGroup.BRIDGES) -> when {
-            deleting -> stringResource(
-                when ((row.action as? StorageAction.Pack)?.part) {
-                    VoiceBoxBackendService.BRIDGE_PART -> R.string.storage_bridge_effect
-                    "ming-htp" -> R.string.storage_accel_effect
-                    "ming-clone" -> R.string.storage_clone_effect
-                    else -> R.string.storage_model_effect
-                },
-            )
-            row.action == StorageAction.Voices -> stringResource(R.string.storage_manage_import)
-            row.group != StorageGroup.SHARED || row.name != "Qualcomm QNN" -> stringResource(R.string.storage_bridge_needed)
-            else -> null
-        }
+        row.action == StorageAction.Voices -> stringResource(R.string.storage_manage_import)
+        row.action == StorageAction.NeedsBridge -> stringResource(R.string.storage_bridge_needed)
+        row.action is StorageAction.Official -> stringResource(R.string.storage_model_effect)
+        row.action is StorageAction.Pack -> stringResource(
+            when (row.action.part) {
+                VoiceBoxBackendService.BRIDGE_PART -> R.string.storage_bridge_effect
+                "ming-htp" -> R.string.storage_accel_effect
+                "ming-clone" -> R.string.storage_clone_effect
+                else -> R.string.storage_model_effect
+            },
+        )
         else -> null
     }
 
@@ -816,12 +718,10 @@ private fun StorageItemSheet(
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(row.name, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
-                            val meta = if (row.group == StorageGroup.AUDIO || row.detail.isEmpty()) {
-                                stringResource(row.group.title)
-                            } else {
-                                row.detail
+                            val meta = row.detail.ifEmpty { stringResource(row.group.title) }
+                            if (meta != row.name) {
+                                Text(meta, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                             }
-                            Text(meta, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                     }
 
@@ -871,8 +771,8 @@ private fun StorageItemSheet(
                                 modelBreakdown.forEach { (labelId, bytes) ->
                                     BreakdownRow(stringResource(labelId), formatStorageSize(bytes))
                                 }
-                                cacheBreakdown.forEach { (name, bytes) ->
-                                    BreakdownRow(name, formatStorageSize(bytes))
+                                cacheBreakdown.forEach { kind ->
+                                    BreakdownRow(kind.name, formatStorageSize(kind.bytes))
                                 }
                             }
                         }
@@ -898,7 +798,7 @@ private fun StorageItemSheet(
             if (row.dependents.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     val depChevron by animateFloatAsState(if (showDependents) 180f else 0f, tween(180), label = "dep_chevron")
-                    val depState = stringResource(if (showDependents) R.string.storage_expanded_state else R.string.storage_collapsed)
+                    val depState = stringResource(if (showDependents) R.string.expanded else R.string.collapsed)
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .clickable(role = Role.Button) { showDependents = !showDependents }

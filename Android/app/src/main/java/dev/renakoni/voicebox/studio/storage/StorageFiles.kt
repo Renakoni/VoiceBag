@@ -8,22 +8,24 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.attribute.BasicFileAttributes
 
-internal fun attributes(file: File): BasicFileAttributes? = try {
-    Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-} catch (_: NoSuchFileException) { null }
+// Never follow a link in an imported model tree, including links in parent directories.
+internal fun attributes(file: File): BasicFileAttributes? {
+    if (file != file.canonicalFile) return null
+    return try {
+        Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+    } catch (_: NoSuchFileException) { null }
+}
 
-// Roots are canonicalized once by the caller. Never follow a link in an imported model tree.
-internal fun safeChildren(directory: File): List<File> {
-    if (directory != directory.canonicalFile || attributes(directory)?.isDirectory != true) return emptyList()
+internal fun safeChildren(directory: File, attrs: BasicFileAttributes? = attributes(directory)): List<File> {
+    if (attrs?.isDirectory != true) return emptyList()
     return Files.newDirectoryStream(directory.toPath()).use { paths -> paths.map { it.toFile() } }
 }
 
 internal data class MeasuredFile(val file: File, val bytes: Long, val stamp: String) {
-    fun isCurrent() = file == file.canonicalFile && attributes(file)?.fileStamp() == stamp
+    fun isCurrent() = attributes(file)?.fileStamp() == stamp
 
     companion object {
         fun read(file: File): MeasuredFile? {
-            if (file != file.canonicalFile) return null
             val attrs = attributes(file)?.takeIf { it.isRegularFile } ?: return null
             return MeasuredFile(file, attrs.size(), attrs.fileStamp())
         }

@@ -87,6 +87,7 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
     var showingAbout by rememberSaveable { mutableStateOf(false) }
     var showingStorage by rememberSaveable { mutableStateOf(false) }
     val closeAbout = { showingAbout = false; vm.tab = StudioTab.SETTINGS }
+    val closeStorage = { showingStorage = false; vm.tab = StudioTab.SETTINGS }
     val page = when {
         showingStorage -> StudioPage(StudioDetail.STORAGE)
         showingAbout -> StudioPage(StudioDetail.ABOUT)
@@ -99,7 +100,7 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
     val notice = vm.notice?.resolve(resources)
     LaunchedEffect(vm.notice, notice) { notice?.let { snackbar.showSnackbar(it); vm.clearNotice() } }
     BackHandler(page.destination != StudioTab.CREATE) {
-        if (showingStorage) showingStorage = false
+        if (showingStorage) closeStorage()
         else if (showingAbout) closeAbout()
         else if (vm.recordingMs != null) vm.cancelReferenceRecording()
         else if (vm.checkpointDraft != null) vm.closeCheckpointImport()
@@ -165,7 +166,7 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
                     StudioTab.VOICES -> VoicesPage(vm, Modifier.fillMaxWidth())
                     StudioTab.SETTINGS -> SettingsPage(vm, { showingAbout = true }, { openLink(PROJECT_URL) },
                         { showingStorage = true }, Modifier.fillMaxWidth())
-                    StudioDetail.STORAGE -> StoragePage(vm, { showingStorage = false }, {
+                    StudioDetail.STORAGE -> StoragePage(vm, closeStorage, {
                         showingStorage = false
                         vm.tab = StudioTab.VOICES
                     })
