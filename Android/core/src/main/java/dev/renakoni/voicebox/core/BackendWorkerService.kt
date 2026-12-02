@@ -139,7 +139,7 @@ class BackendWorkerService : Service() {
             result.putBundle("localized", text?.encodeKey())
             val message = runCatching { text?.resolve(resources) }.getOrNull() ?: error.message ?: error.javaClass.simpleName
             result.putString("error", message.take(4096))
-            result.putString("code", (error as? BackendFailure)?.code ?: "BACKEND_ERROR")
+            result.putString("code", (error as? BackendFailure)?.code ?: WorkerProtocol.GENERIC_FAILURE)
         }
         runCatching { send(WorkerProtocol.RESULT, result) }.onFailure { terminate() }
     }

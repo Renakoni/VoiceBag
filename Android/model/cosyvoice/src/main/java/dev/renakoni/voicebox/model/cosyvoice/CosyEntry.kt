@@ -62,7 +62,7 @@ private class CosyProvider(private val context: Context, private val directory: 
     override fun variantLabel(variant: String) = "cosyvoice_q4"
     override fun resourcePacks(cancel: () -> Unit): List<ResourcePack> {
         cancel()
-        return listOfNotNull(resources.encoderPack(), resources.htp.pack())
+        return listOf(resources.encoderPack())
     }
     override fun resourceHint(variant: String) = null
     override val controls = CosySynthesisOptions.controls
@@ -73,18 +73,15 @@ private class CosyProvider(private val context: Context, private val directory: 
         when (action) {
             LibraryAction.DOWNLOAD_VOICE -> {
                 require(arguments.getString("model") == official.id && arguments.getString("variant") == official.ref.variant)
-                resources.installVoice(context::checkCancelled, progress)
+                resources.installVoice(context, progress)
             }
             LibraryAction.INSTALL_RESOURCES -> when (arguments.getString("pack")) {
-                "encoders" -> resources.installEncoders(context::checkCancelled, progress)
-                "htp" -> resources.htp.install(context, progress)
-                null -> Unit
+                "encoders", null -> resources.installEncoders(context, progress)
                 else -> error("Unknown CosyVoice resource pack")
             }
             LibraryAction.REMOVE_RESOURCES -> when (arguments.getString("pack")) {
                 "official" -> resources.removeVoice()
                 "encoders" -> resources.removeEncoders()
-                "htp" -> resources.htp.remove()
                 else -> error("Unknown CosyVoice resource pack")
             }
             else -> error("Unsupported CosyVoice library action: $action")

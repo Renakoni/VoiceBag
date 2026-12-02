@@ -91,10 +91,6 @@ internal class CosyRuntime(private val context: Context, private val directory: 
                 Log.w(TAG, "Could not load cached reference features. Extracting them again.", error)
             }
         }
-        if (!resources.hasEncoders) {
-            throw BackendFailure("COSYVOICE_CLONE_ENCODERS_REQUIRED", UiText("cosyvoice_clone_encoders_required").resolve(context.resources))
-        }
-
         onExtract()
         // Release the synthesis weights before the CPU reference encoders allocate their ONNX sessions.
         close()
@@ -102,7 +98,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
             val pcm = requireNotNull(MediaAudioDecoder.decodeMonoPcm(audio)) { "Cannot decode CosyVoice reference audio" }
             File(work, "reference.wav").also { WavFileWriter.writeMonoPcm16(it, pcm.samples, pcm.sampleRate) }
         }
-        val pending = File.createTempFile("prompt-", ".partial", resources.cache)
+        val pending = File.createTempFile("prompt-", ".partial", work)
         try {
             CosyNative.extract(resources.encoders.absolutePath, wav.absolutePath, text.toByteArray(), pending.absolutePath)
             request.context.checkCancelled()
@@ -117,6 +113,9 @@ internal class CosyRuntime(private val context: Context, private val directory: 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         request.context.checkCancelled()
         require(request.auxiliaryReferenceAudioPaths.isEmpty() && request.synthesisText.isNotBlank())
+        if (!resources.hasEncoders) {
+            throw BackendFailure("COSYVOICE_CLONE_ENCODERS_REQUIRED", UiText("cosyvoice_clone_encoders_required").resolve(context.resources))
+        }
         val stream = request.context.streamDirectory?.let(::File)
         val options = CosySynthesisOptions(request.options)
         val speed = if (stream == null) options.speed else 1f

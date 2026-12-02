@@ -7,17 +7,17 @@
   "minAppVersionCode": 18,
   "minSdk": 31,
   "sourceCommit": "81ce60cd682ff44b8ab4a9226c097b4aff64d1f6",
-  "adapterSourceSha256": "82c079e535ec0710a6e99aea52e82a2de5959612959ce8200b6773a834f7d99a",
+  "adapterSourceSha256": "7b5e58517e9493743cf06377132ac158fb0c723170e2f1a2c02bafca2c5c6b76",
   "ggmlSourceCommit": "d9fe7bff3d2bf4d077e25c654486d02c321734aa",
   "format": 2,
   "displayName": "Fun-CosyVoice3-0.5B",
-  "version": 4,
-  "revision": "25f2ea29f9072a11f4335c43c08ba47f2252ba089d9f72a91cd551129bfd60bf",
+  "version": 5,
+  "revision": "fa5f7cd1b9892f160ee2f96d8a86ad74b506fb14c5bf5668db7718f232c55863",
   "parts": [
     {
-      "url": "https://github.com/Renakoni/VoiceBag/releases/download/cosyvoice-runtime-v4/cosyvoice-backend-v4-arm64-v8a.zip",
-      "bytes": 13303784,
-      "sha256": "25f2ea29f9072a11f4335c43c08ba47f2252ba089d9f72a91cd551129bfd60bf"
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/cosyvoice-runtime-v5/cosyvoice-backend-v5-arm64-v8a.zip",
+      "bytes": 13304051,
+      "sha256": "fa5f7cd1b9892f160ee2f96d8a86ad74b506fb14c5bf5668db7718f232c55863"
     }
   ],
   "files": {
@@ -37,7 +37,7 @@
     "licenses/Voicebox-LICENSE.txt": 34255,
     "licenses/cosyvoice.cpp-LICENSE.txt": 1085,
     "licenses/ggml-LICENSE.txt": 1099,
-    "tasks.jar": 31773
+    "tasks.jar": 32040
   },
   "initialResourcePacks": [
     {
@@ -45,9 +45,5 @@
       "titleKey": "cosyvoice_clone_encoders",
       "bytes": 997754926
     }
-  ],
-  "optionalResourcePacks": [
-    "encoders",
-    "htp"
   ]
 }

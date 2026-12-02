@@ -36,19 +36,25 @@ internal class MingModelPackage(context: Context) {
         val files = packs.getValue(part)
         val target = directory
         val bytes = files.values.sumOf { it.bytes }
-        val installed = files.all { (path, source) -> target?.resolve(path)?.isInstalled(source) == true }
-        return ResourcePack(part, "", bytes, if (installed) 0L else bytes, installed, emptySet())
+        val remaining = files.entries.sumOf { (path, source) ->
+            if (target?.resolve(path)?.isInstalled(source) == true) 0L else source.bytes
+        }
+        return ResourcePack(part, "", bytes, remaining, remaining == 0L, emptySet())
     }
 
     private fun File.isInstalled(source: ModelDownload) = regularFileAttributes()?.size() == source.bytes
 
     fun install(part: String, checkCancelled: () -> Unit, progress: (Int) -> Unit) {
-        val target = requireNotNull(directory)
+        val target = requireNotNull(directory).canonicalFile
         checkCancelled()
         val files = packs.getValue(part).map { (path, source) -> ModelDownloadFile(source, File(target, path)) }
-        if (files.all { it.target.isInstalled(it.source) }) return
-        uninstall(part)
-        downloadModelFiles(files, checkCancelled) { _, _, percent -> progress(percent) }
+        val missing = files.filterNot { it.target.isInstalled(it.source) }
+        check(missing.map { it.target.parentFile!! }.distinct().all { it.canonicalFile == it })
+        try {
+            downloadModelFiles(missing, checkCancelled) { _, _, percent -> progress(percent) }
+        } finally {
+            missing.forEach { (_, file) -> File(file.parentFile, ".${file.name}.download").delete() }
+        }
     }
 
     fun uninstall(part: String) {

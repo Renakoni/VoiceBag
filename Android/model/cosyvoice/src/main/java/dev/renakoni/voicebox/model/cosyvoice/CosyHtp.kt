@@ -3,10 +3,8 @@ package dev.renakoni.voicebox.model.cosyvoice
 import android.content.Context
 import android.os.Build
 import dev.renakoni.voicebox.bridge.GenerationContext
-import dev.renakoni.voicebox.bridge.ResourcePack
 import dev.renakoni.voicebox.core.DeviceFacts
 import dev.renakoni.voicebox.core.deleteFileTree
-import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.installSizedModelArchive
 import dev.renakoni.voicebox.core.openBackendAsset
 import org.json.JSONObject
@@ -19,6 +17,8 @@ internal class CosyHtp(private val context: Context, private val bridge: File, p
     private val graph by lazy {
         context.openBackendAsset("htp.json").bufferedReader().use { Archive(JSONObject(it.readText()), decoder) }
     }
+    val bytes get() = graph.bytes
+    val installed get() = graph.installed
 
     private fun backend(): File? {
         val names = listOf("libQnnHtp.so", "libQnnSystem.so", "libQnnHtpPrepare.so",
@@ -28,10 +28,10 @@ internal class CosyHtp(private val context: Context, private val bridge: File, p
 
     data class Configuration(val source: File, val backend: File, val cache: File)
 
-    fun available() = arch > 0 && graph.installed && backend() != null
+    fun available() = arch > 0 && installed && backend() != null
 
     fun configuration(): Configuration? {
-        if (arch <= 0 || !graph.installed) return null
+        if (arch <= 0 || !installed) return null
         val backend = backend() ?: return null
         val source = File(decoder, "hift-decoder-448.onnx")
         val identities = listOf(source, backend, File(backend.parentFile, "libQnnHtpPrepare.so"),
@@ -53,22 +53,8 @@ internal class CosyHtp(private val context: Context, private val bridge: File, p
         return Configuration(source, backend, compiled)
     }
 
-    fun pack(): ResourcePack? {
-        if (arch <= 0) return null
-        val installed = graph.installed
-        if (!installed && backend() == null) return null
-        return ResourcePack("htp", "cosyvoice_npu_resources", graph.bytes,
-            if (installed) 0L else graph.bytes, installed, emptySet())
-    }
-
-    fun install(context: GenerationContext, progress: (String, Int?) -> Unit) {
-        require(arch > 0)
-        if (graph.installed) return
-        require(backend() != null) { "CosyVoice NPU runtime is unavailable" }
-        val label = UiText("cosyvoice_npu_resources").resolve(this.context.resources)
-        installSizedModelArchive(this.context, graph.url, graph.bytes, graph.files, graph.directory,
-            context::checkCancelled) { percent -> progress(label, percent) }
-    }
+    fun install(job: GenerationContext, progress: (Int) -> Unit) =
+        installSizedModelArchive(context, graph.url, bytes, graph.files, decoder, job::checkCancelled, progress)
 
     fun remove() = deleteFileTree(root)
 

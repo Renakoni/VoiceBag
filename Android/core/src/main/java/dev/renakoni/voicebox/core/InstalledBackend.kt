@@ -121,9 +121,10 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
 
     override fun perform(action: LibraryAction, arguments: Bundle, context: GenerationContext,
         progress: (String, Int?) -> Unit): Bundle {
-        if ((action == LibraryAction.INSTALL_RESOURCES || action == LibraryAction.REMOVE_RESOURCES) &&
-            ((id == "voxcpm15" && arguments.getString("pack") != "official") ||
-                (id == "cosyvoice" && arguments.getString("pack") == "htp"))) {
+        val pack = arguments.getString("pack")
+        if ((id == "voxcpm15" && pack != "official" &&
+                (action == LibraryAction.INSTALL_RESOURCES || action == LibraryAction.REMOVE_RESOURCES)) ||
+            (id == "cosyvoice" && pack == "official" && action == LibraryAction.REMOVE_RESOURCES)) {
             accelerationKey = null
         }
         return WorkerRuntime(this.context, id, ExecutionBackend.CPU, settings(), false).operate(action, arguments, context, progress)

@@ -101,13 +101,11 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
         pack.id == GPT_VOCODERS && hasVocoder -> ModelPartState.UPDATE
         else -> ModelPartState.MISSING
     } }
-    val requiredPacks = packs.filterNot { it.id in spec.optionalResourcePackIds }
-    val bridgeOnly = requiredPacks.isEmpty() && packs.isNotEmpty()
-    val partStates = listOf(bridgePart) + requiredPacks.map { packStates.getValue(it.id) }
+    val partStates = listOf(bridgePart) + packStates.values
     val ready = partStates.count { it != ModelPartState.MISSING }
     val total = partStates.size
     val hasUpdate = ModelPartState.UPDATE in partStates
-    val remaining = requiredPacks.sumOf { it.remainingBytes } + if (bridgeReady) 0L else spec.downloadBytes
+    val remaining = packs.sumOf { it.remainingBytes } + if (bridgeReady) 0L else spec.downloadBytes
     val download = vm.officialDownload.takeIf { it.packageId == spec.id }
     val enabled = !vm.modelPreview && !vm.loading && vm.connected && !vm.busy && !vm.fileBusy
     var expanded by rememberSaveable(spec.id) { mutableStateOf(false) }
@@ -225,12 +223,11 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         } else if (states != null && !complete && (canDownload || vm.modelPreview) &&
             download?.running != true) {
-            StudioButton({ vm.installModelParts(spec.id, if (bridgeOnly) VoiceBoxBackendService.BRIDGE_PART else null) },
+            StudioButton({ vm.installModelParts(spec.id, null) },
                 enabled = enabled && offersReady, style = StudioButtonStyle.Secondary,
                 modifier = actionModifier) {
                 Icon(painterResource(R.drawable.ic_model_download), null, Modifier.size(16.dp))
-                Text(if (bridgeOnly) stringResource(R.string.model_install_part, stringResource(R.string.model_bridge))
-                    else stringResource(R.string.model_download_all))
+                Text(stringResource(R.string.model_download_all))
                 if (remaining > 0) Text(Formatter.formatShortFileSize(context, remaining),
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = Tabular),
                     color = LocalContentColor.current.copy(alpha = .62f))

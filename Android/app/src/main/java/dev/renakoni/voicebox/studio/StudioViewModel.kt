@@ -379,11 +379,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                     packs[QwenModelPackage.BACKEND] = listOf(codec)
-                    val optionalPacks = backendPackages.associate { it.spec.id to it.spec.optionalResourcePackIds }
                     val ready = discovered.map { it.ref }.filter { ref ->
                         packs.getValue(ref.backendId).all {
-                            it.installed || it.id in optionalPacks.getValue(ref.backendId) ||
-                                (it.variants.isNotEmpty() && ref.variant !in it.variants)
+                            it.installed || (it.variants.isNotEmpty() && ref.variant !in it.variants)
                         }
                     }.toSet()
                     val defaults = discovered.mapNotNull { model ->

@@ -113,10 +113,10 @@ def verify_package(spec, data):
                     and set(groups["reference"]["files"]) == reference and set(groups["encoders"]["files"]) == encoders
                     and not ((reference | encoders) & groups["weights"]["files"].keys())
                     and "model.gguf" in groups["weights"]["files"],
-                    "CosyVoice needs separate synthesis weights, reference data and optional encoders")
-            require(set(spec.get("optionalResourcePacks", [])) == {"encoders", "htp"}
+                    "CosyVoice needs separate synthesis weights, reference data and cloning encoders")
+            require(not spec.get("optionalResourcePacks")
                     and [part["id"] for part in spec.get("initialResourcePacks", [])] == ["encoders"],
-                    "CosyVoice must keep the reference encoders and HTP graph optional")
+                    "CosyVoice Models requires the cloning encoders")
         elif backend == "qwen3":
             require(abi == "arm64-v8a", "Expected Qwen ARM64 package")
             libs = QWEN_LIBS

@@ -21,6 +21,7 @@ internal class MingBackendRuntime(private val context: Context, override val bac
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         val resources = MingModelResources(context)
         requireUi(request.auxiliaryReferenceAudioPaths.isEmpty()) { UiText("ming_unsupported_options") }
+        usingHtp = false
         callbacks.onStage(GenerationStage.PREPARING_FEATURES, UiText("ming_preparing").resolve(context.resources))
         val bundle = File(work, "bundle").also { check(it.mkdir()) }
         directory.listFiles().orEmpty().filter { it.extension == "so" }.forEach {
@@ -43,8 +44,8 @@ internal class MingBackendRuntime(private val context: Context, override val bac
             for (name in listOf("time.onnx", "time.data")) {
                 Files.createSymbolicLink(File(htpBundle, name).toPath(), File(resources.directory, "models/$name").toPath())
             }
-            usingHtp = true
         }
+        usingHtp = htp != null
         val useReference = MingSynthesisOptions.usesReference(request.options)
         val reference = File(request.referenceAudioPath)
         val default = if (useReference) resources.reference() else null

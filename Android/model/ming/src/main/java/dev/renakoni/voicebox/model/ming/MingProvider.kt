@@ -26,7 +26,7 @@ internal class MingProvider(private val context: Context, private val directory:
     override fun supportsAuxiliaryReferences(model: CharacterModel) = false
     override fun executionModes() = if (MingWebGpu.available(directory)) ExecutionBackend.entries.toSet()
         else setOf(ExecutionBackend.CPU)
-    override fun accelerationInfo() = MingHtp.detect(context, directory)
+    override fun accelerationInfo() = resources.htp?.let { MingHtp.detect(context, directory) }
     override fun createRuntime(execution: ExecutionBackend) =
         MingBackendRuntime(context, execution, directory, work, allowNpu)
     override fun validateOptions(options: Map<String, String>): Map<String, String> {

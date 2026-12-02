@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
 RELEASE_BASE = "https://github.com/Renakoni/VoiceBag/releases/download"
-RUNTIME_VERSION = 4
+RUNTIME_VERSION = 5
 RUNTIME_TAG = f"cosyvoice-runtime-v{RUNTIME_VERSION}"
 MODELS_TAG = "cosyvoice-models-v1"
 COSY_REVISION = "81ce60cd682ff44b8ab4a9226c097b4aff64d1f6"
@@ -94,8 +94,9 @@ def stage_releases(args, imports, catalog, models, archive, htp_archive, model_c
     runtime = release_directory(args.output, args.release_url)
     runtime.mkdir(parents=True, exist_ok=True)
 
-    for asset in (archive, htp_archive):
-        shutil.copyfile(asset, runtime / asset.name)
+    shutil.copyfile(archive, runtime / archive.name)
+    if htp_archive is not None:
+        shutil.copyfile(htp_archive, runtime / htp_archive.name)
     shutil.copyfile(catalog, runtime / catalog.name)
     work = args.source / ".work"
     source_files = {f"Voicebox/Android/model/cosyvoice/{path.relative_to(ROOT).as_posix()}": path for path in sources}
@@ -200,7 +201,9 @@ def main():
     parser.add_argument("--source", required=True, type=Path, help="Prepared cosyvoice-android directory")
     parser.add_argument("--ort-include", required=True, type=Path)
     parser.add_argument("--licenses", required=True, type=Path, help="ONNX Runtime license directory")
-    parser.add_argument("--htp-decoder", required=True, type=Path, help="Static HiFT decoder ONNX source graph")
+    htp_input = parser.add_mutually_exclusive_group(required=True)
+    htp_input.add_argument("--htp-decoder", type=Path, help="Static HiFT decoder ONNX source graph")
+    htp_input.add_argument("--htp-catalog", type=Path, help="Published HiFT decoder catalog to reuse")
     model_input = parser.add_mutually_exclusive_group(required=True)
     model_input.add_argument("--models", type=Path, help="Model files to package")
     model_input.add_argument("--model-catalog", type=Path, help="Published model catalog to reuse")
@@ -230,7 +233,10 @@ def main():
         models = json.loads(args.model_catalog.read_bytes())
         models["packs"]["weights"]["files"].pop("acoustic/hift-decoder-448.htp.onnx", None)
     model_catalog.write_bytes(json_bytes(models))
-    htp_archive, htp_catalog = stage_htp(args, imports)
+    if args.htp_catalog is None:
+        htp_archive, htp_catalog = stage_htp(args, imports)
+    else:
+        htp_archive, htp_catalog = None, args.htp_catalog
 
     source_digest = hashlib.sha256()
     sources = [ROOT / "build.gradle.kts", ROOT / "build_package.py"]
@@ -270,8 +276,7 @@ def main():
     catalog = dict(manifest, format=2, displayName="Fun-CosyVoice3-0.5B", version=RUNTIME_VERSION, revision=revision,
                    parts=[dict(url=f"{args.release_url.rstrip('/')}/{archive.name}",
                                bytes=archive.stat().st_size, sha256=revision)], files=sizes,
-                   initialResourcePacks=[dict(id="encoders", titleKey="cosyvoice_clone_encoders", bytes=encoder_bytes)],
-                   optionalResourcePacks=["encoders", "htp"])
+                   initialResourcePacks=[dict(id="encoders", titleKey="cosyvoice_clone_encoders", bytes=encoder_bytes)])
     runtime_catalog = args.output / "cosyvoice-runtime.json"
     runtime_catalog.write_bytes(json_bytes(catalog))
     stage_releases(args, imports, runtime_catalog, models, archive, htp_archive, model_catalog, sources)

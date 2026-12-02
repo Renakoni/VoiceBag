@@ -1,6 +1,7 @@
 package dev.renakoni.voicebox.model.cosyvoice
 
 import android.content.Context
+import dev.renakoni.voicebox.bridge.GenerationContext
 import dev.renakoni.voicebox.bridge.ReferenceExample
 import dev.renakoni.voicebox.bridge.ResourcePack
 import dev.renakoni.voicebox.core.ModelDownload
@@ -44,50 +45,62 @@ internal class CosyResources(private val context: Context, bridge: File) {
     private fun ModelDownloadFile.installed() = target.isFile && target.length() == source.bytes
 
     fun missing(includeExample: Boolean): List<String> =
-        (if (includeExample) officialFiles else groups.getValue("weights"))
-            .filterNot { it.installed() }.map { it.target.name }
+        ((if (includeExample) officialFiles else groups.getValue("weights")) + encoderFiles)
+            .filterNot { it.installed() }.map { it.target.name } +
+            listOfNotNull("hift-decoder-448.onnx".takeUnless { htp.installed })
 
     fun example(): ReferenceExample? {
         if (!groups.getValue("reference").all { it.installed() }) return null
         return ReferenceExample(File(voice, "reference.wav"), File(voice, "reference.txt").readText().trim(), "zh")
     }
 
-    private fun pack(id: String, title: String, files: List<ModelDownloadFile>): ResourcePack {
-        val total = files.sumOf { it.source.bytes }
-        val remaining = files.filterNot { it.installed() }.sumOf { it.source.bytes }
+    private fun pack(id: String, title: String, files: List<ModelDownloadFile>, includeHtp: Boolean = false): ResourcePack {
+        val total = files.sumOf { it.source.bytes } + if (includeHtp) htp.bytes else 0L
+        val remaining = files.filterNot { it.installed() }.sumOf { it.source.bytes } +
+            if (includeHtp && !htp.installed) htp.bytes else 0L
         return ResourcePack(id, title, total, remaining, remaining == 0L, emptySet())
     }
 
-    fun officialPack() = pack("official", "cosyvoice_official_voice", officialFiles)
+    fun officialPack() = pack("official", "cosyvoice_official_voice", officialFiles, includeHtp = true)
     fun encoderPack() = pack("encoders", "cosyvoice_clone_encoders", encoderFiles)
 
-    fun installVoice(cancel: () -> Unit, progress: (String, Int?) -> Unit) =
-        install(officialFiles, "cosyvoice_official_voice", cancel, progress)
+    fun installVoice(job: GenerationContext, progress: (String, Int?) -> Unit) =
+        install(officialFiles, "cosyvoice_official_voice", job, progress, includeHtp = true)
 
-    fun installEncoders(cancel: () -> Unit, progress: (String, Int?) -> Unit) =
-        install(encoderFiles, "cosyvoice_clone_encoders", cancel, progress)
+    fun installEncoders(job: GenerationContext, progress: (String, Int?) -> Unit) =
+        install(encoderFiles, "cosyvoice_clone_encoders", job, progress)
 
-    private fun install(files: List<ModelDownloadFile>, titleKey: String, cancel: () -> Unit, progress: (String, Int?) -> Unit) {
+    private fun install(files: List<ModelDownloadFile>, titleKey: String, job: GenerationContext,
+        progress: (String, Int?) -> Unit, includeHtp: Boolean = false) {
         val imports = modelImportDirectory(context)
         val title = UiText(titleKey).resolve(context.resources)
         val missing = files.filterNot { it.installed() }
-        val total = missing.sumOf { it.source.bytes }
+        val decoderBytes = if (includeHtp && !htp.installed) htp.bytes else 0L
+        val total = missing.sumOf { it.source.bytes } + decoderBytes
         var installed = 0L
         for ((source, target) in missing) {
-            cancel()
+            job.checkCancelled()
             val pending = File(target.parentFile, ".${target.name}.download")
-            stageModelFile(source, pending, imports, cancel) { percent ->
-                progress(title, ((installed * 100 + source.bytes * percent) / total).toInt())
+            try {
+                stageModelFile(source, pending, imports, job::checkCancelled) { percent ->
+                    progress(title, ((installed * 100 + source.bytes * percent) / total).toInt())
+                }
+                job.checkCancelled()
+                Files.move(pending.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            } finally {
+                pending.delete()
             }
-            cancel()
-            Files.move(pending.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
             installed += source.bytes
+        }
+        if (decoderBytes > 0) htp.install(job) { percent ->
+            progress(title, ((installed * 100 + decoderBytes * percent) / total).toInt())
         }
     }
 
     fun removeVoice() {
         deleteFileTree(weights)
         deleteFileTree(voice)
+        htp.remove()
     }
 
     fun removeEncoders() = deleteFileTree(encoders)

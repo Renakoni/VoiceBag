@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
-VERSION = '7'
+VERSION = '8'
 CONTRACT = 1  # Bump only when this bridge needs a different host interface.
 MIN_APP_VERSION_CODE = 18
 ABI = 'arm64-v8a'
