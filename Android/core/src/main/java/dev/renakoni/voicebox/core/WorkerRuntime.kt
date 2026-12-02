@@ -10,10 +10,12 @@ import java.util.UUID
 import java.util.concurrent.*
 
 /** Called on the inference owner thread. Binder callbacks only enqueue events for that thread. */
-internal class WorkerRuntime(private val context: Context, private val id: String, override val backend: ExecutionBackend,
+internal class WorkerRuntime(private val context: Context, private val id: String, private val execution: ExecutionBackend,
     private val settings: Bundle, private val retain: Boolean) : BackendRuntime {
     private var session: WorkerBinding? = null
-    override var runtimeLabel = backend.label
+    override var backend = execution
+        private set
+    override var runtimeLabel = execution.label
         private set
 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
@@ -44,12 +46,18 @@ internal class WorkerRuntime(private val context: Context, private val id: Strin
         var ok = false
         try {
             val data = (request?.encode() ?: arguments).apply {
-                putString("session", binding.id); putString("backendId", id); putString("execution", backend.name)
+                putString("session", binding.id); putString("backendId", id); putString("execution", execution.name)
                 putBundle("settings", settings)
                 if (request == null) putString("request", cancellation?.requestId ?: UUID.randomUUID().toString())
             }
-            val result = binding.call(what, data, cancellation, callbacks)
-            runtimeLabel = result.getString("runtime") ?: backend.label
+            val result = binding.call(what, data, cancellation) { event ->
+                backend = event.getString("resolvedBackend")?.let(ExecutionBackend::valueOf) ?: execution
+                runtimeLabel = event.getString("runtime") ?: backend.label
+                if (event.getInt("type") == WorkerProtocol.EVENT) {
+                    callbacks?.onStage(GenerationStage.valueOf(event.getString("stage")!!), event.getString("message").orEmpty(),
+                        if (event.containsKey("percent")) event.getInt("percent") else null, event.getString("label"))
+                }
+            }
             ok = true
             return result
         } finally { if (!ok || !retain) close() }
@@ -97,7 +105,7 @@ private class WorkerBinding(private val context: Context) : AutoCloseable {
         responses.offer(Bundle().apply { putBoolean("disconnected", true) })
     }
 
-    fun call(what: Int, data: Bundle, cancellation: GenerationContext?, callbacks: BackendRuntimeCallbacks?): Bundle {
+    fun call(what: Int, data: Bundle, cancellation: GenerationContext?, onResponse: (Bundle) -> Unit): Bundle {
         val cooperative = what == WorkerProtocol.LIBRARY
         fun cancelOperation() {
             runCatching { remote?.send(Message.obtain(null, WorkerProtocol.CANCEL).apply {
@@ -124,10 +132,9 @@ private class WorkerBinding(private val context: Context) : AutoCloseable {
                 if (!cooperative || item.getBoolean("disconnected")) cancellation?.checkCancelled()
                 check(!item.getBoolean("disconnected")) { "Backend worker disconnected" }
                 if (item.getString("request") != data.getString("request")) continue
+                onResponse(item)
                 if (item.getInt("type") == WorkerProtocol.EVENT) {
                     if (cooperative) deadline = SystemClock.elapsedRealtime() + timeout
-                    callbacks?.onStage(GenerationStage.valueOf(item.getString("stage")!!), item.getString("message").orEmpty(),
-                        if (item.containsKey("percent")) item.getInt("percent") else null, item.getString("label"))
                 } else {
                     item.getString("error")?.let {
                         cancellation?.checkCancelled()

@@ -7,11 +7,13 @@ import java.io.File
 
 class MingEntry : BackendEntry {
     override fun open(context: Context, directory: File, work: File, settings: Bundle): BackendProvider =
-        MingProvider(context, directory, work, settings.getBoolean("allowNpu"))
+        MingProvider(context, directory, work, settings.getBoolean("allowNpu"), settings.getInt("t2sThreads"),
+            settings.getInt("vocoderThreads"))
 }
 
 internal class MingProvider(private val context: Context, private val directory: File, private val work: File,
-    private val allowNpu: Boolean) : BackendProvider, SynthesisSettingsProvider, StreamingSynthesisProvider, VoicePresetProvider {
+    private val allowNpu: Boolean, private val t2sThreads: Int, private val vocoderThreads: Int) :
+    BackendProvider, SynthesisSettingsProvider, StreamingSynthesisProvider, VoicePresetProvider {
     override val id = "ming"
     override val capabilities = BackendCapabilities(listOf("zh", "ja", "en"), emptySet())
     override val synthesisSettingsLayout = SynthesisSettingsLayout.MING
@@ -26,9 +28,9 @@ internal class MingProvider(private val context: Context, private val directory:
     override fun supportsAuxiliaryReferences(model: CharacterModel) = false
     override fun executionModes() = if (MingWebGpu.available(directory)) ExecutionBackend.entries.toSet()
         else setOf(ExecutionBackend.CPU)
-    override fun accelerationInfo() = MingHtp.detect(context, directory)
+    override fun accelerationInfo() = resources.htp?.let { MingHtp.detect(context, directory) }
     override fun createRuntime(execution: ExecutionBackend) =
-        MingBackendRuntime(context, execution, directory, work, allowNpu)
+        MingBackendRuntime(context, execution, directory, work, allowNpu, t2sThreads, vocoderThreads)
     override fun validateOptions(options: Map<String, String>): Map<String, String> {
         val validated = MingSynthesisOptions.validate(options)
         validated["ip"]?.let { ip ->

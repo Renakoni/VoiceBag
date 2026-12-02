@@ -58,13 +58,14 @@ internal class StorageInventory(
     private val filesRoot = app.filesDir.canonicalFile
     private val cache = app.cacheDir.canonicalFile
     private val codeCache = app.codeCacheDir.canonicalFile
+    private val cosy = File(privateRoot, "cosyvoice")
     private val modelNames = models.associate { it.ref to it.displayName }.toMutableMap()
     private val claimed = mutableSetOf<File>()
     private val items = mutableListOf<StorageItem>()
     private fun text(id: Int) = app.getString(id)
 
     fun scan(): StorageSnapshot {
-        rebuildableCache(external, cache, codeCache).forEach { (title, files) ->
+        rebuildableCache(external, cache, codeCache, cosy).forEach { (title, files) ->
             record(StorageGroup.CACHE, text(title), "", files, StorageAction.Files)
         }
         val modelCatalog = gptStorageCatalog(app)
@@ -83,6 +84,7 @@ internal class StorageInventory(
             add(StorageGroup.INSTALL, text(R.string.storage_support), listOf(File(root, ".gpt-packages"), File(root, "RuntimeAssets")))
         }
         otherModels()
+        cosyModels()
         val bridges = app.bridgePackages.packages
         for (archive in bridges) {
             val id = archive.spec.id
@@ -97,8 +99,10 @@ internal class StorageInventory(
             }
         }
         external?.let { add(StorageGroup.INSTALL, text(R.string.storage_offline), listOf(File(it, "VoiceBoxImports"))) }
+        val mingBridge = app.bridgePackages.get("ming").active
+        val sharedMing = if (mingBridge != null && !File(mingBridge.directory, "qnn").isDirectory) refs("ming") else emptySet()
         add(StorageGroup.SHARED, "Qualcomm QNN", listOf(File(filesRoot, "QualcommRuntime")),
-            text(R.string.storage_qnn), models = refs("voxcpm15") + refs("gptsovits"))
+            text(R.string.storage_qnn), models = refs("voxcpm15") + refs("gptsovits") + refs("cosyvoice") + sharedMing)
         val recordings = File(filesRoot, "studio_references")
         voices.filterNot { it.builtIn }.groupBy { it.audioPath }.forEach { (path, users) ->
             val file = File(path)
@@ -205,6 +209,35 @@ internal class StorageInventory(
         add(StorageGroup.SHARED, text(R.string.voxcpm_basic_resources),
             listOf("basic", "htp", "qnn").map { File(root, it) } + File(codeCache, "voxcpm15"), "VoxCPM 1.5",
             if (vox in usable) StorageAction.Pack(vox, "basic") else null, refs(vox))
+    }
+
+    private fun cosyModels() {
+        if (attributes(cosy)?.isDirectory != true) return
+        val id = "cosyvoice"
+        val assets = app.bridgePackages.get(id).active?.directory?.resolve("assets/models.json")
+        val packs = assets?.takeIf { MeasuredFile.read(it) != null }?.let {
+            runCatching { JSONObject(it.readText()).getJSONObject("packs") }.getOrNull()
+        }
+        val official = catalog.find { it.ref.backendId == id }
+        val models = refs(id)
+        // The bridge removes only its current weights/reference revisions and the entire HTP directory.
+        // Retain other revisions in the inventory with their own read-only size.
+        for (current in listOf(true, false)) {
+            fun directories(part: String): List<File> {
+                val revision = packs?.optJSONObject(part)?.optString("revision")
+                return safeChildren(File(cosy, part)).filter { (it.name == revision) == current }
+            }
+            val htp = if (current == (packs != null)) listOf(File(cosy, "htp")) else emptyList()
+            val other = !current && packs != null
+            val name = text(R.string.cosyvoice_official_voice)
+            val encoders = text(R.string.cosyvoice_clone_encoders)
+            add(StorageGroup.MODELS, if (other) app.getString(R.string.storage_other_versions, name) else name,
+                directories("weights") + directories("reference") + htp, text(R.string.storage_official),
+                official?.takeIf { current }?.let { StorageAction.Official(it) }, models)
+            add(StorageGroup.SHARED, if (other) app.getString(R.string.storage_other_versions, encoders) else encoders,
+                directories("encoders"), "CosyVoice3",
+                if (current && id in usable) StorageAction.Pack(id, "encoders") else null, models)
+        }
     }
 
     private fun add(group: StorageGroup, name: String, roots: List<File>, detail: String = "",

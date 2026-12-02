@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "url": "https://github.com/Renakoni/VoiceBag/releases/download/voicebag-shared-runtime-v1/voicebag-qnn-runtime-v1-arm64-v8a.zip",
+  "bytes": 68555195,
+  "files": {
+    "libQnnHtp.so": 2642248,
+    "libQnnHtpPrepare.so": 83686128,
+    "libQnnHtpV68Skel.so": 9122632,
+    "libQnnHtpV68Stub.so": 631696,
+    "libQnnHtpV69Skel.so": 10333568,
+    "libQnnHtpV69Stub.so": 631712,
+    "libQnnHtpV73Skel.so": 16316880,
+    "libQnnHtpV73Stub.so": 638216,
+    "libQnnHtpV75Skel.so": 16320864,
+    "libQnnHtpV75Stub.so": 638216,
+    "libQnnHtpV79Skel.so": 16141624,
+    "libQnnHtpV79Stub.so": 638216,
+    "libQnnHtpV81Skel.so": 17148408,
+    "libQnnHtpV81Stub.so": 714272,
+    "libQnnSystem.so": 2689368,
+    "libonnxruntime-qnn.so": 21105856,
+    "licenses/ONNXRuntime-LICENSE.txt": 1094,
+    "licenses/ONNXRuntime-NOTICE.txt": 331175,
+    "licenses/Qualcomm-LICENSE.pdf": 147577,
+    "licenses/Qualcomm-NOTICE.txt": 129238
+  }
+}

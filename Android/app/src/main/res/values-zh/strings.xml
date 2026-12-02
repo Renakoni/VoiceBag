@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="cosyvoice_official_voice">Fun-CosyVoice3-0.5B Q4</string>
+    <string name="cosyvoice_official_q4_download">官方 Q4 · %1$s</string>
+    <string name="cosyvoice_instruction">合成指令</string>
+    <string name="cosyvoice_instruction_hint">例如，用轻松一点的语气慢慢念。</string>
+    <string name="cosyvoice_clone_encoders">克隆编码器</string>
+    <string name="cosyvoice_clone_encoders_required">请先在模型页安装 CosyVoice 克隆编码器。</string>
+    <string name="cosyvoice_q4">CosyVoice3 Q4</string>
+    <string name="cosyvoice_generating">正在使用 %1$s 合成</string>
     <string name="app_name">VoiceBox</string>
     <string name="prototype_idle_status">待命</string>
     <string name="prototype_generation_error">生成失败：%1$s</string>

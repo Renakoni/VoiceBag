@@ -1,4 +1,5 @@
 <resources>
+    <string name="storage_other_versions">%1$s (other versions)</string>
     <string name="storage_title">Storage management</string>
     <string name="storage_total">Managed storage</string>
     <string name="storage_largest">Largest component · %1$s · %2$s</string>

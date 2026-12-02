@@ -39,12 +39,15 @@ internal class CreationSettings(
     val usesOutputLanguage get() = provider?.usesOutputLanguage(options) ?: true
     val sampleLanguage get() = if (usesOutputLanguage) outputLanguage.ifBlank { preset?.language.orEmpty() } else ""
     private val allControls get() = provider?.controls.orEmpty()
-    private val hiddenOptions get() = model.hiddenOptions(selectedModel()?.variant, allControls)
+    private fun hiddenOptions(streaming: Boolean) = model.hiddenOptions(selectedModel()?.variant, allControls, streaming)
+    private val hiddenOptions get() = hiddenOptions(streaming)
     val optionControls get() = hiddenOptions.let { hidden -> allControls.filterNot { it.name in hidden } }
     val presets get() = presetsFor(selectedModel())
     fun presetsFor(ref: ModelRef?) = presetsByModel[ref].orEmpty()
     val preset get() = presets.firstOrNull { it.id == presetSelections[selectedModel()] }
-    val options get() = model.editableOptions(optionsByBackend[selectedModel()?.backendId].orEmpty() - hiddenOptions, preset)
+    val options get() = editableOptions(hiddenOptions)
+    private fun editableOptions(hidden: Set<String>) =
+        model.editableOptions(optionsByBackend[selectedModel()?.backendId].orEmpty() - hidden, preset)
     val supportsStreaming get() = provider?.supportsStreaming == true
     val streaming get() = supportsStreaming && preferStreaming
 
@@ -52,7 +55,7 @@ internal class CreationSettings(
 
     fun defaultOptions(): Map<String, String> {
         val backend = provider ?: return emptyMap()
-        val values = optionValues()
+        val values = model.requestOptions(editableOptions(hiddenOptions(streaming = false)), preset)
         // UI defaults from model-specific controls are validated when the API submits a request.
         return if (backend.synthesisSettingsLayout != null) values else backend.studioOptions(values)
     }

@@ -1,0 +1,167 @@
+diff --git a/src/cosyvoice-llm-job.cpp b/src/cosyvoice-llm-job.cpp
+index 9ae5696..54fe73d 100644
+--- a/src/cosyvoice-llm-job.cpp
++++ b/src/cosyvoice-llm-job.cpp
+@@ -46,6 +46,7 @@ bool cosyvoice_model_3::llm_job_ext(const int* text, uint32_t text_len, cosyvoic
+ 
+             // A fresh generation: restart the consecutive-silence accounting.
+             worker->silent_token_num = 0;
++            worker->generated_token_num = 0;
+ 
+             const auto token_type = llm.embed_tokens_weight->type;
+             const auto token_row_size = static_cast<uint32_t>(llm.embed_tokens_weight->nb[1]);
+@@ -138,7 +139,9 @@ bool cosyvoice_model_3::llm_job_ext(const int* text, uint32_t text_len, cosyvoic
+         // First call: min/max from text input
+         const auto min_len = static_cast<uint32_t>(text_len * worker->config.min_token_text_ratio);
+         const auto max_len = static_cast<uint32_t>(text_len * worker->config.max_token_text_ratio);
+-        const auto limit = std::min(llm_get_n_accepted_tokens() + max_new_tokens, max_len);
++        auto& generated = worker->generated_token_num;
++        const auto accepted = llm_get_n_accepted_tokens();
++        const auto limit = accepted + std::min(max_new_tokens, max_len - std::min(accepted, max_len));
+ 
+         // FSQ silent/breath token filtering: allow up to 5 consecutive silent tokens,
+         // then drop any further consecutive ones to avoid generating long silence.
+@@ -149,39 +152,22 @@ bool cosyvoice_model_3::llm_job_ext(const int* text, uint32_t text_len, cosyvoic
+         constexpr uint32_t max_silent_token_num = 5;
+         const auto& silent_tokens = cv3_shared->silent_tokens;
+ 
+-        for (uint32_t n = llm_get_n_accepted_tokens();; ++n)
++        while (generated < max_len && llm_get_n_accepted_tokens() < limit)
+         {
+-            llm_prepare_probs(n > min_len);
++            llm_prepare_probs(generated >= min_len);
+             const auto token_id = llm_sample_token();
+             if (token_id == -1)
+                 throw std::runtime_error("Failed to sample token from LLM output. This might be wrong with the model or caused by an issue with the sampling parameters.\n");
+-            if (n > min_len && llm_is_stop_token(token_id))
++            if (generated >= min_len && llm_is_stop_token(token_id))
+             {
+                 stop_reached = true;
+                 break;
+             }
+ 
+-            if (silent_tokens.count(token_id))
+-            {
+-                ++cur_silent_token_num;
+-                if (cur_silent_token_num > max_silent_token_num)
+-                {
+-                    if (n > limit)
+-                        break;
+-
+-                    // Excess silence is not emitted, but the token still enters
+-                    // the model state so generation can move past it instead of
+-                    // re-sampling the same logits.
+-                    cur = speech_emb + token_id * speech_row_size;
+-                    if (!llm_decode(speech_type, cur))
+-                        throw std::runtime_error("Failed to decode LLM output.\n");
+-                    continue;
+-                }
+-            }
+-            else
+-                cur_silent_token_num = 0;
+-
+-            llm_accept_token(token_id);
++            ++generated;
++            cur_silent_token_num = silent_tokens.count(token_id) ? cur_silent_token_num + 1 : 0;
++            if (cur_silent_token_num <= max_silent_token_num)
++                llm_accept_token(token_id);
+ 
+             if (is_stop_requested())
+             {
+@@ -192,13 +178,15 @@ bool cosyvoice_model_3::llm_job_ext(const int* text, uint32_t text_len, cosyvoic
+                 return false;
+             }
+ 
+-            if (n > limit)
++            // An unfinished chunk ends on an emitted token. The next call decodes its embedding once.
++            if (generated == max_len || llm_get_n_accepted_tokens() == limit)
+                 break;
+ 
+             cur = speech_emb + token_id * speech_row_size;
+             if (!llm_decode(speech_type, cur))
+                 throw std::runtime_error("Failed to decode LLM output.\n");
+         }
++        stop_reached = stop_reached || generated >= max_len;
+     }
+     catch (const std::exception& e)
+     {
+diff --git a/src/cosyvoice-loader.cpp b/src/cosyvoice-loader.cpp
+index cb447f9..f707a22 100644
+--- a/src/cosyvoice-loader.cpp
++++ b/src/cosyvoice-loader.cpp
+@@ -1089,7 +1089,7 @@ void cosyvoice_model_3::load(gguf_loader& loader)
+ 
+     for (auto& worker : std::span(workers, shared->params.n_workers))
+     {
+-        worker.chunk_size = 25 + cv3_shared->flow.pre_lookahead_layer.pre_lookahead_len;
++        worker.chunk_size = 25;
+         worker.nucleus_probs_capacity = static_cast<uint32_t>(sampling.top_k * 2);
+         worker.nucleus_probs.reset(new float[worker.nucleus_probs_capacity]);
+         worker.nucleus_raw.reset(new float[worker.nucleus_probs_capacity]);
+diff --git a/src/cosyvoice-model.h b/src/cosyvoice-model.h
+index 46a4720..cb4ed59 100644
+--- a/src/cosyvoice-model.h
++++ b/src/cosyvoice-model.h
+@@ -66,6 +66,7 @@ struct cosyvoice_worker_context
+     // survive across llm_job_ext() calls that continue the same generation
+     // (streaming chunks), so it lives in the worker instead of the job call.
+     uint32_t silent_token_num{0};
++    uint32_t generated_token_num{0};
+ 
+     cosyvoice_kv_cache llm_kv_cache;
+     cosyvoice_kv_cache dit_kv_cache;
+diff --git a/src/cosyvoice.cpp b/src/cosyvoice.cpp
+index ec2e38f..b90526d 100644
+--- a/src/cosyvoice.cpp
++++ b/src/cosyvoice.cpp
+@@ -507,29 +507,40 @@ bool cosyvoice_tts_stream(cosyvoice_context_t ctx, const int* text, uint32_t tex
+         use_count_guard guard(ctx);
+ 
+         ctx->llm_clear_accepted_tokens();
+-        uint32_t n_tokens = 0;
++        uint32_t emitted = 0;
++        const uint32_t chunk_tokens = ctx->get_chunk_tokens();
++        if (chunk_tokens == 0)
++            return false;
++        uint32_t hop = chunk_tokens;
++        const uint32_t prompt_tokens = prompt->flow_prompt_speech_tokens.second;
++        const uint32_t prompt_pad = (chunk_tokens - prompt_tokens % chunk_tokens) % chunk_tokens;
++        constexpr uint32_t lookahead = 3;
+         bool final = false;
+-        do
++        while (!final)
+         {
+-            const auto chunk_tokens = ctx->get_chunk_tokens();
+-
+             if (ctx->is_stop_requested())
+                 return false;
+ 
+-            if (!final)
+-                if (!ctx->llm_job_ext(text, text_len, prompt, chunk_tokens + 1, &final))
+-                    goto cleanup;
++            const uint32_t commit = emitted + hop + (emitted == 0 ? prompt_pad : 0);
++            const uint32_t target = commit + lookahead;
++            const uint32_t accepted = ctx->llm_get_n_accepted_tokens();
++            if (accepted < target && !ctx->llm_job_ext(text, text_len, prompt, target - accepted, &final))
++                goto cleanup;
+ 
+-            n_tokens = std::min(n_tokens + chunk_tokens, ctx->llm_get_n_accepted_tokens());
++            const uint32_t n_tokens = ctx->llm_get_n_accepted_tokens();
++            if (n_tokens == 0 || (!final && n_tokens != target))
++                goto cleanup;
+ 
+             cosyvoice_generated_speech result = {};
+-            if (!ctx->token2wav_ext(ctx->llm_get_accepted_tokens(), n_tokens, speed, prompt, true, ctx->llm_get_n_accepted_tokens() == n_tokens, &result))
++            if (!ctx->token2wav_ext(ctx->llm_get_accepted_tokens(), n_tokens, speed, prompt, true, final, &result))
+                 goto cleanup;
+ 
+             if (result.data && result.length > 0
+                 && !callback(result.data, result.length, user_data))
+                 goto cleanup;
+-        } while (n_tokens != ctx->llm_get_n_accepted_tokens());
++            emitted = commit;
++            hop = std::min(hop * 2, chunk_tokens * 4);
++        }
+ 
+         return true;
+ 

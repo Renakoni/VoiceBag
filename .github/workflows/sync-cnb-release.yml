@@ -1,0 +1,79 @@
+name: Sync releases to CNB
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published GitHub release tag
+        required: true
+        type: string
+  schedule:
+    # Catch asset-only updates and releases created with a workflow's GITHUB_TOKEN.
+    - cron: '23,53 * * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.repository == 'Renakoni/VoiceBag'
+    runs-on: ubuntu-latest
+    outputs:
+      tags: ${{ steps.releases.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.ref }}
+          persist-credentials: false
+      - id: releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          tags=$(python3 tools/sync_cnb_release.py plan "$RELEASE_TAG")
+          printf 'tags=%s\n' "$tags" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.tags != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        tag: ${{ fromJSON(needs.plan.outputs.tags) }}
+    concurrency:
+      group: cnb-release-${{ matrix.tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Sync release and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+          RELEASE_TAG: ${{ matrix.tag }}
+        run: python3 tools/sync_cnb_release.py release "$RELEASE_TAG"
+
+  indexes:
+    needs: release
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'failure') }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: cnb-download-indexes
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.ref }}
+          persist-credentials: false
+      - name: Refresh the app and bridge download indexes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+        run: python3 tools/sync_cnb_release.py indexes

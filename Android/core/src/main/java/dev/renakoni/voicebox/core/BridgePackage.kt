@@ -283,7 +283,7 @@ fun installSizedModelArchive(context: Context, url: String, bytes: Long, files: 
         val percent = (completed * 99 / (downloadBytes + unpackedBytes).coerceAtLeast(1)).toInt()
         if (percent != lastPercent) { lastPercent = percent; progress(percent) }
     }
-    val temporary = Files.createTempDirectory(root.toPath(), ".resource-").toFile()
+    val temporary = Files.createTempDirectory(root.toPath(), ".resource-${target.name}-").toFile()
     try {
         report(0)
         val staging = File(temporary, "data").also { check(it.mkdir()) }

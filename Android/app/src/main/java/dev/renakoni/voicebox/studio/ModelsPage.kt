@@ -100,7 +100,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
         pack.id == GPT_VOCODERS && hasVocoder -> ModelPartState.UPDATE
         else -> ModelPartState.MISSING
     } }
-    val partStates = listOf(bridgePart) + packs.map { packStates.getValue(it.id) }
+    val partStates = listOf(bridgePart) + packStates.values
     val ready = partStates.count { it != ModelPartState.MISSING }
     val total = partStates.size
     val hasUpdate = ModelPartState.UPDATE in partStates
@@ -160,11 +160,13 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                     modifier = Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
                     trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val message = download.label?.resolve(resources).orEmpty()
-                    Text(listOfNotNull(message, percent?.let { "$it%" }).joinToString(" · "), Modifier.weight(1f),
+                    val message = download.label?.resolve(resources)?.let { label ->
+                        listOfNotNull(label, percent?.let { "$it%" }).joinToString(" · ")
+                    }.orEmpty()
+                    Text(message, Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Tabular),
                         color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    StudioButton(vm::cancelOfficialDownload, style = StudioButtonStyle.Quiet) {
+                    StudioButton(vm::cancelOfficialDownload, enabled = !download.cancelRequested, style = StudioButtonStyle.Quiet) {
                         Text(stringResource(R.string.cancel))
                     }
                 }

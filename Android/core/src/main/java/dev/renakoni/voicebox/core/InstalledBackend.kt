@@ -42,6 +42,7 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
     val hasVoiceLibrary get() = library() != null
     override fun recoverInstallations() { library()?.recoverInstallations() }
     override fun officialVoices() = library()?.officialVoices().orEmpty()
+    fun officialVoicePack(ref: ModelRef) = (metadata() as? OfficialVoicePackageProvider)?.officialVoicePack(ref)
     override fun variantLabel(variant: String) = library()?.variantLabel(variant) ?: ""
     override fun resourcePacks(cancel: () -> Unit) = library()?.resourcePacks(cancel).orEmpty()
     override fun resourceHint(variant: String) = library()?.resourceHint(variant)
@@ -50,6 +51,7 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
     val synthesisSettingsLayout get() = (metadata() as? SynthesisSettingsProvider)?.synthesisSettingsLayout
     val supportsStreaming get() = metadata() is StreamingSynthesisProvider
     val streamSampleRate get() = (metadata() as StreamingSynthesisProvider).streamSampleRate
+    val streamPrebufferFragments get() = (metadata() as? BufferedStreamingSynthesisProvider)?.streamPrebufferFragments ?: 1
     fun referenceInput(model: CharacterModel) =
         (metadata() as? SynthesisSettingsProvider)?.referenceInput(model) ?: ReferenceInput.REQUIRED
     val requiresOutputLanguage get() = (metadata() as? SynthesisSettingsProvider)?.requiresOutputLanguage ?: true
@@ -99,14 +101,15 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
 
     private fun configuredRuntime(execution: ExecutionBackend, probeIfMissing: Boolean): BackendRuntime? {
         val options = settings()
-        val state = accelerationState()
         val allowGpu = options.getBoolean("allowGpu")
         val allowNpu = options.getBoolean("allowNpu")
+        fun open(selection: RuntimeSelection): BackendRuntime = WorkerRuntime(context, id, selection.backend,
+            Bundle(options).apply { putBoolean("allowNpu", selection.npu) }, retain = true)
+        if (execution == ExecutionBackend.CPU || !allowGpu) return open(RuntimeSelection(ExecutionBackend.CPU))
+        val state = accelerationState()
         val selected = if (probeIfMissing) state.select(execution, allowGpu, allowNpu,
             { probe(false, options) }, { probe(true, options) })
         else state.known(execution, allowGpu, allowNpu) ?: return null
-        fun open(selection: RuntimeSelection): BackendRuntime = WorkerRuntime(context, id, selection.backend,
-            Bundle(options).apply { putBoolean("allowNpu", selection.npu) }, retain = true)
         return if (selected.backend == ExecutionBackend.CPU) open(selected)
         else AccelerationRuntime(selected, ::open) { failed, error ->
             state.failed(failed)
@@ -119,9 +122,10 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
 
     override fun perform(action: LibraryAction, arguments: Bundle, context: GenerationContext,
         progress: (String, Int?) -> Unit): Bundle {
-        if (id == "voxcpm15" && (action == LibraryAction.INSTALL_RESOURCES || action == LibraryAction.REMOVE_RESOURCES) &&
-            arguments.getString("pack") != "official") {
-            // The basic pack supplies the OpenCL kernel, HTP graph and optional QNN libraries.
+        val pack = arguments.getString("pack")
+        if ((id == "voxcpm15" && pack != "official" &&
+                (action == LibraryAction.INSTALL_RESOURCES || action == LibraryAction.REMOVE_RESOURCES)) ||
+            (id == "cosyvoice" && pack == "official" && action == LibraryAction.REMOVE_RESOURCES)) {
             accelerationKey = null
         }
         return WorkerRuntime(this.context, id, ExecutionBackend.CPU, settings(), false).operate(action, arguments, context, progress)

@@ -1,0 +1,39 @@
+diff --git a/src/cosyvoice-llm.cpp b/src/cosyvoice-llm.cpp
+--- a/src/cosyvoice-llm.cpp
++++ b/src/cosyvoice-llm.cpp
+@@ -479,10 +479,24 @@
+         }
+     }
+ 
++    auto vocab_probs = worker->probs.get();
++    const auto vocab_size = static_cast<uint32_t>(get_speech_token_embed_weight()->ne[1]);
++    if (p <= 0.f && !allow_stop_tokens)
++    {
++        // A small top-k can contain only stop tokens before the minimum length.
++        // Keep the most likely eligible token so generation can continue.
++        for (uint32_t id = 0; id < vocab_size; ++id)
++        {
++            if (vocab_probs[id] > p && !llm_is_stop_token(id))
++            {
++                p = vocab_probs[id];
++                probs[0] = {static_cast<int>(id), p};
++            }
++        }
++        k = 1;
++    }
+     if (p <= 0.f)
+     {
+-        // Every candidate was masked (e.g. only stop tokens were available); keep
+-        // an empty nucleus so sampling fails instead of dividing by zero.
+         worker->nucleus_probs_len = 0;
+         return;
+     }
+@@ -493,8 +507,6 @@
+ 
+     if (!allow_stop_tokens && !worker->raw_probs_masked)
+     {
+-        auto vocab_probs = worker->probs.get();
+-        auto vocab_size = static_cast<uint32_t>(get_speech_token_embed_weight()->ne[1]);
+         for (auto token_id : cv3_shared->stop_tokens)
+             vocab_probs[token_id] = 0;
+ 

@@ -34,7 +34,7 @@ internal data class ReviewedFile(val target: MeasuredFile, val proofs: List<Meas
     fun isCurrent() = target.isCurrent() && proofs.all { it.isCurrent() }
 }
 
-internal fun rebuildableCache(external: File?, cache: File, codeCache: File): Map<Int, List<ReviewedFile>> {
+internal fun rebuildableCache(external: File?, cache: File, codeCache: File, cosy: File): Map<Int, List<ReviewedFile>> {
     val expanded = mutableListOf<ReviewedFile>()
     fun converted(root: File, directory: File, sourceName: String, outputName: String) {
         val source = MeasuredFile.read(File(directory, sourceName)) ?: return
@@ -56,10 +56,16 @@ internal fun rebuildableCache(external: File?, cache: File, codeCache: File): Ma
     }
     fun entries(directory: File?, accepts: (File) -> Boolean): List<ReviewedFile> =
         directory?.let(::safeChildren).orEmpty().filter(accepts).mapNotNull(MeasuredFile::read).map(::ReviewedFile)
+    val cosyCaches = safeChildren(File(cosy, "cache"))
     val features = entries(external?.resolve("ReferenceAudioCache")) { it.name.matches(Regex("[0-9a-f]{64}\\.bin")) } +
-        entries(File(cache, "voxcpm15-voices")) { it.extension == "f32" }
+        entries(File(cache, "voxcpm15-voices")) { it.extension == "f32" } +
+        cosyCaches.flatMap { dir -> entries(dir) { it.name.matches(Regex("[0-9a-f]{64}\\.gguf")) } }
     val acceleration = entries(File(cache, "ming-htp")) { it.extension == "onnx" } +
-        entries(File(codeCache, "voxcpm15")) { it.name == "velocity.onnx" || it.name == "device-build" }
+        entries(File(codeCache, "voxcpm15")) { it.name == "velocity.onnx" || it.name == "device-build" } +
+        cosyCaches.flatMap { dir -> entries(dir) { it.name == "flow-opencl.cache" } } +
+        safeChildren(File(cosy, "htp")).filter { it.name.matches(Regex("context-v[0-9]+")) }.flatMap { dir ->
+            entries(dir) { it.name == "decoder.onnx" || it.name == "identity" }
+        }
     return mapOf(R.string.storage_expanded to expanded, R.string.storage_features to features, R.string.storage_accel_cache to acceleration)
 }
 

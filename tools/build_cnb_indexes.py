@@ -37,6 +37,12 @@ def text(url):
         return response.read().decode("utf-8")
 
 
+def android_apks(release):
+    version = release["tag_name"].removeprefix("v")
+    names = {f"VoiceBag-{version}-arm64.apk", f"Voicebox-{version}-arm64.apk"}
+    return [asset for asset in release["assets"] if asset["name"] in names]
+
+
 def stable(release):
     tag = release["tag_name"]
     props = dict(line.split("=", 1) for line in text(f"{CNB}/git/raw/{tag}/Android/gradle.properties").splitlines()
@@ -44,7 +50,7 @@ def stable(release):
     version = props["voiceboxVersionName"]
     if tag != f"v{version}":
         raise ValueError(f"App version does not match {tag}")
-    apk, = (a for a in release["assets"] if a["name"] in (f"VoiceBag-{version}-arm64.apk", f"Voicebox-{version}-arm64.apk"))
+    apk, = android_apks(release)
     sums = text(f"{CNB}/releases/download/{tag}/SHA256SUMS.txt")
     digest, = (line.split()[0] for line in sums.splitlines() if line.split() and line.split()[-1].lstrip("*") == apk["name"])
     upstream = json.loads(subprocess.check_output([
@@ -60,7 +66,8 @@ def main():
     parser.add_argument("directory", type=Path, help="Local checkout of the downloads branch")
     directory = parser.parse_args().directory
     published = list(releases())
-    apps = (r for r in published if re.fullmatch(r"v\d+\.\d+\.\d+", r["tag_name"]))
+    apps = (r for r in published if re.fullmatch(r"v\d+\.\d+\.\d+", r["tag_name"])
+            and len(android_apks(r)) == 1 and any(a["name"] == "SHA256SUMS.txt" for a in r["assets"]))
     # CNB may give the repository-wide latest marker to a separately published bridge.
     app = max(apps, key=lambda r: (r["is_latest"], [int(n) for n in r["tag_name"][1:].split(".")]))
     bridges = []

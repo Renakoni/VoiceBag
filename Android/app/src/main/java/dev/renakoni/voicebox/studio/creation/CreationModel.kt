@@ -27,7 +27,7 @@ internal interface CreationModel {
 
     fun editableOptions(saved: Map<String, String>, preset: SynthesisVoicePreset?) = saved
 
-    fun hiddenOptions(variant: String?, controls: List<OptionControl>): Set<String> = emptySet()
+    fun hiddenOptions(variant: String?, controls: List<OptionControl>, streaming: Boolean): Set<String> = emptySet()
 
     fun requestOptions(editable: Map<String, String>, preset: SynthesisVoicePreset?) = editable
 
@@ -37,7 +37,11 @@ internal interface CreationModel {
 internal fun creationModel(provider: InstalledBackend?): CreationModel = when (provider?.synthesisSettingsLayout) {
     SynthesisSettingsLayout.MING -> MingCreation
     SynthesisSettingsLayout.QWEN -> QwenCreation
-    else -> if (provider?.id == "gptsovits") GptSovitsCreation else DefaultCreation
+    else -> when (provider?.id) {
+        "gptsovits" -> GptSovitsCreation
+        "cosyvoice" -> CosyVoiceCreation
+        else -> DefaultCreation
+    }
 }
 
 internal object DefaultCreation : CreationModel {

@@ -1,4 +1,5 @@
 <resources>
+    <string name="storage_other_versions">%1$s（其他版本）</string>
     <string name="storage_title">存储管理</string>
     <string name="storage_total">已管理文件占用</string>
     <string name="storage_largest">最大组件 · %1$s · %2$s</string>

@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
+import runpy
 import struct
 from zipfile import ZipFile
 
@@ -16,13 +17,15 @@ GPT_LIBS = {"libc++_shared.so", "libvoicebox_japanese.so", "libnative_decoder_lo
             "libonnxruntime.so", "libonnxruntime4j_jni.so"}
 MING_LIBS = {"libonnxruntime.so", "libming-synthesize.so", "libming-reference.so",
              "libming-ort.so", "libming-gpu-probe.so", "libming-mmla-neon.so", "libming-mmla-bf16.so",
-             "libming-htp.so", "qnn/libonnxruntime-qnn.so", "qnn/libQnnHtp.so",
-             "qnn/libQnnHtpPrepare.so", "qnn/libQnnSystem.so"}
-MING_NOTICES = {"Qualcomm-LICENSE.pdf", "Qualcomm-NOTICE.txt", "ONNXRuntime-LICENSE.txt",
-                "ONNXRuntime-NOTICE.txt", "Khronos-OpenCL-LICENSE.txt", "Ming-THIRD-PARTY.txt",
+             "libming-htp.so"}
+MING_NOTICES = {"ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt", "Khronos-OpenCL-LICENSE.txt", "Ming-THIRD-PARTY.txt",
                 "Voicebox-LICENSE.txt", "pocketfft-LICENSE.txt"}
 QWEN_LIBS = {"cpu/libqwen3_jni.so", "accelerated/libqwen3_jni.so", "accelerated/int8mm/libqwen3_jni.so",
              "libqwen3_cpu_features.so", "libqwen3_checkpoint.so"}
+COSY_LIBS = {"libvoicebox_cosyvoice.so", "libMNN.so", "libMNN_CL.so", "libc++_shared.so",
+             "libonnxruntime.so", "libcosyvoice_probe.so", "int8mm/libvoicebox_cosyvoice.so"}
+COSY_NOTICES = {"ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt",
+                "cosyvoice.cpp-LICENSE.txt", "ggml-LICENSE.txt", "MNN-LICENSE.txt", "Voicebox-LICENSE.txt"}
 
 
 def require(condition, message):
@@ -33,7 +36,8 @@ def require(condition, message):
 def check_sources():
     dependencies = {"app": {"core"}, "core": {"bridge-api"}, "bridge-api": set(),
                     "model/gptsovits": {"core", "bridge-api"}, "model/ming": {"core", "bridge-api"},
-                    "model/qwen3": {"core", "bridge-api"}, "model/voxcpm15": {"core", "bridge-api"}}
+                    "model/qwen3": {"core", "bridge-api"}, "model/voxcpm15": {"core", "bridge-api"},
+                    "model/cosyvoice": {"core", "bridge-api"}}
     for name, allowed in dependencies.items():
         module = ANDROID / name
         gradle = (module / "build.gradle.kts").read_text(encoding="utf-8")
@@ -79,6 +83,10 @@ def verify_package(spec, data):
     with ZipFile(BytesIO(data)) as archive:
         sizes = {entry.filename: entry.file_size for entry in archive.infolist()}
         require(len(sizes) == len(archive.infolist()) and sizes == spec["files"], f"{backend}: file inventory differs")
+        manifest = json.loads(archive.read("bridge.json"))
+        keys = ("id", "contract", "entry", "code", "abi", "minAppVersionCode")
+        require(all(manifest.get(key, 1) == spec.get(key, 1) for key in keys),
+                f"{backend}: embedded bridge metadata differs")
         dsp = set()
         if backend == "gptsovits":
             libs = GPT_LIBS
@@ -95,6 +103,15 @@ def verify_package(spec, data):
                 assets.add("provider-probe.onnx")
             if int(spec["version"]) >= 6:
                 libs.update({"int8mm/libvoicebox_voxcpm15.so", "libvox_cpu_features.so"})
+        elif backend == "cosyvoice":
+            require(abi == "arm64-v8a", "Expected CosyVoice ARM64 package")
+            libs = COSY_LIBS
+            assets = {"assets/models.json", "assets/htp.json"} | {f"licenses/{name}" for name in COSY_NOTICES}
+            check_catalog = runpy.run_path(str(ANDROID / "model/cosyvoice/build_package.py"))["check_model_catalog"]
+            check_catalog(json.loads(archive.read("assets/models.json")), json.loads(archive.read("assets/htp.json")))
+            require(not spec.get("optionalResourcePacks")
+                    and [part["id"] for part in spec.get("initialResourcePacks", [])] == ["encoders"],
+                    "CosyVoice Models requires the cloning encoders")
         elif backend == "qwen3":
             require(abi == "arm64-v8a", "Expected Qwen ARM64 package")
             libs = QWEN_LIBS
@@ -103,10 +120,7 @@ def verify_package(spec, data):
                 f"licenses/{name}-LICENSE.txt" for name in ("qwentts", "ggml", "Qwen3-TTS", "VoiceBox")}
         else:
             require(abi == "arm64-v8a", "Expected Ming ARM64 package")
-            stubs = {name for name in sizes if re.fullmatch(r"qnn/libQnnHtpV[0-9]+Stub\.so", name)}
-            require(stubs, "Ming package requires HTP Stub/Skel pairs")
-            libs = MING_LIBS | stubs
-            dsp = {name.replace("Stub.so", "Skel.so") for name in stubs}
+            libs = MING_LIBS
             assets = {"provider-probe.onnx"} | {f"licenses/{name}" for name in MING_NOTICES}
         expected = libs | assets | dsp | {"bridge.json", spec["code"]}
         require(set(sizes) == expected, f"{backend}: unexpected or missing payloads {set(sizes) ^ expected}")
@@ -123,7 +137,8 @@ def verify_package(spec, data):
         owned = {"ming": ("Ldev/renakoni/voicebox/model/ming/", "Ldev/ming/local/"),
                  "gptsovits": ("Ldev/renakoni/voicebox/model/gptsovits/", "Lai/onnxruntime/"),
                  "qwen3": ("Ldev/renakoni/voicebox/model/qwen3/", "Lcom/qwen3/android/"),
-                 "voxcpm15": ("Ldev/renakoni/voicebox/model/voxcpm15/",)}
+                 "voxcpm15": ("Ldev/renakoni/voicebox/model/voxcpm15/",),
+                 "cosyvoice": ("Ldev/renakoni/voicebox/model/cosyvoice/",)}
         forbidden = PARENT_CLASSES + tuple(prefix for owner, prefixes in owned.items() if owner != backend for prefix in prefixes)
         require(not any(name.startswith(forbidden) for name in classes), f"{backend}: duplicate or foreign classes")
     return dict(abi=abi, bytes=len(data), classes=len(classes), assets=len(assets))
@@ -134,6 +149,8 @@ def main():
     for name in ("apk", "gpt", "ming", "qwen3"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--voxcpm15", type=Path, help="VoxCPM bridge for APKs that offer VoxCPM 1.5")
+    parser.add_argument("--cosyvoice", type=Path, help="CosyVoice bridge for APKs that offer CosyVoice3")
+    parser.add_argument("--shared-runtime", type=Path, help="Published shared QNN archive")
     parser.add_argument("--mapping", type=Path, help="R8 mapping.txt from this APK's build")
     args = parser.parse_args()
     check_sources()
@@ -149,12 +166,24 @@ def main():
                     require(not original.startswith(MODEL_CLASSES), "Host R8 mapped a backend class: " + original)
         native = {Path(n).name for n in app.namelist() if n.startswith("lib/")}
         require(not (native & ((GPT_LIBS - {"libc++_shared.so"}) | {Path(n).name for n in QWEN_LIBS})
-                     or native & {"libvoicebox_voxcpm15.so", "libvox_cpu_features.so"} or any(n.startswith(("libming-", "libggml-htp-")) for n in native)),
+                     or native & {Path(n).name for n in COSY_LIBS - {"libc++_shared.so"}}
+                     or native & {"libvoicebox_voxcpm15.so", "libvox_cpu_features.so", "libonnxruntime-qnn.so"}
+                     or any(n.startswith(("libming-", "libggml-htp-", "libQnn")) for n in native)),
                 "Host includes backend native code")
         require(not any(entry.filename.startswith("assets/backend-packages/") for entry in members),
                 "Host bundles bridge packages")
         host_abis = {n.split("/")[1] for n in app.namelist() if n.startswith("lib/") and n.endswith(".so")}
         report = {"host_classes": len(host)}
+        if "assets/shared-runtime.json" in app.namelist():
+            shared = json.loads(app.read("assets/shared-runtime.json"))
+            check_libraries = runpy.run_path(str(ANDROID / "model/build_shared_runtime.py"))["check_runtime_libraries"]
+            check_libraries(shared["files"].keys())
+            if args.shared_runtime is not None:
+                require(args.shared_runtime.stat().st_size == shared["bytes"], "Shared runtime archive size differs")
+                with ZipFile(args.shared_runtime) as distribution:
+                    sizes = {entry.filename: entry.file_size for entry in distribution.infolist()}
+                    require(len(sizes) == len(distribution.infolist()) and sizes == shared["files"],
+                            "Shared runtime file inventory differs")
         weights = json.loads(app.read("assets/qwen3-models.json"))
         require(set(weights) == {"qwen-talker-0.6b-base-Q4_K_M.gguf", "qwen-tokenizer-12hz-F32.gguf"},
                 "Qwen requires exactly the Q4 Talker and F32 codec")
@@ -162,13 +191,16 @@ def main():
         if "assets/bridges/voxcpm15.json" in app.namelist():
             require(args.voxcpm15, "Pass --voxcpm15 for this APK")
             packages["voxcpm15"] = args.voxcpm15
+        if "assets/bridges/cosyvoice.json" in app.namelist():
+            require(args.cosyvoice, "Pass --cosyvoice for this APK")
+            packages["cosyvoice"] = args.cosyvoice
         for backend, path in packages.items():
             spec = json.loads(app.read(f"assets/bridges/{backend}.json"))
             require(spec["id"] == backend, "Backend catalog misidentified")
             data = path.read_bytes()
             parts = spec["parts"]
             require(len(parts) == 1 and parts[0]["bytes"] == len(data), f"{backend}: catalog package size differs")
-            if backend != "voxcpm15":
+            if backend not in {"voxcpm15", "cosyvoice"}:
                 require(hashlib.sha256(data).hexdigest() == parts[0]["sha256"], f"{backend}: catalog package checksum differs")
             url = parts[0]["url"]
             require(url.startswith("https://") and url.rsplit("/", 1)[-1] == path.name,

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="cosyvoice_official_voice">Fun-CosyVoice3-0.5B Q4</string>
+    <string name="cosyvoice_official_q4_download">Official Q4 · %1$s</string>
+    <string name="cosyvoice_instruction">Synthesis instruction</string>
+    <string name="cosyvoice_instruction_hint">For example, read slowly in a cheerful tone.</string>
+    <string name="cosyvoice_clone_encoders">Cloning encoders</string>
+    <string name="cosyvoice_clone_encoders_required">Install the CosyVoice cloning encoders on the Models page.</string>
+    <string name="cosyvoice_q4">CosyVoice3 Q4</string>
+    <string name="cosyvoice_generating">Generating with %1$s</string>
     <string name="app_name">VoiceBox</string>
     <string name="prototype_idle_status">Ready</string>
     <string name="prototype_generation_error">Generation failed: %1$s</string>

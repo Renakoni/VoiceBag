@@ -278,7 +278,7 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
     val colors = MaterialTheme.colorScheme
     val qwen = model.ref.backendId == QwenModelPackage.BACKEND
     val sharedResourcesRequired = qwen || model.ref.backendId == "voxcpm15"
-    val weightPack = if (qwen) vm.qwenVoiceWeights else null
+    val weightPack = if (qwen) vm.qwenVoiceWeights else vm.officialVoiceWeights[model.ref]
     val installed = (weightPack?.installed ?: (vm.modelFor(model) != null)) || vm.modelPreview
     val ready = vm.resourcesReady(model.ref) || vm.modelPreview
     val voice = vm.voiceFor(model)
@@ -294,7 +294,8 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
             else if (voice != null) { vm.select(voice); vm.tab = StudioTab.CREATE }
             else vm.editOfficial(model)
         },
-        onLongClick = if (sharedResourcesRequired && !ready) null else ({ vm.editOfficial(model) }),
+        onLongClick = if (!vm.acceptsReference(model.ref) || (sharedResourcesRequired && !ready)) null
+            else ({ vm.editOfficial(model) }),
         onLongClickLabel = resources.getString(R.string.edit_named_voice, name),
         avatar = { RingedAvatar(name, voice?.avatarPath.orEmpty(), selected, dim = !installed) },
         trailing = {
@@ -307,8 +308,11 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
         val detail = when {
             downloading -> status.label?.resolve(resources).orEmpty() + (status.percent?.let { " $it%" } ?: "")
             !ready && error != null -> error.resolve(resources)
-            !installed && weightPack != null -> resources.getString(R.string.ming_official_weights_download,
-                formatStorageSize(weightPack.remainingBytes))
+            !installed && weightPack != null -> {
+                val label = if (model.ref.backendId == "cosyvoice") R.string.cosyvoice_official_q4_download
+                    else R.string.ming_official_weights_download
+                resources.getString(label, formatStorageSize(weightPack.remainingBytes))
+            }
             !installed -> resources.getString(R.string.not_downloaded)
             !ready && qwen -> resources.getString(R.string.install_missing_model_parts, resources.getString(R.string.qwen_audio_codec))
             !ready -> resources.getString(R.string.shared_resources_missing)
@@ -337,7 +341,8 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
             }
         }
     } else {
-        VoiceDownloadAction(name, enabled, status?.running == true, status?.percent, download, cancel)
+        VoiceDownloadAction(name, enabled, status?.running == true, status?.percent, download, cancel,
+            canCancel = status?.cancelRequested != true)
     }
     if (removing) RemoveModelPartDialog(name, enabled, onDismiss = { removing = false }, onConfirm = {
         removing = false
@@ -347,11 +352,11 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
 
 @Composable
 internal fun VoiceDownloadAction(name: String, enabled: Boolean, downloading: Boolean, percent: Int?,
-    download: () -> Unit, cancel: () -> Unit) {
+    download: () -> Unit, cancel: () -> Unit, canCancel: Boolean = true) {
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
     if (downloading) {
-        IconButton(onClick = cancel) {
+        IconButton(onClick = cancel, enabled = canCancel) {
             Box(contentAlignment = Alignment.Center) {
                 if (percent == null) CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 2.dp,
                     trackColor = colors.outlineVariant)

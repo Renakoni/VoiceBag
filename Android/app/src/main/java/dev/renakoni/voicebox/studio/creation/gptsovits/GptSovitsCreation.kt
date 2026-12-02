@@ -17,7 +17,7 @@ import dev.renakoni.voicebox.studio.languageName
 internal object GptSovitsCreation : CreationModel {
     override val automaticOutputLanguage = "auto"
 
-    override fun hiddenOptions(variant: String?, controls: List<OptionControl>): Set<String> =
+    override fun hiddenOptions(variant: String?, controls: List<OptionControl>, streaming: Boolean): Set<String> =
         if (variant == "v4" && controls.any { it.name == SAMPLING_STEPS }) emptySet() else setOf(SAMPLING_STEPS)
 
     @Composable

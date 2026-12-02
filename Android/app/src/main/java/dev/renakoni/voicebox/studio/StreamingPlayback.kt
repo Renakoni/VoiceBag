@@ -52,7 +52,7 @@ internal class StreamingPlayback(
             IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    fun start(target: File, sampleRate: Int, patchStreamStart: Long? = null) {
+    fun start(target: File, sampleRate: Int, patchStreamStart: Long? = null, prebufferFragments: Int = 1) {
         check(directory == null && target.mkdirs())
         directory = target
         complete = false
@@ -60,7 +60,7 @@ internal class StreamingPlayback(
         update(state)
         job = scope.launch {
             try {
-                play(target, sampleRate, patchStreamStart)
+                play(target, sampleRate, patchStreamStart, prebufferFragments)
                 stop()
             } catch (error: CancellationException) {
                 throw error
@@ -85,7 +85,7 @@ internal class StreamingPlayback(
         publish(state.copy(paused = true, playing = false))
     }
 
-    private suspend fun play(directory: File, sampleRate: Int, patchStreamStart: Long?) {
+    private suspend fun play(directory: File, sampleRate: Int, patchStreamStart: Long?, prebufferFragments: Int) {
         var next = 0
         var acknowledged = 0
         var written = 0L
@@ -113,7 +113,10 @@ internal class StreamingPlayback(
             val synthesisFinished = complete
             if (clip == null && !endOfInput && (!state.paused || (synthesisFinished && played >= written))) {
                 clip = withContext(Dispatchers.IO) {
-                    File(directory, "$next.pcm").takeIf(File::isFile)?.readBytes()?.let(ByteBuffer::wrap)
+                    val buffered = next > 0 || synthesisFinished || prebufferFragments <= 1 ||
+                        File(directory, "${prebufferFragments - 1}.pcm").isFile
+                    if (buffered) File(directory, "$next.pcm").takeIf(File::isFile)?.readBytes()?.let(ByteBuffer::wrap)
+                    else null
                 }
                 endOfInput = synthesisFinished && clip == null
             }
@@ -135,7 +138,7 @@ internal class StreamingPlayback(
                 var startAfterWrite = false
                 if (player.playState != AudioTrack.PLAYSTATE_PLAYING) {
                     if (audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                        startAfterWrite = patchStreamStart != null && written == 0L
+                        startAfterWrite = (patchStreamStart != null || prebufferFragments > 1) && written == 0L
                         if (!startAfterWrite) player.play()
                     } else pause()
                 }

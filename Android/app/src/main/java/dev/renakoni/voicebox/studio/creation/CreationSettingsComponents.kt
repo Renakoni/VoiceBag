@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -23,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
@@ -230,6 +233,29 @@ internal fun ControlLabel(text: String, trailing: String? = null) {
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurface)
     }
+}
+
+@Composable
+internal fun SynthesisInstructionField(value: String, label: String, hint: String, onChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.bodyLarge
+    val shape = RoundedCornerShape(12.dp)
+    var focused by remember { mutableStateOf(false) }
+    val edge by animateColorAsState(if (focused) colors.primary else colors.outlineVariant.copy(alpha = 0f),
+        tween(160), label = "instruction edge")
+    BasicTextField(
+        value, { if (it.length <= 1024) onChange(it) },
+        Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+        textStyle = style.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
+        minLines = 3, maxLines = 6,
+        decorationBox = { input ->
+            Box(Modifier.fillMaxWidth().clip(shape).background(colors.surfaceContainerHigh)
+                .border(1.dp, edge, shape).padding(14.dp)) {
+                if (value.isEmpty()) Text(hint, style = style, color = colors.onSurfaceVariant)
+                input()
+            }
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------------------------

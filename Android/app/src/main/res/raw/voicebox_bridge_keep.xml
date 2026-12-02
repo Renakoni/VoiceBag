@@ -1,5 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@string/voxcpm_basic_resources,
+    tools:keep="@string/cosyvoice_official_voice,
+        @string/cosyvoice_clone_encoders,
+        @string/cosyvoice_clone_encoders_required,
+        @string/cosyvoice_q4,
+        @string/cosyvoice_generating,
+        @string/voxcpm_basic_resources,
         @string/qwen_max_new_tokens,
         @string/qwen_language_unsupported,
         @string/qwen_q4,
