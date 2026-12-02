@@ -1,0 +1,21 @@
+name: Backfill CosyVoice model data
+on:
+  push:
+    branches: [ci/cosyvoice-data-mirror-20261202]
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: cnb-release-cosyvoice-models-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
+        run: python3 tools/sync_cnb_release.py release cosyvoice-models-v1
