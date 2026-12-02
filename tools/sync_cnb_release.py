@@ -19,6 +19,7 @@ CNB_API = "https://api.cnb.cool"
 CNB_GIT = f"https://cnb.cool/{REPO}.git"
 CNB_RELEASES = f"{CNB_API}/{REPO}/-/releases"
 NEVER = datetime.min.replace(tzinfo=timezone.utc)
+ASSET_MARKER = "\n\n<!-- voicebag-github-assets: "
 GIT_CNB = [
     "git", "-c", "credential.helper=",
     "-c", r"""credential.helper=!f() { if [ "$1" = get ]; then printf 'username=cnb\npassword=%s\n' "$CNB_TOKEN"; fi; }; f""",
@@ -78,9 +79,22 @@ def push_tag(tag):
         raise RuntimeError(f"CNB tag {tag} points at a different commit")
 
 
-def needs_upload(source, target):
-    return (target is None or source["size"] != target["size"] or bool(target.get("expired_at"))
-            or timestamp(source.get("updated_at")) > timestamp(target.get("updated_at") or target.get("created_at")))
+def mirrored_asset_ids(body):
+    _, marker, value = (body or "").rpartition(ASSET_MARKER)
+    if marker and value.endswith(" -->"):
+        try:
+            return set(json.loads(value.removesuffix(" -->")))
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
+def needs_upload(source, target, mirrored_ids):
+    if target is None or source["size"] != target["size"] or target.get("expired_at"):
+        return True
+    if mirrored_ids is not None:
+        return source["id"] not in mirrored_ids
+    return timestamp(source.get("updated_at")) > timestamp(target.get("updated_at") or target.get("created_at"))
 
 
 def upload_asset(release_url, source, target):
@@ -133,10 +147,14 @@ def mirror(tag):
         target = cnb("POST", CNB_RELEASES, desired | {"tag_name": tag, "draft": True, "make_latest": "false"})
     release_url = f"{CNB_RELEASES}/{target['id']}"
     assets = {asset["name"]: asset for asset in target.get("assets") or []}
-    for asset in sorted(source["assets"], key=lambda asset: asset["name"].lower().endswith(".json")):
+    mirrored_ids = mirrored_asset_ids(target.get("body"))
+    expected = [asset for asset in source["assets"] if asset["state"] == "uploaded"]
+    for asset in sorted(expected, key=lambda asset: asset["name"].lower().endswith(".json")):
         previous = assets.get(asset["name"])
-        if asset["state"] == "uploaded" and needs_upload(asset, previous):
+        if needs_upload(asset, previous, mirrored_ids):
             upload_asset(release_url, asset, previous)
+    # A replacement can arrive on GitHub before an older upload finishes on CNB.
+    desired["body"] += ASSET_MARKER + json.dumps(sorted(asset["id"] for asset in expected)) + " -->"
     current = target | {"make_latest": str(target["is_latest"]).lower()}
     if any(current.get(field) != value for field, value in desired.items()):
         cnb("PATCH", release_url, desired, read_json=False)
