@@ -13,7 +13,9 @@ internal class OmniSynthesisOptions(values: Map<String, String>) {
 
     init {
         for (key in values.keys) {
-            require(controls.any { it.name == key }) { "Unknown OmniVoice option: $key" }
+            require(controls.any { it.name == key } || key in setOf("duration", "postprocess_output", "instruct")) {
+                "Unknown OmniVoice option: $key"
+            }
         }
     }
 
@@ -23,6 +25,14 @@ internal class OmniSynthesisOptions(values: Map<String, String>) {
         ?: throw IllegalArgumentException("num_step must be an integer between 4 and 64")
     val guidanceScale = decimal(values, guidanceControl).toFloat()
     val positionTemperature = decimal(values, positionControl).toFloat()
+    val duration = values["duration"]?.trim()?.takeIf(String::isNotEmpty)?.let { value ->
+        value.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+            ?: throw IllegalArgumentException("duration must be a positive number of seconds or empty for automatic")
+    }
+    val postprocessOutput = values["postprocess_output"]?.let { value ->
+        value.toBooleanStrictOrNull() ?: throw IllegalArgumentException("postprocess_output must be true or false")
+    } ?: true
+    val instruction = OmniInstruction(values["instruct"].orEmpty())
 
     private fun decimal(values: Map<String, String>, control: OptionControl): Double =
         (values[control.name] ?: control.defaultValue).toDoubleOrNull()

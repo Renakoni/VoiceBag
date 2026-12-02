@@ -16,7 +16,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 RELEASES = "https://github.com/Renakoni/VoiceBag/releases/download"
-RUNTIME_VERSION = 2
+RUNTIME_VERSION = 3
 MODEL_VERSION = 1
 ABI = "arm64-v8a"
 
@@ -132,8 +132,9 @@ def main():
     sources = [ROOT / "build_package.py", ROOT / "build.gradle.kts"]
     for folder in (ROOT / "src", ROOT / "native", ROOT / "licenses", ANDROID / "bridge-api/src", ANDROID / "core/src"):
         sources.extend(file for file in folder.rglob("*") if file.is_file())
-    archive(runtime / f"{runtime.name}-sources.zip",
-            {file.relative_to(ANDROID.parent).as_posix(): file for file in sources + [ANDROID.parent / "LICENSE"]})
+    source_files = {file.relative_to(ANDROID.parent).as_posix(): file for file in sources + [ANDROID.parent / "LICENSE"]}
+    source_files["Android/model/omnivoice/licenses/OmniVoice-LICENSE.txt"] = port / "third_party/OmniVoice-LICENSE"
+    archive(runtime / f"{runtime.name}-sources.zip", source_files)
     stage_import(path, imports)
     with path.open("rb") as stream:
         revision = hashlib.file_digest(stream, "sha256").hexdigest()

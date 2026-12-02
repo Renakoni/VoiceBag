@@ -1,6 +1,6 @@
 package dev.renakoni.voicebox.bridge
 
-enum class SynthesisSettingsLayout { MING, QWEN }
+enum class SynthesisSettingsLayout { MING, QWEN, OMNIVOICE }
 
 enum class ReferenceInput { REQUIRED, OPTIONAL, NONE }
 

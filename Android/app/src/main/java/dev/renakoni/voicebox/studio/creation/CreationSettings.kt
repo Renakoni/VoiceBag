@@ -53,6 +53,13 @@ internal class CreationSettings(
 
     fun requestOptions() = provider?.studioOptions(optionValues()).orEmpty()
 
+    fun optionError(name: String, value: String): String? = try {
+        provider?.validateOptions(mapOf(name to value))
+        null
+    } catch (error: IllegalArgumentException) {
+        error.message
+    }
+
     fun defaultOptions(): Map<String, String> {
         val backend = provider ?: return emptyMap()
         val values = model.requestOptions(editableOptions(hiddenOptions(streaming = false)), preset)

@@ -307,7 +307,10 @@ class LocalHttpApiServer(
         )
         return when (result) {
             is InferResult.Success -> HttpResponse(200, "", "audio/wav", result.outputFile)
-            is InferResult.Error -> HttpResponse(500, errorJson(result.message, result.code))
+            is InferResult.Error -> HttpResponse(
+                if (result.code == "OMNIVOICE_INVALID_REQUEST") 400 else 500,
+                errorJson(result.message, result.code),
+            )
             InferResult.BackendUnavailable -> HttpResponse(400, errorJson("Backend is not enabled."))
             InferResult.Busy -> HttpResponse(409, errorJson("Inference is already running."))
             InferResult.Timeout -> HttpResponse(504, errorJson("Inference timed out.", "TIMEOUT"))

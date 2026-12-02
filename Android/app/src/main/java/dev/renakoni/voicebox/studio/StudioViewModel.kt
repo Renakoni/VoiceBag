@@ -826,6 +826,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             notify(UiText(R.string.omnivoice_encoders_required))
                             tab = StudioTab.MODELS
                         }
+                        "OMNIVOICE_INVALID_REQUEST" -> generationError = UiText.literal(result.message)
                         "EMPTY_SEMANTIC" -> generationError = UiText(R.string.generation_empty)
                         else -> generationError = UiText(R.string.generation_failed)
                     }

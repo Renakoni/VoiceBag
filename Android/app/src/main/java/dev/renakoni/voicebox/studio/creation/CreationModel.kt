@@ -37,6 +37,7 @@ internal interface CreationModel {
 internal fun creationModel(provider: InstalledBackend?): CreationModel = when (provider?.synthesisSettingsLayout) {
     SynthesisSettingsLayout.MING -> MingCreation
     SynthesisSettingsLayout.QWEN -> QwenCreation
+    SynthesisSettingsLayout.OMNIVOICE -> OmniVoiceCreation
     else -> when (provider?.id) {
         "gptsovits" -> GptSovitsCreation
         "cosyvoice" -> CosyVoiceCreation

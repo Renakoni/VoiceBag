@@ -8,10 +8,19 @@ import java.security.MessageDigest;
 import java.util.*;
 
 final class Synth implements AutoCloseable {
+    private static final int FRAMES_PER_SECOND = 25;
+    static final class CapacityException extends IllegalArgumentException {
+        final double maxSeconds;
+
+        CapacityException(int frames) {
+            maxSeconds = (double) frames / FRAMES_PER_SECOND;
+        }
+    }
     private static native long open(String root,int bucket,String route,String libs);
     private static native void close(long handle);
     private static native float[] generate(long handle, int[] ids, int[] ref, int frames, float rms, int seed,
-                                           int steps, float guidanceScale, float positionTemperature, String noise);
+                                           int steps, float guidanceScale, float positionTemperature,
+                                           boolean postprocessOutput, String noise);
     private static native int[] encode(String root,float[] pcm,int rate,float[] rms);
     final Frontend frontend;
     private final File root, encoders, shared;
@@ -100,31 +109,36 @@ final class Synth implements AutoCloseable {
         } finally { Files.deleteIfExists(tmp); }
     }
     float[] sentence(String text,String lang,int seed,OmniSynthesisOptions options,Runnable onReady) {
-        int[] ids=frontend.ids(text,transcript,lang);
-        int refFrames=codes.length/8,frames=frontend.duration(text,transcript,refFrames,options.getSpeed());
-        int required=ids.length+refFrames+2*frames;
+        int[] ids=frontend.ids(text,transcript,lang,options.getInstruction().forText(text));
+        int refFrames=codes.length/8;
+        Double duration=options.getDuration();
+        int frames=duration == null ? frontend.duration(text,transcript,refFrames,options.getSpeed())
+                : Math.max(1,(int)(duration*FRAMES_PER_SECOND));
+        int prefix=ids.length+refFrames;
         int chosen=Integer.MAX_VALUE;
+        int maxFrames=0;
         File[] dirs=root.listFiles();
         if(dirs!=null) for(File dir:dirs) if(dir.isDirectory() && dir.getName().matches("b[0-9]+")) {
             int n=Integer.parseInt(dir.getName().substring(1));
-            if(n<required || n>=chosen) continue;
+            int capacity=(n-prefix)/2;
             File layout=new File(dir,route.equals("htp") && new File(dir,"lanes.txt").isFile()?"lanes.txt":"partition.txt");
             if(layout.isFile()) {
                 try {
                     String spec=new String(Files.readAllBytes(layout.toPath()),StandardCharsets.UTF_8).trim();
                     int split=Integer.parseInt(spec.split("\\s+")[0]);
-                    if(ids.length+refFrames+frames>split || frames>n-split)continue;
+                    capacity=Math.min(capacity,Math.min(split-prefix,n-split));
                 } catch(IOException ex) {throw new IllegalStateException(ex);}
             }
-            chosen=n;
+            maxFrames=Math.max(maxFrames,capacity);
+            if(frames<=capacity && n<chosen) chosen=n;
         }
-        if(chosen==Integer.MAX_VALUE) throw new IllegalArgumentException("This sentence requires a model bucket of at least "+required);
+        if(chosen==Integer.MAX_VALUE) throw new CapacityException(maxFrames);
         if(handle==0||chosen!=bucket){
             close(); handle=open(root.getAbsolutePath(),chosen,route,shared.getAbsolutePath()); bucket=chosen;
         }
         onReady.run();
         return generate(handle, ids, codes, frames, rms, seed,
-            options.getSteps(), options.getGuidanceScale(), options.getPositionTemperature(), null);
+            options.getSteps(), options.getGuidanceScale(), options.getPositionTemperature(), options.getPostprocessOutput(), null);
     }
     void clearReference() {
         transcript = "";

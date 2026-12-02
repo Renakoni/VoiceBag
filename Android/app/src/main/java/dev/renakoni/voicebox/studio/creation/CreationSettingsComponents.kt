@@ -154,36 +154,36 @@ internal fun AdvancedSettingsPanel(summary: String?, enabled: Boolean, onReset: 
     val resources = LocalResources.current
     var open by rememberSaveable { mutableStateOf(false) }
     val title = resources.getString(R.string.advanced_settings)
-    SettingsEntryRow(title,
-        summary ?: resources.getString(R.string.settings_default), highlighted = summary != null, enabled = enabled) { open = true }
+    StudioCard(Modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f)) {
+        SettingsEntryRow(title, summary ?: resources.getString(R.string.settings_default),
+            highlighted = summary != null, enabled = enabled) { open = true }
+    }
     LaunchedEffect(enabled) { if (!enabled) open = false }
     if (open && enabled) SettingsSheet(title, canReset = summary != null, onReset = onReset,
         onDismiss = { open = false }, content = content)
 }
 
 @Composable
-private fun SettingsEntryRow(title: String, value: String, highlighted: Boolean, enabled: Boolean,
+internal fun SettingsEntryRow(title: String, value: String, highlighted: Boolean, enabled: Boolean,
     onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    StudioCard(Modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f)) {
-        Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 60.dp).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerHigh),
-                contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_tune), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-            }
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Text(value, Modifier.widthIn(max = 180.dp), style = MaterialTheme.typography.bodyMedium,
-                color = if (highlighted) colors.primary else colors.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = 60.dp).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_tune), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Text(value, Modifier.widthIn(max = 180.dp), style = MaterialTheme.typography.bodyMedium,
+            color = if (highlighted) colors.primary else colors.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun SettingsSheet(title: String, canReset: Boolean, onReset: () -> Unit, onDismiss: () -> Unit,
+internal fun SettingsSheet(title: String, canReset: Boolean, onReset: () -> Unit, onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onDismiss,

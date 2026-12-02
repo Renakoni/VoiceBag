@@ -1,6 +1,7 @@
 package dev.renakoni.voicebox.model.omnivoice
 
 import android.content.Context
+import android.content.res.Resources
 import android.os.SystemClock
 import android.util.Log
 import dev.renakoni.voicebox.bridge.*
@@ -9,6 +10,7 @@ import dev.renakoni.voicebox.core.OutputStorage
 import dev.renakoni.voicebox.core.WavFileWriter
 import dev.renakoni.voicebox.core.i18n.UiText
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 
 internal class OmniRuntime(private val context: Context, private val directory: File, private val work: File,
@@ -46,6 +48,13 @@ internal class OmniRuntime(private val context: Context, private val directory: 
                 callbacks.onStage(GenerationStage.RUNNING_INFERENCE,
                     UiText("prototype_stage_running_inference").resolve(context.resources))
             }
+        } catch (error: Synth.CapacityException) {
+            val message = try {
+                UiText("omnivoice_duration_capacity", error.maxSeconds).resolve(context.resources)
+            } catch (_: Resources.NotFoundException) {
+                String.format(Locale.ROOT, "Shorten the text or reference. Current target duration limit: %.2f seconds.", error.maxSeconds)
+            }
+            throw BackendFailure("OMNIVOICE_INVALID_REQUEST", message)
         } catch (error: IllegalArgumentException) {
             throw BackendFailure("OMNIVOICE_INVALID_REQUEST", error.message.orEmpty())
         }

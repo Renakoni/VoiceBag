@@ -20,7 +20,7 @@ private class OmniProvider(private val context: Context, private val directory: 
         executionModes = setOf(ExecutionBackend.WEBGPU))
     override val capabilities = BackendCapabilities(listOf("auto", "zh", "en", "ja", "ko", "de", "es", "fr", "it", "ru"), emptySet())
     override val supportsWarmup = false
-    override val synthesisSettingsLayout = null
+    override val synthesisSettingsLayout = SynthesisSettingsLayout.entries.firstOrNull { it.name == "OMNIVOICE" }
     override fun referenceInput(model: CharacterModel) = ReferenceInput.OPTIONAL
     override fun discoverCharacterModels() = listOf(model)
     override fun inspect(model: CharacterModel) = ModelInspectionResult(resources.weights.missing)

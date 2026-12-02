@@ -526,4 +526,14 @@
     <string name="omnivoice_clone_encoders">OmniVoice 音色克隆编码器</string>
     <string name="omnivoice_encoders_required">请在模型页安装 OmniVoice 音色克隆编码器，再使用参考音频。</string>
     <string name="omnivoice_position_temperature">位置温度</string>
+    <string name="omnivoice_duration">目标时长（秒）</string>
+    <string name="omnivoice_duration_auto">自动</string>
+    <string name="omnivoice_duration_hint">留空时按语速估算。裁剪和补静音也会影响最终音频时长。</string>
+    <string name="omnivoice_duration_positive">请输入大于 0 的秒数。</string>
+    <string name="omnivoice_duration_capacity">请缩短文本或参考音频，或将目标时长调至 %1$.2f 秒以内。</string>
+    <string name="omnivoice_trim_silence">裁剪长静音</string>
+    <string name="omnivoice_voice_design">音色设计</string>
+    <string name="omnivoice_voice_attributes">音色属性</string>
+    <string name="omnivoice_instruct_help">用逗号分隔属性。性别、年龄、音高、风格、口音或方言各最多选一项。口音用于英语，方言用于中文。</string>
+    <string name="omnivoice_instruct_example">女，青年，高音调，四川话</string>
 </resources>

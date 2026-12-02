@@ -61,11 +61,12 @@ final class Frontend {
             for(int i=0;i<length;i++) out.add(ids[i]);
         }
     }
-    int[] ids(String text,String ref,String lang) {
+    int[] ids(String text,String ref,String lang,String instruct) {
         String full=((ref.isEmpty()?"":ref.trim()+" ")+text.trim()).replaceAll("[\\r\\n]+","")
                 .replace('（','(').replace('）',')').replaceAll("[ \\t]+"," ")
                 .replaceAll("(?<=[一-鿿])\\s+|\\s+(?=[一-鿿])","");
-        String src=Normalizer.normalize((ref.isEmpty()?"":"<|denoise|>")+"<|lang_start|>"+lang+"<|lang_end|><|instruct_start|>None<|instruct_end|><|text_start|>"+full+"<|text_end|>",Normalizer.Form.NFC);
+        String src=Normalizer.normalize((ref.isEmpty()?"":"<|denoise|>")+"<|lang_start|>"+lang+"<|lang_end|><|instruct_start|>"
+                +instruct+"<|instruct_end|><|text_start|>"+full+"<|text_end|>",Normalizer.Form.NFC);
         List<Integer> tokens=new ArrayList<>();
         Matcher matcher=boundaries.matcher(src);
         int last=0;

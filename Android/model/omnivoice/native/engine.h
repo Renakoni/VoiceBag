@@ -158,8 +158,8 @@ inline std::vector<float> trim(std::vector<float> in, int middle,int leading,int
     a=std::max(0,a-leading*24); b=std::min<int>(kept.size(),b+trailing*24);
     return {kept.begin()+a,kept.begin()+b};
 }
-inline std::vector<float> postprocess(std::vector<float> pcm,float rms) {
-    pcm=trim(std::move(pcm),500,100,100);
+inline std::vector<float> postprocess(std::vector<float> pcm,float rms,bool trimSilence) {
+    if(trimSilence) pcm=trim(std::move(pcm),500,100,100);
     if(pcm.empty()) throw std::runtime_error("Decoder output is silent");
     float peak=0;
     for(float s:pcm) peak=std::max(peak,std::abs(s));
@@ -253,7 +253,7 @@ public:
     }
     Audio generate(const std::vector<int>& ids,const std::vector<int32_t>& ref,int t,float rms,
                    uint32_t seed,const std::vector<float>& uniform,int steps,
-                   float guidanceScale,float positionTemperature) {
+                   float guidanceScale,float positionTemperature,bool trimSilence) {
         int r=ref.size()/8,p=ids.size(),c=p+r+t;
         int u=partition?partition:c;
         if(t<1 || steps<1 || p<1 || c>u || u+t>n || ref.size()%8 ||
@@ -384,7 +384,7 @@ public:
         auto input=tensor(longs,{8,1,t});
         auto decoded=decoder->run(&input,1);
         auto ptr=decoded.GetTensorData<float>();
-        result.pcm=postprocess({ptr,ptr+decoded.GetTensorTypeAndShapeInfo().GetElementCount()},rms);
+        result.pcm=postprocess({ptr,ptr+decoded.GetTensorTypeAndShapeInfo().GetElementCount()},rms,trimSilence);
         result.decode_ms=ms(start);
         return result;
     }

@@ -531,4 +531,14 @@
     <string name="omnivoice_clone_encoders">OmniVoice voice cloning encoders</string>
     <string name="omnivoice_encoders_required">Install the OmniVoice voice cloning encoders in Models to use reference audio.</string>
     <string name="omnivoice_position_temperature">Position temperature</string>
+    <string name="omnivoice_duration">Target duration (seconds)</string>
+    <string name="omnivoice_duration_auto">Auto</string>
+    <string name="omnivoice_duration_hint">Leave blank to use the speech speed. Trimming and padding also affect the final audio length.</string>
+    <string name="omnivoice_duration_positive">Enter a positive number of seconds.</string>
+    <string name="omnivoice_duration_capacity">Shorten the text or reference, or lower the target duration to %1$.2f seconds or less.</string>
+    <string name="omnivoice_trim_silence">Trim long silences</string>
+    <string name="omnivoice_voice_design">Voice design</string>
+    <string name="omnivoice_voice_attributes">Voice attributes</string>
+    <string name="omnivoice_instruct_help">Separate attributes with commas. Pick up to one gender, age, pitch, style, accent, or dialect. Accents apply to English speech and dialects to Chinese speech.</string>
+    <string name="omnivoice_instruct_example">female, young adult, high pitch, British accent</string>
 </resources>
