@@ -101,13 +101,14 @@ def needs_upload(source, target, mirrored_ids):
     return timestamp(source.get("updated_at")) > timestamp(target.get("updated_at") or target.get("created_at"))
 
 
-def put_asset(url, path, name):
+def put_asset(url, path, name, expected_size):
     # Curl reports progress on stderr. Only emit the numeric meter to keep signed URLs out of Actions logs.
     with subprocess.Popen([
         "curl", "--fail", "--progress-bar", "--retry", "3", "--retry-all-errors",
         "--connect-timeout", "30", "--speed-limit", "1024", "--speed-time", "120",
-        "--output", os.devnull, "--upload-file", str(path), url,
-    ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as transfer:
+        "--output", os.devnull, "--write-out", "%{http_code} %{size_upload}",
+        "--upload-file", str(path), url,
+    ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as transfer:
         last_report = monotonic()
         for line in transfer.stderr:
             progress = UPLOAD_PROGRESS.fullmatch(line)
@@ -117,9 +118,14 @@ def put_asset(url, path, name):
             if now - last_report >= 60:
                 print(f"Uploading {name}: {progress[1]}%", flush=True)
                 last_report = now
-        code = transfer.wait()
-    if code:
-        raise RuntimeError(f"CNB upload failed for {name} (curl exit code {code})")
+        result = transfer.stdout.read()
+        if code := transfer.wait():
+            raise RuntimeError(f"CNB upload failed for {name} (curl exit code {code})")
+    status, uploaded = map(int, result.split())
+    if not 200 <= status < 300:
+        raise RuntimeError(f"CNB upload failed for {name} (HTTP {status})")
+    if uploaded != expected_size:
+        raise RuntimeError(f"Incomplete CNB asset {name} ({uploaded} of {expected_size} bytes uploaded)")
 
 
 def upload_asset(release_url, source, target):
@@ -133,8 +139,6 @@ def upload_asset(release_url, source, target):
                 ["gh", "api", f"{GITHUB_RELEASES}/assets/{source['id']}", "-H", "Accept: application/octet-stream"],
                 stdout=output, check=True,
             )
-        if path.stat().st_size != size:
-            raise RuntimeError(f"Incomplete GitHub asset {name}")
         signed = cnb("POST", release_url + "/asset-upload-url", {
             "asset_name": name, "size": size, "overwrite": target is not None, "ttl": 0,
         })
@@ -142,11 +146,12 @@ def upload_asset(release_url, source, target):
         if urlsplit(upload_url).scheme != "https":
             raise ValueError("Expected an HTTPS CNB asset upload URL")
         print(f"Uploading {name} ({size} bytes) to CNB", flush=True)
-        put_asset(upload_url, path, name)
-        verify = urlsplit(urljoin(CNB_API, signed["verify_url"]))
-        query = dict(parse_qsl(verify.query))
+        put_asset(upload_url, path, name, size)
+        # CNB attaches the uploaded object to the release at confirmation.
+        confirmation = urlsplit(urljoin(CNB_API, signed["verify_url"]))
+        query = dict(parse_qsl(confirmation.query))
         query["ttl"] = 0
-        cnb("POST", verify._replace(query=urlencode(query)).geturl(), {}, read_json=False)
+        cnb("POST", confirmation._replace(query=urlencode(query)).geturl(), {}, read_json=False)
     print(f"Mirrored {name} ({size} bytes)", flush=True)
 
 
