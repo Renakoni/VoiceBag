@@ -11,7 +11,7 @@ import dev.renakoni.voicebox.core.InstalledBackend
 import dev.renakoni.voicebox.core.i18n.UiLanguageContext
 import java.io.File
 
-internal val ModelRef.requiresPairedReference: Boolean get() = backendId == "voxcpm15"
+internal val ModelRef.requiresPairedReference: Boolean get() = backendId == "voxcpm15" || backendId == "omnivoice"
 
 class VoiceBoxApplication : Application() {
     val bridgePackages by lazy { BridgePackages(this) }
@@ -21,7 +21,7 @@ class VoiceBoxApplication : Application() {
     val backends by lazy {
         val settings = AppSettingsRepository(this)
         BackendRegistry(bridgePackages.packages.map { archive ->
-            val externalNpuRuntime = if (archive.spec.id in setOf("gptsovits", "voxcpm15", "cosyvoice", "ming")) File(filesDir, "QualcommRuntime") else null
+            val externalNpuRuntime = if (archive.spec.id in setOf("gptsovits", "voxcpm15", "cosyvoice", "ming", "omnivoice")) File(filesDir, "QualcommRuntime") else null
             InstalledBackend(this, archive, externalNpuRuntime) {
                 val accelerationMode = settings.accelerationMode
                 Bundle().apply {

@@ -380,7 +380,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     packs[QwenModelPackage.BACKEND] = listOf(codec)
                     val ready = discovered.map { it.ref }.filter { ref ->
-                        packs.getValue(ref.backendId).all {
+                        // The OmniVoice base voice can synthesize without the optional reference encoders.
+                        ref.backendId == "omnivoice" || packs.getValue(ref.backendId).all {
                             it.installed || (it.variants.isNotEmpty() && ref.variant !in it.variants)
                         }
                     }.toSet()
@@ -821,6 +822,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             notify(UiText(R.string.cosyvoice_clone_encoders_required))
                             tab = StudioTab.MODELS
                         }
+                        "OMNIVOICE_ENCODERS_REQUIRED" -> {
+                            notify(UiText(R.string.omnivoice_encoders_required))
+                            tab = StudioTab.MODELS
+                        }
                         "EMPTY_SEMANTIC" -> generationError = UiText(R.string.generation_empty)
                         else -> generationError = UiText(R.string.generation_failed)
                     }
@@ -1163,7 +1168,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (busy || fileBusy || !acceptsReference(official.ref)) return
         val model = modelFor(official) ?: return
         val voice = voiceFor(official)
-        if (official.ref.backendId in setOf(QwenModelPackage.BACKEND, "voxcpm15")) {
+        if (official.ref.backendId in setOf(QwenModelPackage.BACKEND, "voxcpm15", "omnivoice")) {
             voice?.let(::beginEditVoice)
             return
         }

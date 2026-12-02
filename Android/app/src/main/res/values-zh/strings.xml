@@ -523,4 +523,6 @@
     <string name="merging_lora_weights">正在合并并转换权重（%1$d/%2$d）…</string>
     <string name="lora_base_required">合并此 LoRA 权重需要对应的底模。</string>
     <string name="lora_structure_unsupported">LoRA 权重与模型的注意力层不匹配，请检查模型版本和 A/B 权重是否配套。</string>
+    <string name="omnivoice_clone_encoders">OmniVoice 音色克隆编码器</string>
+    <string name="omnivoice_encoders_required">请在模型页安装 OmniVoice 音色克隆编码器，再使用参考音频。</string>
 </resources>

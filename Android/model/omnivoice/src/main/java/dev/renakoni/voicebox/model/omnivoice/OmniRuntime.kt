@@ -1,0 +1,66 @@
+package dev.renakoni.voicebox.model.omnivoice
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import dev.renakoni.voicebox.bridge.*
+import dev.renakoni.voicebox.core.MediaAudioDecoder
+import dev.renakoni.voicebox.core.OutputStorage
+import dev.renakoni.voicebox.core.WavFileWriter
+import dev.renakoni.voicebox.core.i18n.UiText
+import java.io.File
+import java.util.UUID
+
+internal class OmniRuntime(private val context: Context, private val directory: File, private val work: File,
+    private val resources: OmniResources, htp: Boolean) : BackendRuntime {
+    override val backend = ExecutionBackend.WEBGPU
+    private val route = if (htp) "htp" else "gpu"
+    override val runtimeLabel = if (htp) "CPU + GPU + HTP" else "CPU + GPU"
+    private var engine: Synth? = null
+
+    override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
+        val start = SystemClock.elapsedRealtimeNanos()
+        request.context.checkCancelled()
+        val cloning = request.referenceAudioPath.isNotBlank()
+        require(cloning == request.referenceText.isNotBlank() && request.auxiliaryReferenceAudioPaths.isEmpty())
+        if (cloning && resources.encoders.missing.isNotEmpty()) {
+            throw BackendFailure("OMNIVOICE_ENCODERS_REQUIRED", UiText("omnivoice_encoders_required").resolve(context.resources))
+        }
+        callbacks.onStage(GenerationStage.INITIALIZING_BACKEND,
+            UiText("prototype_stage_initializing_backend", "OmniVoice").resolve(context.resources))
+        val synth = engine ?: Synth(resources.weights.directory, resources.encoders.directory, resources.shared,
+            directory, route).also { engine = it }
+        if (cloning) {
+            val reference = File(request.referenceAudioPath)
+            val wav = if (reference.extension.equals("wav", ignoreCase = true)) reference else {
+                val audio = requireNotNull(MediaAudioDecoder.decodeMonoPcm(reference)) { "Cannot decode the reference audio" }
+                File(work, "reference.wav").also { WavFileWriter.writeMonoPcm16(it, audio.samples, audio.sampleRate) }
+            }
+            synth.reference(wav, request.referenceText)
+        } else synth.clearReference()
+        val language = request.language.takeUnless { it.isBlank() || it == "auto" } ?: "None"
+        val samples = try {
+            synth.sentence(request.synthesisText, language, 42) {
+                request.context.checkCancelled()
+                callbacks.onStage(GenerationStage.RUNNING_INFERENCE,
+                    UiText("prototype_stage_running_inference").resolve(context.resources))
+            }
+        } catch (error: IllegalArgumentException) {
+            throw BackendFailure("OMNIVOICE_INVALID_REQUEST", error.message.orEmpty())
+        }
+        val pcm = Synth.pcm(samples)
+        val seconds = (SystemClock.elapsedRealtimeNanos() - start) / 1e9
+        request.context.checkCancelled()
+        val output = File(OutputStorage(requireNotNull(context.getExternalFilesDir(null))).outputRoot(),
+            "omnivoice-${UUID.randomUUID()}.wav")
+        Synth.wav(output, pcm)
+        Log.i("OmniVoiceWorker", "route=$route clone=$cloning steps=32 samples=${samples.size} seconds=$seconds")
+        return GeneratedAudioFile(output, samples.size, 24000, seconds)
+    }
+
+    override fun trimMemory() = close()
+    override fun close() {
+        engine?.close()
+        engine = null
+    }
+}

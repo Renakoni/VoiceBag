@@ -4,3 +4,7 @@ Android/model/qwen3/*.patch text eol=lf whitespace=-blank-at-eol
 
 # Checkpoint import verifies these files against the hashes in its manifest.
 Android/model/gptsovits/src/main/assets/checkpoint-*/*.json text eol=lf
+
+# Preserve the upstream license and the byte sizes in the OmniVoice model archives.
+Android/model/omnivoice/licenses/*.txt text eol=lf
+Android/model/omnivoice/licenses/Llama3-LICENSE.txt whitespace=-blank-at-eol,-space-before-tab
