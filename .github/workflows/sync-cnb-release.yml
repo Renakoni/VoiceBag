@@ -39,7 +39,6 @@ jobs:
     needs: plan
     if: needs.plan.outputs.tags != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 2
