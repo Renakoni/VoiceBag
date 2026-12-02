@@ -1,13 +1,16 @@
 """Mirror published GitHub releases and their assets to the VoiceBag CNB repository."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from time import monotonic
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
@@ -20,6 +23,7 @@ CNB_GIT = f"https://cnb.cool/{REPO}.git"
 CNB_RELEASES = f"{CNB_API}/{REPO}/-/releases"
 NEVER = datetime.min.replace(tzinfo=timezone.utc)
 ASSET_MARKER = "\n\n<!-- voicebag-github-assets: "
+UPLOAD_PROGRESS = re.compile(r"[# ]+([0-9]+(?:\.[0-9]+)?)%\s*$")
 GIT_CNB = [
     "git", "-c", "credential.helper=",
     "-c", r"""credential.helper=!f() { if [ "$1" = get ]; then printf 'username=cnb\npassword=%s\n' "$CNB_TOKEN"; fi; }; f""",
@@ -97,9 +101,31 @@ def needs_upload(source, target, mirrored_ids):
     return timestamp(source.get("updated_at")) > timestamp(target.get("updated_at") or target.get("created_at"))
 
 
+def put_asset(url, path, name):
+    # Curl reports progress on stderr. Only emit the numeric meter to keep signed URLs out of Actions logs.
+    with subprocess.Popen([
+        "curl", "--fail", "--progress-bar", "--retry", "3", "--retry-all-errors",
+        "--connect-timeout", "30", "--speed-limit", "1024", "--speed-time", "120",
+        "--output", os.devnull, "--upload-file", str(path), url,
+    ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as transfer:
+        last_report = monotonic()
+        for line in transfer.stderr:
+            progress = UPLOAD_PROGRESS.fullmatch(line)
+            if not progress:
+                continue
+            now = monotonic()
+            if now - last_report >= 60:
+                print(f"Uploading {name}: {progress[1]}%", flush=True)
+                last_report = now
+        code = transfer.wait()
+    if code:
+        raise RuntimeError(f"CNB upload failed for {name} (curl exit code {code})")
+
+
 def upload_asset(release_url, source, target):
     name = source["name"]
     size = source["size"]
+    print(f"Downloading {name} ({size} bytes) from GitHub", flush=True)
     with TemporaryDirectory() as temporary:
         path = Path(temporary) / "asset"
         with path.open("wb") as output:
@@ -115,12 +141,8 @@ def upload_asset(release_url, source, target):
         upload_url = signed["upload_url"]
         if urlsplit(upload_url).scheme != "https":
             raise ValueError("Expected an HTTPS CNB asset upload URL")
-        result = subprocess.run([
-            "curl", "--fail", "--silent", "--retry", "3", "--retry-all-errors",
-            "--upload-file", str(path), upload_url,
-        ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if result.returncode:
-            raise RuntimeError(f"CNB upload failed for {name} (curl exit code {result.returncode})")
+        print(f"Uploading {name} ({size} bytes) to CNB", flush=True)
+        put_asset(upload_url, path, name)
         verify = urlsplit(urljoin(CNB_API, signed["verify_url"]))
         query = dict(parse_qsl(verify.query))
         query["ttl"] = 0
@@ -149,10 +171,24 @@ def mirror(tag):
     assets = {asset["name"]: asset for asset in target.get("assets") or []}
     mirrored_ids = mirrored_asset_ids(target.get("body"))
     expected = [asset for asset in source["assets"] if asset["state"] == "uploaded"]
-    for asset in sorted(expected, key=lambda asset: asset["name"].lower().endswith(".json")):
+    payloads = []
+    metadata = []
+    for asset in expected:
         previous = assets.get(asset["name"])
-        if needs_upload(asset, previous, mirrored_ids):
-            upload_asset(release_url, asset, previous)
+        if not needs_upload(asset, previous, mirrored_ids):
+            continue
+        if asset["name"].lower().endswith(".json"):
+            metadata.append((asset, previous))
+        else:
+            payloads.append((asset, previous))
+    payloads.sort(key=lambda item: item[0]["size"], reverse=True)
+    if payloads:
+        with ThreadPoolExecutor(max_workers=3) as workers:
+            uploads = [workers.submit(upload_asset, release_url, asset, previous) for asset, previous in payloads]
+            for task in as_completed(uploads):
+                task.result()
+    for asset, previous in metadata:
+        upload_asset(release_url, asset, previous)
     # A replacement can arrive on GitHub before an older upload finishes on CNB.
     desired["body"] += ASSET_MARKER + json.dumps(sorted(asset["id"] for asset in expected)) + " -->"
     current = target | {"make_latest": str(target["is_latest"]).lower()}
