@@ -471,6 +471,7 @@
     <string name="model_parts_ready">Installed %1$d/%2$d</string>
     <string name="model_remaining">%1$s to download</string>
     <string name="model_gpu_runtime_unavailable">GPU cannot run this model</string>
+    <string name="model_enable_gpu_acceleration">Enable GPU acceleration to generate</string>
     <string name="model_requires_abi">This model requires %1$s.</string>
     <string name="model_requires_sdk">This model requires Android API %1$d or later. This device runs Android %2$s.</string>
     <string name="model_device_unsupported">Unsupported on this device</string>
@@ -528,4 +529,17 @@
     <string name="merging_lora_weights">Merging and converting weights (%1$d/%2$d)…</string>
     <string name="lora_base_required">A matching base checkpoint is required to merge these LoRA weights.</string>
     <string name="lora_structure_unsupported">These LoRA weights do not match the model attention layers. Check the architecture and A/B weight pairs.</string>
+    <string name="omnivoice_clone_encoders">OmniVoice voice cloning encoders</string>
+    <string name="omnivoice_encoders_required">Install the OmniVoice voice cloning encoders in Models before generating speech.</string>
+    <string name="omnivoice_position_temperature">Position temperature</string>
+    <string name="omnivoice_duration">Target duration (seconds)</string>
+    <string name="omnivoice_duration_auto">Auto</string>
+    <string name="omnivoice_duration_hint">Leave blank to use the speech speed. Trimming and padding also affect the final audio length.</string>
+    <string name="omnivoice_duration_positive">Enter a positive number of seconds.</string>
+    <string name="omnivoice_duration_capacity">Shorten the text or reference, or lower the target duration to %1$.2f seconds or less.</string>
+    <string name="omnivoice_trim_silence">Trim long silences</string>
+    <string name="omnivoice_voice_design">Voice design</string>
+    <string name="omnivoice_voice_attributes">Voice attributes</string>
+    <string name="omnivoice_instruct_help">Separate attributes with commas. Pick up to one gender, age, pitch, style, accent, or dialect. Accents apply to English speech and dialects to Chinese speech.</string>
+    <string name="omnivoice_instruct_example">female, young adult, high pitch, British accent</string>
 </resources>

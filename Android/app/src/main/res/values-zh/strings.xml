@@ -460,6 +460,7 @@
     <string name="model_parts_ready">已安装 %1$d / %2$d 项</string>
     <string name="model_remaining">待下载 %1$s</string>
     <string name="model_gpu_runtime_unavailable">GPU 无法运行此模型</string>
+    <string name="model_enable_gpu_acceleration">开启 GPU 加速后可生成</string>
     <string name="model_requires_abi">此模型需要 %1$s 架构。</string>
     <string name="model_requires_sdk">此模型需要 Android API %1$d 或更高版本。当前设备运行 Android %2$s。</string>
     <string name="model_device_unsupported">本设备不支持</string>
@@ -523,4 +524,17 @@
     <string name="merging_lora_weights">正在合并并转换权重（%1$d/%2$d）…</string>
     <string name="lora_base_required">合并此 LoRA 权重需要对应的底模。</string>
     <string name="lora_structure_unsupported">LoRA 权重与模型的注意力层不匹配，请检查模型版本和 A/B 权重是否配套。</string>
+    <string name="omnivoice_clone_encoders">OmniVoice 音色克隆编码器</string>
+    <string name="omnivoice_encoders_required">生成前，请在模型页安装 OmniVoice 音色克隆编码器。</string>
+    <string name="omnivoice_position_temperature">位置温度</string>
+    <string name="omnivoice_duration">目标时长（秒）</string>
+    <string name="omnivoice_duration_auto">自动</string>
+    <string name="omnivoice_duration_hint">留空时按语速估算。裁剪和补静音也会影响最终音频时长。</string>
+    <string name="omnivoice_duration_positive">请输入大于 0 的秒数。</string>
+    <string name="omnivoice_duration_capacity">请缩短文本或参考音频，或将目标时长调至 %1$.2f 秒以内。</string>
+    <string name="omnivoice_trim_silence">裁剪长静音</string>
+    <string name="omnivoice_voice_design">音色设计</string>
+    <string name="omnivoice_voice_attributes">音色属性</string>
+    <string name="omnivoice_instruct_help">用逗号分隔属性。性别、年龄、音高、风格、口音或方言各最多选一项。口音用于英语，方言用于中文。</string>
+    <string name="omnivoice_instruct_example">女，青年，高音调，四川话</string>
 </resources>

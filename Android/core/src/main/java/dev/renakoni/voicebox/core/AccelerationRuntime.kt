@@ -28,6 +28,7 @@ internal class AccelerationRuntime(private var selection: RuntimeSelection,
                 val reportedFailure = error is BackendFailure && error.code != WorkerProtocol.GENERIC_FAILURE
                 if (reportedFailure || error is CancellationException || inferenceStarted ||
                     selection.backend == ExecutionBackend.CPU) throw error
+                if (!selection.npu && ExecutionBackend.CPU !in request.characterModel.executionModes) throw error
                 failed(selection, error)
                 delegate.close()
                 selection = if (selection.npu) RuntimeSelection(ExecutionBackend.WEBGPU) else RuntimeSelection(ExecutionBackend.CPU)

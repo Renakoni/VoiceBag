@@ -1,0 +1,41 @@
+{
+  "contract": 1,
+  "id": "omnivoice",
+  "entry": "dev.renakoni.voicebox.model.omnivoice.OmniEntry",
+  "code": "tasks.jar",
+  "abi": "arm64-v8a",
+  "minSdk": 31,
+  "minAppVersionCode": 18,
+  "probeAcceleration": false,
+  "format": 2,
+  "version": 5,
+  "displayName": "OmniVoice",
+  "revision": "a733d65856abcd47a52a2467591bcb50e0c1ac20e24b34063c751857776aeab2",
+  "parts": [
+    {
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/omnivoice-runtime-v5/omnivoice-backend-v5-arm64-v8a.zip",
+      "bytes": 2806848,
+      "sha256": "a733d65856abcd47a52a2467591bcb50e0c1ac20e24b34063c751857776aeab2"
+    }
+  ],
+  "files": {
+    "assets/models.json": 20961,
+    "bridge.json": 221,
+    "libQnnGpu.so": 6366528,
+    "libc++_shared.so": 1253544,
+    "libvoicebox_omnivoice.so": 140960,
+    "licenses/Android-NDK-NOTICE.txt": 516438,
+    "licenses/ONNXRuntime-LICENSE.txt": 1094,
+    "licenses/Qualcomm-LICENSE.pdf": 147577,
+    "licenses/Qualcomm-NOTICE.txt": 129238,
+    "licenses/Voicebox-LICENSE.txt": 34255,
+    "tasks.jar": 36300
+  },
+  "initialResourcePacks": [
+    {
+      "id": "encoders",
+      "titleKey": "omnivoice_clone_encoders",
+      "bytes": 481822006
+    }
+  ]
+}

@@ -37,7 +37,7 @@ def check_sources():
     dependencies = {"app": {"core"}, "core": {"bridge-api"}, "bridge-api": set(),
                     "model/gptsovits": {"core", "bridge-api"}, "model/ming": {"core", "bridge-api"},
                     "model/qwen3": {"core", "bridge-api"}, "model/voxcpm15": {"core", "bridge-api"},
-                    "model/cosyvoice": {"core", "bridge-api"}}
+                    "model/cosyvoice": {"core", "bridge-api"}, "model/omnivoice": {"core", "bridge-api"}}
     for name, allowed in dependencies.items():
         module = ANDROID / name
         gradle = (module / "build.gradle.kts").read_text(encoding="utf-8")
@@ -87,6 +87,8 @@ def verify_package(spec, data):
         keys = ("id", "contract", "entry", "code", "abi", "minAppVersionCode")
         require(all(manifest.get(key, 1) == spec.get(key, 1) for key in keys),
                 f"{backend}: embedded bridge metadata differs")
+        require(manifest.get("probeAcceleration", True) == spec.get("probeAcceleration", True),
+                f"{backend}: embedded acceleration policy differs")
         dsp = set()
         if backend == "gptsovits":
             libs = GPT_LIBS
@@ -103,6 +105,14 @@ def verify_package(spec, data):
                 assets.add("provider-probe.onnx")
             if int(spec["version"]) >= 6:
                 libs.update({"int8mm/libvoicebox_voxcpm15.so", "libvox_cpu_features.so"})
+        elif backend == "omnivoice":
+            require(abi == "arm64-v8a", "Expected OmniVoice ARM64 package")
+            libs = {"libvoicebox_omnivoice.so", "libc++_shared.so", "libQnnGpu.so"}
+            assets = {"assets/models.json", "licenses/Android-NDK-NOTICE.txt", "licenses/ONNXRuntime-LICENSE.txt",
+                      "licenses/Qualcomm-LICENSE.pdf", "licenses/Qualcomm-NOTICE.txt",
+                      "licenses/Voicebox-LICENSE.txt"}
+            packs = json.loads(archive.read("assets/models.json"))
+            require(set(packs) == {"weights", "encoders"}, "Expected separate OmniVoice weights and cloning encoders")
         elif backend == "cosyvoice":
             require(abi == "arm64-v8a", "Expected CosyVoice ARM64 package")
             libs = COSY_LIBS
@@ -138,6 +148,7 @@ def verify_package(spec, data):
                  "gptsovits": ("Ldev/renakoni/voicebox/model/gptsovits/", "Lai/onnxruntime/"),
                  "qwen3": ("Ldev/renakoni/voicebox/model/qwen3/", "Lcom/qwen3/android/"),
                  "voxcpm15": ("Ldev/renakoni/voicebox/model/voxcpm15/",),
+                 "omnivoice": ("Ldev/renakoni/voicebox/model/omnivoice/",),
                  "cosyvoice": ("Ldev/renakoni/voicebox/model/cosyvoice/",)}
         forbidden = PARENT_CLASSES + tuple(prefix for owner, prefixes in owned.items() if owner != backend for prefix in prefixes)
         require(not any(name.startswith(forbidden) for name in classes), f"{backend}: duplicate or foreign classes")
@@ -149,6 +160,7 @@ def main():
     for name in ("apk", "gpt", "ming", "qwen3"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--voxcpm15", type=Path, help="VoxCPM bridge for APKs that offer VoxCPM 1.5")
+    parser.add_argument("--omnivoice", type=Path, help="OmniVoice bridge for APKs that offer OmniVoice")
     parser.add_argument("--cosyvoice", type=Path, help="CosyVoice bridge for APKs that offer CosyVoice3")
     parser.add_argument("--shared-runtime", type=Path, help="Published shared QNN archive")
     parser.add_argument("--mapping", type=Path, help="R8 mapping.txt from this APK's build")
@@ -167,7 +179,7 @@ def main():
         native = {Path(n).name for n in app.namelist() if n.startswith("lib/")}
         require(not (native & ((GPT_LIBS - {"libc++_shared.so"}) | {Path(n).name for n in QWEN_LIBS})
                      or native & {Path(n).name for n in COSY_LIBS - {"libc++_shared.so"}}
-                     or native & {"libvoicebox_voxcpm15.so", "libvox_cpu_features.so", "libonnxruntime-qnn.so"}
+                     or native & {"libvoicebox_omnivoice.so", "libvoicebox_voxcpm15.so", "libvox_cpu_features.so", "libonnxruntime-qnn.so"}
                      or any(n.startswith(("libming-", "libggml-htp-", "libQnn")) for n in native)),
                 "Host includes backend native code")
         require(not any(entry.filename.startswith("assets/backend-packages/") for entry in members),
@@ -194,13 +206,16 @@ def main():
         if "assets/bridges/cosyvoice.json" in app.namelist():
             require(args.cosyvoice, "Pass --cosyvoice for this APK")
             packages["cosyvoice"] = args.cosyvoice
+        if "assets/bridges/omnivoice.json" in app.namelist():
+            require(args.omnivoice, "Pass --omnivoice for this APK")
+            packages["omnivoice"] = args.omnivoice
         for backend, path in packages.items():
             spec = json.loads(app.read(f"assets/bridges/{backend}.json"))
             require(spec["id"] == backend, "Backend catalog misidentified")
             data = path.read_bytes()
             parts = spec["parts"]
             require(len(parts) == 1 and parts[0]["bytes"] == len(data), f"{backend}: catalog package size differs")
-            if backend not in {"voxcpm15", "cosyvoice"}:
+            if backend not in {"voxcpm15", "cosyvoice", "omnivoice"}:
                 require(hashlib.sha256(data).hexdigest() == parts[0]["sha256"], f"{backend}: catalog package checksum differs")
             url = parts[0]["url"]
             require(url.startswith("https://") and url.rsplit("/", 1)[-1] == path.name,
