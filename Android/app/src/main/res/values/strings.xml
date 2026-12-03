@@ -517,6 +517,7 @@
     <string name="settings_acoustic">Acoustic synthesis</string>
     <string name="sampling_steps">Sampling steps</string>
     <string name="voxcpm_cfg">Guidance strength (CFG)</string>
+    <string name="voxcpm_generation_limit">VoxCPM could not finish this text. Split it into shorter passages and try again.</string>
     <string name="model_v4">V4</string>
     <string name="model_v4_lora">V4 LoRA</string>
     <string name="pack_gpt_v4_vocoder">V4 vocoder</string>
