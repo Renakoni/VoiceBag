@@ -4,15 +4,15 @@
   "code": "tasks.jar",
   "abi": "arm64-v8a",
   "contract": 1,
-  "minAppVersionCode": 16,
+  "minAppVersionCode": 18,
   "format": 2,
   "displayName": "VoxCPM 1.5",
-  "version": 7,
+  "version": 8,
   "minSdk": 31,
   "parts": [
     {
-      "url": "https://github.com/Renakoni/Voicebox/releases/download/voxcpm15-runtime-v7/voxcpm15-backend-v7-arm64-v8a.zip",
-      "bytes": 4714165
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/voxcpm15-runtime-v8/voxcpm15-backend-v8-arm64-v8a.zip",
+      "bytes": 3767966
     }
   ],
   "initialResourcePacks": [
@@ -31,11 +31,6 @@
     }
   ],
   "files": {
-    "libvoicebox_voxcpm15.so": 3564688,
-    "libvox_cpu_features.so": 4280,
-    "int8mm/libvoicebox_voxcpm15.so": 3597216,
-    "tasks.jar": 24610,
-    "provider-probe.onnx": 234,
     "assets/models.json": 4762,
     "assets/steps/11.f32": 41000,
     "assets/steps/12.f32": 45100,
@@ -63,11 +58,16 @@
     "assets/steps/7.f32": 24600,
     "assets/steps/8.f32": 28700,
     "assets/steps/9.f32": 32800,
-    "licenses/VoxCPM.cpp-LICENSE.txt": 11553,
-    "licenses/VoxCPM.cpp-NOTICE.txt": 514,
+    "bridge.json": 158,
+    "int8mm/libvoicebox_voxcpm15.so": 3597216,
+    "libvoicebox_voxcpm15.so": 3564688,
+    "libvox_cpu_features.so": 4280,
     "licenses/GGML-LICENSE.txt": 1099,
     "licenses/Khronos-OpenCL-LICENSE.txt": 11358,
     "licenses/ONNXRuntime-LICENSE.txt": 1094,
-    "bridge.json": 159
+    "licenses/VoxCPM.cpp-LICENSE.txt": 11553,
+    "licenses/VoxCPM.cpp-NOTICE.txt": 514,
+    "provider-probe.onnx": 234,
+    "tasks.jar": 25214
   }
 }

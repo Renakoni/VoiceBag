@@ -172,11 +172,10 @@ std::size_t text_budget(cosyvoice_context_t engine, cosyvoice_prompt_t prompt,
     return budget;
 }
 
-std::vector<std::string> split_text(cosyvoice_context_t engine, const std::string &text, std::size_t budget) {
-    std::unique_ptr<cosyvoice_tokenization_result, decltype(&cosyvoice_tokenization_result_free)> tokens(
-        cosyvoice_tokenization_result_create(), cosyvoice_tokenization_result_free);
+std::vector<std::string> split_text(cosyvoice_tokenizer_context_t tokenizer, const std::string &text,
+                                    std::size_t budget, cosyvoice_tokenization_result_t tokens) {
     const auto count = [&](const std::string &part) {
-        return cosyvoice_tokenize(cosyvoice_get_tokenizer(engine), part.c_str(), tokens.get(), true);
+        return cosyvoice_tokenize(tokenizer, part.c_str(), tokens, true);
     };
     if (!budget) throw std::runtime_error("CosyVoice reference leaves no room for synthesis");
     if (count(text) <= budget) return {text};
@@ -205,9 +204,15 @@ std::vector<std::string> split_text(cosyvoice_context_t engine, const std::strin
         self(self, fragment.substr(middle));
     };
     std::size_t cursor = 0;
+    std::size_t scanned = 0;
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
     for (const auto &fragment : cosyvoice_internal::split_into_fragments(text)) {
         // The upstream splitter trims fragments. Keep the original separators between them.
-        const auto end = text.find(fragment, cursor) + fragment.size();
+        const auto end = text.find(fragment, scanned) + fragment.size();
+        scanned = end;
+        const auto separator = text[end - 1];
+        if ((separator == '.' || separator == ',') && end > 1 && end < text.size() &&
+            digit(text[end - 2]) && digit(text[end])) continue;
         append(append, text.substr(cursor, end - cursor));
         cursor = end;
     }
@@ -300,10 +305,11 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
                 prompt_text.c_str(), prompt_text.size(), false));
         }
         const auto prompt = instructed ? instructed.get() : session.prompt.get();
-        const auto parts = split_text(engine, text, text_budget(engine, prompt, session.acoustic.get(),
-            speed, config.max_token_text_ratio));
         std::unique_ptr<cosyvoice_tokenization_result, decltype(&cosyvoice_tokenization_result_free)> ids(
             cosyvoice_tokenization_result_create(), cosyvoice_tokenization_result_free);
+        const auto tokenizer = cosyvoice_get_tokenizer(engine);
+        const auto parts = split_text(tokenizer, text, text_budget(engine, prompt, session.acoustic.get(),
+            speed, config.max_token_text_ratio), ids.get());
         for (const auto &part : parts) {
             const auto previous_samples = sink.samples;
             cosyvoice_llm_clear_accepted_tokens(engine);
@@ -320,7 +326,8 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
                     if (ok) ok = PcmSink::add(speech.data, speech.length, &sink);
                 }
             } else {
-                const auto count = cosyvoice_tokenize(cosyvoice_get_tokenizer(engine), part.c_str(), ids.get(), true);
+                const auto count = parts.size() == 1 ? cosyvoice_tokenization_result_get_n_tokens(ids.get())
+                    : cosyvoice_tokenize(tokenizer, part.c_str(), ids.get(), true);
                 if (!count) throw std::runtime_error("No text tokens");
                 const auto tokens = cosyvoice_tokenization_result_get_tokens(ids.get());
                 if (mode == "stream-gpu") {

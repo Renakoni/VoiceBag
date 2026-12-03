@@ -320,7 +320,7 @@ def main():
     args.ort_include = args.ort_include.resolve()
     name = f"voxcpm15-backend-v{RUNTIME_VERSION}-{ABI}.zip"
     manifest = {"id": "voxcpm15", "entry": "dev.renakoni.voicebox.model.voxcpm15.VoxEntry",
-                "code": "tasks.jar", "abi": ABI, "contract": 1, "minAppVersionCode": 16}
+                "code": "tasks.jar", "abi": ABI, "contract": 1, "minAppVersionCode": 18}
     checkout = args.source.parent / "ref/VoxCPM.cpp"
     with tempfile.TemporaryDirectory(dir=output) as directory:
         temp = Path(directory)
