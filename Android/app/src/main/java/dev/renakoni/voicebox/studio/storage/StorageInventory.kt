@@ -60,13 +60,16 @@ internal class StorageInventory(
     private val cache = app.cacheDir.canonicalFile
     private val codeCache = app.codeCacheDir.canonicalFile
     private val cosy = File(privateRoot, "cosyvoice")
+    private val omniDirs = safeChildren(File(privateRoot, "omnivoice"))
+    private val omniCatalog = if (omniDirs.isEmpty()) null else bridgeModelCatalog("omnivoice")
     private val modelNames = models.associate { it.ref to it.displayName }.toMutableMap()
     private val claimed = mutableSetOf<File>()
     private val items = mutableListOf<StorageItem>()
     private fun text(id: Int) = app.getString(id)
 
     fun scan(): StorageSnapshot {
-        rebuildableCache(external, cache, codeCache, cosy).forEach { (title, files) ->
+        val omniWeights = omniDirectories("weights")
+        rebuildableCache(external, cache, codeCache, cosy, omniReferenceFeatures(omniWeights)).forEach { (title, files) ->
             record(StorageGroup.CACHE, text(title), "", files, StorageAction.Files)
         }
         val modelCatalog = gptStorageCatalog(app)
@@ -86,6 +89,7 @@ internal class StorageInventory(
         }
         otherModels()
         cosyModels()
+        omniModels(omniWeights)
         val bridges = app.bridgePackages.packages
         for (archive in bridges) {
             val id = archive.spec.id
@@ -103,7 +107,7 @@ internal class StorageInventory(
         val mingBridge = app.bridgePackages.get("ming").active
         val sharedMing = if (mingBridge != null && !File(mingBridge.directory, "qnn").isDirectory) refs("ming") else emptySet()
         add(StorageGroup.SHARED, "Qualcomm QNN", listOf(File(filesRoot, "QualcommRuntime")),
-            text(R.string.storage_qnn), models = refs("voxcpm15") + refs("gptsovits") + refs("cosyvoice") + sharedMing)
+            text(R.string.storage_qnn), models = refs("voxcpm15") + refs("gptsovits") + refs("cosyvoice") + refs("omnivoice") + sharedMing)
         val recordings = File(filesRoot, "studio_references")
         voices.filterNot { it.builtIn }.groupBy { it.audioPath }.forEach { (path, users) ->
             val file = File(path)
@@ -212,13 +216,56 @@ internal class StorageInventory(
             if (vox in usable) StorageAction.Pack(vox, "basic") else StorageAction.NeedsBridge, refs(vox))
     }
 
+    private fun bridgeModelCatalog(id: String): JSONObject? {
+        val file = app.bridgePackages.get(id).active?.directory?.resolve("assets/models.json") ?: return null
+        if (MeasuredFile.read(file) == null) return null
+        return runCatching { JSONObject(file.readText()) }.getOrNull()
+    }
+
+    private fun omniPackName(part: String) = omniCatalog?.optJSONObject(part)?.optString("url")
+        ?.substringAfterLast('/')?.removeSuffix(".zip")?.takeIf { it.isNotEmpty() }
+
+    private fun omniDirectories(part: String): List<File> {
+        val current = omniPackName(part)
+        val versioned = Regex("omnivoice-$part-v[0-9]+")
+        return omniDirs.filter { (it.name == current || versioned.matches(it.name)) && attributes(it)?.isDirectory == true }
+    }
+
+    private fun omniReferenceFeatures(weights: List<File>): List<ReviewedFile> {
+        val current = omniPackName("weights")
+        val members = omniCatalog?.optJSONObject("weights")?.optJSONObject("files")
+        val featureName = Regex("[0-9a-f]{64}\\.bin")
+        return weights.flatMap { dir ->
+            val shipped = members.takeIf { dir.name == current }
+            // The published v1 layout is known even after the bridge is uninstalled.
+            if (shipped == null && dir.name != "omnivoice-weights-v1") return@flatMap emptyList()
+            safeChildren(File(dir, "voices")).filter { featureName.matches(it.name) && shipped?.has("voices/${it.name}") != true }
+                .mapNotNull(MeasuredFile::read).map(::ReviewedFile)
+        }
+    }
+
+    private fun omniModels(weights: List<File>) {
+        if (omniDirs.isEmpty()) return
+        val id = "omnivoice"
+        val model = ModelRef(id, "FP16", "default")
+        fun addPart(part: String, dirs: List<File>, group: StorageGroup, name: String, detail: String, action: StorageAction?) {
+            val current = omniPackName(part)
+            val (installed, older) = dirs.partition { current == null || it.name == current }
+            add(group, name, installed, detail,
+                if (current != null && id in usable && action != null) action else StorageAction.NeedsBridge, setOf(model))
+            add(group, app.getString(R.string.storage_other_versions, name), older, detail)
+        }
+        addPart("weights", weights, StorageGroup.MODELS, "OmniVoice", text(R.string.storage_official),
+            catalog.find { it.ref == model }?.let { StorageAction.Official(it) })
+        addPart("encoders", omniDirectories("encoders"), StorageGroup.SHARED, text(R.string.omnivoice_clone_encoders),
+            "OmniVoice", StorageAction.Pack(id, "encoders"))
+        add(StorageGroup.INSTALL, "OmniVoice", omniDirs.filter { it.name.startsWith(".resource-") }, text(R.string.storage_support))
+    }
+
     private fun cosyModels() {
         if (attributes(cosy)?.isDirectory != true) return
         val id = "cosyvoice"
-        val assets = app.bridgePackages.get(id).active?.directory?.resolve("assets/models.json")
-        val packs = assets?.takeIf { MeasuredFile.read(it) != null }?.let {
-            runCatching { JSONObject(it.readText()).getJSONObject("packs") }.getOrNull()
-        }
+        val packs = bridgeModelCatalog(id)?.optJSONObject("packs")
         // Without a bridge catalog the revision is unknown. Keep those files together for inspection.
         fun revisions(part: String): Pair<List<File>, List<File>> {
             val revision = packs?.optJSONObject(part)?.optString("revision")
