@@ -16,7 +16,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 RELEASES = "https://github.com/Renakoni/VoiceBag/releases/download"
-RUNTIME_VERSION = 5
+RUNTIME_VERSION = 6
 MODEL_VERSION = 1
 ABI = "arm64-v8a"
 

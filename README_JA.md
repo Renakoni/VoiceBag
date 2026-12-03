@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-655D57?style=flat-square" alt="ARM64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-6E665F?style=flat-square" alt="AGPL-3.0 ライセンス"></a>
   <br>
-  <img src="https://img.shields.io/badge/Runtime-ONNX%20Runtime%20%C2%B7%20ggml-4B6478?style=flat-square&amp;logo=onnx&amp;logoColor=white" alt="ONNX Runtime・ggml">
+  <img src="https://img.shields.io/badge/Runtime-ONNX%20Runtime%20%C2%B7%20ggml%20%C2%B7%20MNN-4B6478?style=flat-square&amp;logo=onnx&amp;logoColor=white" alt="ONNX Runtime・ggml・MNN">
   <img src="https://img.shields.io/badge/GPU-WebGPU%20%C2%B7%20Vulkan%20%C2%B7%20OpenCL-4D6D73?style=flat-square&amp;logo=webgpu&amp;logoColor=white" alt="WebGPU・Vulkan・OpenCL">
   <img src="https://img.shields.io/badge/NPU-Qualcomm%20QNN%20%C2%B7%20Hexagon-5C5675?style=flat-square&amp;logo=qualcomm&amp;logoColor=white" alt="Qualcomm QNN・Hexagon">
 </p>
@@ -52,28 +52,28 @@ Voicebox はプラグイン式の推論バックエンド設計を採用して�
 | [Ming-TTS 0.5B](https://github.com/inclusionAI/Ming-3.0-tts) | ✅ 対応済み | 93 種類の公式ボイス内蔵、1 音声でのクローン、感情・方言制御、読み上げ指示、ストリーミング再生 |
 | [Qwen3-TTS-0.6B](https://github.com/QwenLM/Qwen3-TTS) | ✅ 対応済み | 公式 `0.6B-Base` Q4_K_M 重み、10 言語対応、ゼロショットクローンと直接読み上げ、ストリーミング再生、`.safetensors` 重みの端末内変換 |
 | [VoxCPM 1.5](https://github.com/OpenBMB/VoxCPM) | ✅ 対応済み | 公式 `Q8_0` 重み、中国語・英語対応、ゼロショットクローンとデフォルトボイス、44.1 kHz 出力、ストリーミング再生、CFG・サンプリングステップ制御 |
-| [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | 🔧 推論実装済み | モバイル推論の動作を確認済み。アプリへの組み込みを準備中 |
+| [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | ✅ 対応済み | 公式 `0.5B` Q4 重み、9 言語対応、ゼロショットクローンと公式ボイス、読み上げ指示、ストリーミング再生 |
+| [OmniVoice](https://github.com/k2-fsa/OmniVoice) | ✅ 対応済み | 公式 `FP16` 重み、9 言語対応、ゼロショットクローン、声質属性・アクセント・方言指示、話速・長さ制御 |
 | [IndexTTS-2.5](https://github.com/index-tts/index-tts) | 🗺️ 対応予定 | 対応を計画中 |
 | [Fish Audio S1-mini](https://github.com/fishaudio/fish-speech) | 🗺️ 対応予定 | 対応を計画中 |
-| [OmniVoice](https://github.com/k2-fsa/OmniVoice) | 🗺️ 対応予定 | 対応を計画中 |
 
 ## 主な機能
 
 - **マルチモデルのオンデマンド拡張**：アプリ本体と推論バックエンドを分離し、必要なモデルのランタイムとデータだけをアプリ内で導入・検証・削除できるため、APK の肥大化を防げます。
-- **完全オフライン・ハードウェア加速**：モデルの準備後はネット接続もクラウド GPU も不要で、すべて端末内で完結します。GPU 加速（WebGPU / Vulkan / OpenCL）対応のモバイル端末を前提に設計しており、対応する Snapdragon 端末では Qualcomm QNN / Hexagon HTP による NPU ハイブリッド加速も利用できます。
-- **ゼロショットクローンと多彩な表現制御**：GPT-SoVITS では V2 Pro / V2 Pro Plus / V4 / V5 Turbo、クロスリンガル合成、コミュニティボイスの閲覧・導入に対応。Ming-TTS 0.5B では 93 種類の公式ボイスに加え、1 本の参照音声からのクローン、話速・音高・音量の調整、感情・方言の指定、自然言語による読み上げ指示、生成しながらのストリーミング再生が可能です。Qwen3-TTS-0.6B では 10 言語対応、ゼロショットクローンと参照なし直接読み上げ、ストリーミング再生、Talker / Subtalker サンプリング設定に対応しています。さらに VoxCPM 1.5 では中国語・英語の 44.1 kHz 合成、ゼロショットクローンと内蔵デフォルトボイス、ストリーミング再生に対応しています。
+- **完全オフライン・ハードウェア加速**：モデルの準備後はネット接続もクラウド GPU も不要で、すべて端末内で完結します。GPU 加速（WebGPU / Vulkan / OpenCL / QNN GPU）対応のモバイル端末を前提に設計しており、対応する Snapdragon 端末では Qualcomm QNN / Hexagon HTP による NPU ハイブリッド加速も利用できます。
+- **ゼロショットクローンと多彩な表現制御**：GPT-SoVITS では V2 Pro / V2 Pro Plus / V4 / V5 Turbo、クロスリンガル合成、コミュニティボイスの閲覧・導入に対応。Ming-TTS 0.5B では 93 種類の公式ボイスに加え、1 本の参照音声からのクローン、話速・音高・音量の調整、感情・方言の指定、自然言語による読み上げ指示、生成しながらのストリーミング再生が可能です。Qwen3-TTS-0.6B では 10 言語対応、ゼロショットクローンと参照なし直接読み上げ、ストリーミング再生、Talker / Subtalker サンプリング設定に対応しています。VoxCPM 1.5 は中国語・英語の 44.1 kHz 合成、ゼロショットクローンと内蔵デフォルトボイス、ストリーミング再生に対応し、CosyVoice3-0.5B は 9 言語対応、ゼロショットクローン、読み上げ指示、ストリーミング再生を、OmniVoice は 9 言語対応、ゼロショットクローン、声質属性・アクセント・方言指示を備えています。
 - **QQ ネイティブボイスメッセージ送信**：生成した音声を添付ファイルではなく、タップしてそのまま再生できる QQ の正規ボイスメッセージとして送信できます。[QQ 送信デモを見る](https://github.com/Renakoni/Voicebox/blob/main/.github/assets/demo-qq.mp4)
 - **ローカル HTTP API**：軽量な `127.0.0.1` HTTP サーバーを内蔵。朗読アプリや Tasker などの外部クライアントから呼び出せるほか、ADB ポート転送を使えば PC からも利用できます。
 - **アプリ内アップデート検証**：GitHub の最新リリースをアプリ内から確認でき、ダウンロード後はファイルサイズ・SHA-256・パッケージ名とバージョンを自動で検証します。
 
 ## 使い方
 
-[Releases](https://github.com/Renakoni/Voicebox/releases/latest) から **Voicebox 1.2.5** をダウンロードします（Android 11 以降の ARM64 端末が必要です。Qwen3-TTS-0.6B の利用には Android 12 以降と Vulkan 1.2 / 16-bit ストレージバッファ対応 GPU が、VoxCPM 1.5 には Android 12 以降が必要です）。
+[Releases](https://github.com/Renakoni/Voicebox/releases/latest) から **Voicebox 1.2.5** をダウンロードします（Android 11 以降の ARM64 端末が必要です。Qwen3-TTS-0.6B の利用には Android 12 以降と Vulkan 1.2 / 16-bit ストレージバッファ対応 GPU が、VoxCPM 1.5・CosyVoice3-0.5B・OmniVoice には Android 12 以降が必要で、OmniVoice は Snapdragon QNN GPU が必要です）。
 
 > [!WARNING]
 > 1.2.0 以降のバージョンは、1.2.0 より前の旧バージョンへの上書きインストールができません。旧バージョンをお使いの場合は、一度アンインストールしてから導入してください（1.2.0 以降からはそのまま更新可能です）。
 
-1. **モデルを導入**：アプリ内の **Models** 画面から、使いたい **GPT-SoVITS**・**Ming-TTS 0.5B**・**Qwen3-TTS-0.6B**・**VoxCPM 1.5** をインストールします。
+1. **モデルを導入**：アプリ内の **Models** 画面から、使いたい **GPT-SoVITS**・**Ming-TTS 0.5B**・**Qwen3-TTS-0.6B**・**VoxCPM 1.5**・**CosyVoice3-0.5B**・**OmniVoice** をインストールします。
 2. **ボイスを準備**：**Voices** 画面で公式ボイスを選ぶか、コミュニティボイスを閲覧・導入し（GPT-SoVITS 共通リソースの導入後に利用可能）、あるいは参照音声の録音・読み込みと原稿テキストの入力で声をクローンします。GPT-SoVITS では `.ckpt`・`.pth` 重みを、Qwen3-TTS-0.6B では `.safetensors` と `config.json` を直接インポートできます。
 3. **音声を生成・出力**：**Create** 画面でボイスと各種設定を選び、テキストを入力して生成します。完成した音声は再生、保存、共有、QQ への送信が可能です。
 
@@ -106,10 +106,14 @@ Voicebox はプラグイン式の推論バックエンド設計を採用して�
 | Qwen3-TTS-0.6B | GPU + NPU | 0.991 | 0.707 | 100.00% / 100.00% |
 | VoxCPM 1.5 | GPU | 0.861 | 0.865 | 100.00% / 100.00% |
 | VoxCPM 1.5 | GPU + NPU | 0.504 | 0.462 | 100.00% / 100.00% |
+| CosyVoice3-0.5B | GPU | 0.730 | 0.610 | 100.00% / 100.00% |
+| CosyVoice3-0.5B | GPU + NPU | 0.868 | 0.650 | 100.00% / 100.00% |
+| OmniVoice | GPU | 2.917 | 3.436 | 100.00% / 100.00% |
+| OmniVoice | GPU + NPU | 0.879 | 1.019 | 100.00% / 100.00% |
 
 - **RTF（Real-Time Factor）**：推論時間 ÷ 音声の長さ。`1.0` 未満であれば実時間の再生スピードより速く生成できています。
-- **ASR 一致率**：オフラインの SenseVoice で文字起こしし、句読点を除いた `(1 − 文字単位の編集距離 ÷ 入力文字数) × 100%` で算出。GPT-SoVITS V4、Ming-TTS 0.5B、Qwen3-TTS-0.6B、VoxCPM 1.5 は短文 / 長文の順に記載しています。
-- **実行パス**：GPU パスは CPU + WebGPU（GPT-SoVITS / Ming-TTS）、CPU + Vulkan（Qwen3-TTS）、または CPU + OpenCL（VoxCPM 1.5）の協調動作、GPU + NPU パスは Qualcomm QNN または Hexagon HTP による NPU ハイブリッド加速を併用します。
+- **ASR 一致率**：オフラインの SenseVoice で文字起こしし、句読点を除いた `(1 − 文字単位の編集距離 ÷ 入力文字数) × 100%` で算出。2 つの値が並ぶ項目は短文 / 長文の順に記載しています。
+- **実行パス**：GPU パスは CPU + WebGPU（GPT-SoVITS / Ming-TTS）、CPU + Vulkan（Qwen3-TTS）、CPU + OpenCL（VoxCPM 1.5 / CosyVoice3-0.5B）、または CPU + QNN GPU（OmniVoice）の協調動作、GPU + NPU パスは Qualcomm QNN または Hexagon HTP による NPU ハイブリッド加速を併用します。
 
 <details>
 <summary><strong>GPT-SoVITS 詳細ベンチマーク</strong></summary>
@@ -202,6 +206,42 @@ Voicebox 1.2.4 統合テスト版・VoxCPM 1.5 ランタイム v7・公式 `Q8_0
 
 </details>
 
+<details>
+<summary><strong>CosyVoice3-0.5B 詳細ベンチマーク</strong></summary>
+
+Voicebox 1.2.6（バージョンコード 18）・CosyVoice3 ランタイム v7・公開 `0.5B Q4` 重み（`seed 1986`、Top-K `25`、Top-P `0.8`、話速 `1.0`）を使用し、フォアグラウンド・画面点灯状態でウォームアップ後、共通の中国語参照音声（4.325 秒）と原稿から全文声質クローンを実施し、24 kHz・モノラル・float32 WAV で出力しました。
+
+| 実行パス | テキスト | 音声長（秒） | リクエスト総時間（秒） | コア推論時間（秒） | 初回 PCM（秒） | 推論 RTF | ASR 一致率 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| GPU（`CPU + Adreno OpenCL`） | 短文 | 4.08 ± 0.00 | 3.05 ± 0.02 | 2.98 ± 0.02 | 2.98 ± 0.02 | 0.730 ± 0.004 | 100.00% |
+| GPU（`CPU + Adreno OpenCL`） | 長文 | 21.92 ± 0.00 | 13.50 ± 0.12 | 13.38 ± 0.13 | 7.37 ± 0.11 | 0.610 ± 0.006 | 100.00% |
+| GPU + NPU（`CPU + Adreno OpenCL + HTP`） | 短文 | 4.08 ± 0.00 | 3.62 ± 0.03 | 3.54 ± 0.03 | 3.55 ± 0.03 | 0.868 ± 0.007 | 100.00% |
+| GPU + NPU（`CPU + Adreno OpenCL + HTP`） | 長文 | 21.92 ± 0.00 | 14.36 ± 0.13 | 14.24 ± 0.13 | 7.58 ± 0.07 | 0.650 ± 0.006 | 100.00% |
+
+- **バックエンドと HTP の比較**：GPU パスでは Adreno OpenCL（MNN）で Flow を、`cosyvoice.cpp` / `ggml` で LLM を実行し、すでに実時間を大きく上回る速度（短文 `0.730` / 長文 `0.610`）を実現しています。HiFT デコーダの一部を Hexagon HTP にオフロードすると平均推論 RTF が短文で **+19.0%**、長文で **+6.5%** 変化するため、Xiaomi 14 では純粋な GPU パスの方が高速です。
+- **ウォームアップと計測**：初回 GPU 長文のウォームアップには OpenCL 形状キャッシュ生成のため `44.27` 秒を要しました（本計測から除外。GPU 群は 10 件完了後に中断し、再ウォームアップ後に補完）。初回 PCM はブリッジのリクエスト処理開始から計測し、ウォーム準備時間を含みます。
+- **文字起こし・波形・温度検証**：全 40 件でオフライン SenseVoice の文字編集距離合計は `0 / 2120`（一致率 `100.00%`）、最大絶対振幅は `0.5369`・クリッピング `0` 件（`≥ 1.0`）、Android サーマル状態は終始 `0`、本体温度は `33.35–36.71 °C`（GPU）および `34.71–37.65 °C`（GPU + NPU）でした。
+
+</details>
+
+<details>
+<summary><strong>OmniVoice 詳細ベンチマーク</strong></summary>
+
+Voicebox 1.2.6（`faa7c0f`）・OmniVoice ランタイム v6・公式 `FP16` 重みおよびクローンエンコーダ v1・共通 QNN/ORT v1（`32` ステップ、話速 `1.0×`、ガイダンス係数 `2.0`、位置温度 `5.0`、`seed 42`、後処理オン、自動長さ）を使用し、ローカル API 経由で共通の中国語参照音声（4.325 秒）と原稿によるゼロショットクローンを実施し、24 kHz・モノラル・16-bit PCM WAV で出力しました。
+
+| 実行パス | テキスト | 音声長（秒） | リクエスト時間（秒） | 推論時間（秒） | 推論 RTF | ASR 一致率 |
+|---|---|---:|---:|---:|---:|---:|
+| GPU（`CPU + QNN GPU`） | 短文 | 3.880 ± 0.000 | 11.334 ± 0.332 | 11.316 ± 0.331 | 2.917 ± 0.085 | 100.00% |
+| GPU（`CPU + QNN GPU`） | 長文 | 20.000 ± 0.000 | 68.747 ± 1.070 | 68.729 ± 1.070 | 3.436 ± 0.053 | 100.00% |
+| GPU + NPU（`CPU + QNN GPU + HTP`） | 短文 | 3.880 ± 0.000 | 3.427 ± 0.006 | 3.412 ± 0.006 | 0.879 ± 0.002 | 100.00% |
+| GPU + NPU（`CPU + QNN GPU + HTP`） | 長文 | 20.000 ± 0.000 | 20.401 ± 0.086 | 20.386 ± 0.088 | 1.019 ± 0.004 | 100.00% |
+
+- **NPU 加速の効果**：Hexagon HTP を有効化すると、短文が **3.32 倍**（`2.917 → 0.879`、リアルタイム超え）、1 リクエスト全文の長文（`b384` グラフ・内部 6 分割）が **3.37 倍**（`3.436 → 1.019`、ほぼリアルタイム）高速化しました。
+- **計測の内訳**：推論 RTF はアプリ報告値を使用し、推論時間は `RTF × 実際の WAV 長`、リクエスト時間はアプリ報告の `generationDurationMs` です。
+- **文字起こし・波形・温度検証**：全 40 件の本計測でオフライン SenseVoice の文字編集距離はすべて `0`（一致率 `100.00%`）・クリッピング `0` 件、各計測前後の Android サーマル状態はすべて `0` でした（`htp-long-06` の 1 回のみサーマル状態 3 のため除外し冷却後に再計測）。リクエスト前バッテリー温度は `38 °C` 未満、本体温度は `37.6–43.7 °C`（GPU）および `33.8–45.7 °C`（GPU + NPU）でした。
+
+</details>
+
 ## ソースからビルド
 
 JDK 21、Android SDK 37（NDK・CMake を含む）、Python 3.12 以降が必要です。
@@ -222,7 +262,7 @@ cd Voicebox/Android
 
 以下のオープンソースプロジェクトと開発者の皆様に感謝します。
 
-- モデル・推論基盤：[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)、[Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts)、[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)、[VoxCPM](https://github.com/OpenBMB/VoxCPM)、[VoxCPM.cpp](https://github.com/bluryar/VoxCPM.cpp)、[ggml](https://github.com/ggml-org/ggml)、[Genie-TTS](https://github.com/High-Logic/Genie-TTS)、[RinStel Android](https://github.com/RinStel/Genie-TTS-Android)、[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)
+- モデル・推論基盤：[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)、[Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts)、[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)、[VoxCPM](https://github.com/OpenBMB/VoxCPM)、[VoxCPM.cpp](https://github.com/bluryar/VoxCPM.cpp)、[CosyVoice](https://github.com/FunAudioLLM/CosyVoice)、[cosyvoice.cpp](https://github.com/Lourdle/cosyvoice.cpp)、[OmniVoice](https://github.com/k2-fsa/OmniVoice)、[ggml](https://github.com/ggml-org/ggml)、[MNN](https://github.com/alibaba/MNN)、[Genie-TTS](https://github.com/High-Logic/Genie-TTS)、[RinStel Android](https://github.com/RinStel/Genie-TTS-Android)、[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)
 - UI・コンポーネント参考：[Microsoft Fluent UI Android](https://github.com/microsoft/fluentui-android)、[NextVol](licenses/NextVol-Apache-2.0.txt)
 - デモ動画のロキシーの声には、[Shinowing](https://github.com/Shinowing) 氏による [Shinowing_AI_model](https://github.com/Shinowing/Shinowing_AI_model) を使用しました。モデルの公開に感謝します。
 

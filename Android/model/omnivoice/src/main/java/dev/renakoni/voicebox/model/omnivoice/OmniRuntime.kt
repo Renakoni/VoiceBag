@@ -10,7 +10,6 @@ import dev.renakoni.voicebox.core.OutputStorage
 import dev.renakoni.voicebox.core.WavFileWriter
 import dev.renakoni.voicebox.core.i18n.UiText
 import java.io.File
-import java.util.Locale
 import java.util.UUID
 
 internal class OmniRuntime(private val context: Context, private val directory: File, private val work: File,
@@ -55,14 +54,15 @@ internal class OmniRuntime(private val context: Context, private val directory: 
             throw BackendFailure("OMNIVOICE_INVALID_REQUEST", error.message.orEmpty())
         }
         val language = request.language.takeUnless { it.isBlank() || it == "auto" } ?: "None"
-        fun generateWith(accelerator: OmniHtp?): FloatArray =
-            synth.sentence(request.synthesisText, language, 42, options, accelerator) {
-                request.context.checkCancelled()
+        fun generateWith(accelerator: OmniHtp?): Synth.Output =
+            synth.synthesize(request.synthesisText, language, 42, options, accelerator, request.context::checkCancelled) { part, count ->
                 runtimeLabel = if (accelerator != null) "CPU + GPU + HTP" else backend.label
                 callbacks.onStage(GenerationStage.RUNNING_INFERENCE,
-                    UiText("prototype_stage_running_inference").resolve(context.resources))
+                    UiText("prototype_stage_running_inference").resolve(context.resources),
+                    progressPercent = (part * 100 / count).takeIf { count > 1 },
+                    progressLabel = if (count > 1) "${part + 1}/$count" else null)
             }
-        val samples = try {
+        val result = try {
             val accelerator = htp.takeUnless { htpFailed }
             try {
                 generateWith(accelerator)
@@ -74,25 +74,26 @@ internal class OmniRuntime(private val context: Context, private val directory: 
             }
         } catch (error: Synth.GpuFailure) {
             throw BackendFailure("OMNIVOICE_GPU_UNAVAILABLE", error.message.orEmpty())
-        } catch (error: Synth.CapacityException) {
+        } catch (_: Synth.SplitFailure) {
             val message = try {
-                UiText("omnivoice_duration_capacity", error.maxSeconds).resolve(context.resources)
+                UiText("omnivoice_split_failed").resolve(context.resources)
             } catch (_: Resources.NotFoundException) {
-                String.format(Locale.ROOT, "Shorten the text or reference. Current target duration limit: %.2f seconds.", error.maxSeconds)
+                "OmniVoice could not split this text. Shorten the text or reference audio, or adjust the target duration."
             }
             throw BackendFailure("OMNIVOICE_INVALID_REQUEST", message)
         } catch (error: IllegalArgumentException) {
             throw BackendFailure("OMNIVOICE_INVALID_REQUEST", error.message.orEmpty())
         }
-        val pcm = Synth.pcm(samples)
         val seconds = (SystemClock.elapsedRealtimeNanos() - start) / 1e9
         request.context.checkCancelled()
         val output = File(OutputStorage(requireNotNull(context.getExternalFilesDir(null))).outputRoot(),
             "omnivoice-${UUID.randomUUID()}.wav")
-        Synth.wav(output, pcm)
+        Synth.wav(output, result.pcm)
+        val samples = result.pcm.size / 2
         val route = if (runtimeLabel == backend.label) "gpu" else "htp"
-        Log.i("OmniVoiceWorker", "route=$route clone=true steps=${options.steps} samples=${samples.size} seconds=$seconds")
-        return GeneratedAudioFile(output, samples.size, 24000, seconds)
+        Log.i("OmniVoiceWorker", "route=$route clone=true steps=${options.steps} samples=$samples seconds=$seconds " +
+            "bucket=${result.bucket} parts=${result.parts}")
+        return GeneratedAudioFile(output, samples, 24000, seconds)
     }
 
     override fun trimMemory() = close()

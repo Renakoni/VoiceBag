@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-655D57?style=flat-square" alt="ARM64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-6E665F?style=flat-square" alt="AGPL-3.0 License"></a>
   <br>
-  <img src="https://img.shields.io/badge/Runtime-ONNX%20Runtime%20%C2%B7%20ggml-4B6478?style=flat-square&amp;logo=onnx&amp;logoColor=white" alt="ONNX Runtime and ggml">
+  <img src="https://img.shields.io/badge/Runtime-ONNX%20Runtime%20%C2%B7%20ggml%20%C2%B7%20MNN-4B6478?style=flat-square&amp;logo=onnx&amp;logoColor=white" alt="ONNX Runtime, ggml, and MNN">
   <img src="https://img.shields.io/badge/GPU-WebGPU%20%C2%B7%20Vulkan%20%C2%B7%20OpenCL-4D6D73?style=flat-square&amp;logo=webgpu&amp;logoColor=white" alt="WebGPU, Vulkan, and OpenCL">
   <img src="https://img.shields.io/badge/NPU-Qualcomm%20QNN%20%C2%B7%20Hexagon-5C5675?style=flat-square&amp;logo=qualcomm&amp;logoColor=white" alt="Qualcomm QNN and Hexagon">
 </p>
@@ -52,28 +52,28 @@ Voicebox uses a modular backend architecture. Each model runtime and resource pa
 | [Ming-TTS 0.5B](https://github.com/inclusionAI/Ming-3.0-tts) | ✅ Supported | 93 built-in official voices, single-clip cloning, emotion and dialect controls, reading instructions, and streaming playback |
 | [Qwen3-TTS-0.6B](https://github.com/QwenLM/Qwen3-TTS) | ✅ Supported | Official `0.6B-Base` Q4_K_M weights, 10 languages, zero-shot cloning and direct speech, streaming playback, and on-device `.safetensors` conversion |
 | [VoxCPM 1.5](https://github.com/OpenBMB/VoxCPM) | ✅ Supported | Official `Q8_0` weights, Chinese and English, zero-shot cloning and default voice, 44.1 kHz output, streaming playback, and CFG / sampling-step controls |
-| [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | 🔧 Inference Ready | Mobile inference verified; app integration pending |
+| [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | ✅ Supported | Official `0.5B` Q4 weights, 9 languages, zero-shot cloning and official voice, reading instructions, and streaming playback |
+| [OmniVoice](https://github.com/k2-fsa/OmniVoice) | ✅ Supported | Official `FP16` weights, 9 languages, zero-shot cloning, voice-attribute / accent / dialect instructions, and speed / duration controls |
 | [IndexTTS-2.5](https://github.com/index-tts/index-tts) | 🗺️ Planned | Planned for mobile support |
 | [Fish Audio S1-mini](https://github.com/fishaudio/fish-speech) | 🗺️ Planned | Planned for mobile support |
-| [OmniVoice](https://github.com/k2-fsa/OmniVoice) | 🗺️ Planned | Planned for mobile support |
 
 ## Features
 
 - **On-demand model packs**: The app and inference backends are decoupled. Download, verify, or uninstall individual model runtimes and packs on demand inside the app without bloating the APK.
-- **Offline inference with hardware acceleration**: Everything runs locally once models are ready, with no network calls or cloud GPUs. Built for GPU-accelerated mobile devices (WebGPU / Vulkan / OpenCL), with additional Qualcomm NPU hybrid acceleration (QNN / Hexagon HTP) on compatible Snapdragon phones.
-- **Zero-shot cloning and expressive controls**: GPT-SoVITS supports V2 Pro, V2 Pro Plus, V4, and V5 Turbo, cross-lingual voice transfer, and community voice browsing; Ming-TTS 0.5B includes 93 official voices, single-clip cloning, speed/pitch/volume controls, emotions, dialects, natural-language reading instructions, and real-time streaming playback; Qwen3-TTS-0.6B adds 10-language synthesis, zero-shot cloning and reference-free speech, streaming playback, and Talker/Subtalker sampling controls; VoxCPM 1.5 delivers 44.1 kHz Chinese/English synthesis with zero-shot cloning, a built-in default voice, and streaming playback.
+- **Offline inference with hardware acceleration**: Everything runs locally once models are ready, with no network calls or cloud GPUs. Built for GPU-accelerated mobile devices (WebGPU / Vulkan / OpenCL / QNN GPU), with additional Qualcomm NPU hybrid acceleration (QNN / Hexagon HTP) on compatible Snapdragon phones.
+- **Zero-shot cloning and expressive controls**: GPT-SoVITS supports V2 Pro, V2 Pro Plus, V4, and V5 Turbo, cross-lingual voice transfer, and community voice browsing; Ming-TTS 0.5B includes 93 official voices, single-clip cloning, speed/pitch/volume controls, emotions, dialects, natural-language reading instructions, and real-time streaming playback; Qwen3-TTS-0.6B adds 10-language synthesis, zero-shot cloning and reference-free speech, streaming playback, and Talker/Subtalker sampling controls; VoxCPM 1.5 delivers 44.1 kHz Chinese/English synthesis with zero-shot cloning, a built-in default voice, and streaming playback; CosyVoice3-0.5B adds 9-language synthesis, zero-shot cloning, reading instructions, and streaming playback; OmniVoice adds 9-language synthesis, zero-shot cloning, and voice-attribute, accent, and dialect instructions.
 - **Native QQ voice messages**: Send generated audio directly as native, tap-to-play QQ voice messages rather than audio attachments. [Watch QQ demo](https://github.com/Renakoni/Voicebox/blob/main/.github/assets/demo-qq.mp4)
 - **Local HTTP API**: Lightweight `127.0.0.1` server for audiobook readers, Tasker, or other clients, with desktop access supported via ADB port forwarding.
 - **Verified in-app updates**: Check GitHub for new releases inside the app, with automatic verification of file size, SHA-256, package name, and version.
 
 ## Getting Started
 
-Download **Voicebox 1.2.5** from [Releases](https://github.com/Renakoni/Voicebox/releases/latest) (requires an ARM64 device running Android 11 or later; Qwen3-TTS-0.6B requires Android 12+ and Vulkan 1.2 with 16-bit storage buffers, and VoxCPM 1.5 requires Android 12+).
+Download **Voicebox 1.2.5** from [Releases](https://github.com/Renakoni/Voicebox/releases/latest) (requires an ARM64 device running Android 11 or later; Qwen3-TTS-0.6B requires Android 12+ and Vulkan 1.2 with 16-bit storage buffers; VoxCPM 1.5, CosyVoice3-0.5B, and OmniVoice require Android 12+, with OmniVoice requiring Snapdragon QNN GPU).
 
 > [!WARNING]
 > Versions 1.2.0 and later cannot be installed over releases prior to 1.2.0. If you are upgrading from an older pre-1.2.0 build, uninstall it first (1.2.0+ releases update in place).
 
-1. **Install models**: Open **Models** and install **GPT-SoVITS**, **Ming-TTS 0.5B**, **Qwen3-TTS-0.6B**, or **VoxCPM 1.5** as needed.
+1. **Install models**: Open **Models** and install **GPT-SoVITS**, **Ming-TTS 0.5B**, **Qwen3-TTS-0.6B**, **VoxCPM 1.5**, **CosyVoice3-0.5B**, or **OmniVoice** as needed.
 2. **Set up voices**: Open **Voices** to pick an official voice, browse community voices (available after installing GPT-SoVITS common resources), or record/import a reference clip with its transcript to clone a voice. You can also import local `.ckpt` / `.pth` weights for GPT-SoVITS, or `.safetensors` + `config.json` checkpoints for Qwen3-TTS-0.6B.
 3. **Create and export**: Open **Create**, pick a voice and adjust your settings, enter text, and generate. Play, save, share, or send the result to QQ.
 
@@ -106,10 +106,14 @@ All mobile benchmarks were measured on a **Xiaomi 14 (Snapdragon 8 Gen 3, 16 GB 
 | Qwen3-TTS-0.6B | GPU + NPU | 0.991 | 0.707 | 100.00% / 100.00% |
 | VoxCPM 1.5 | GPU | 0.861 | 0.865 | 100.00% / 100.00% |
 | VoxCPM 1.5 | GPU + NPU | 0.504 | 0.462 | 100.00% / 100.00% |
+| CosyVoice3-0.5B | GPU | 0.730 | 0.610 | 100.00% / 100.00% |
+| CosyVoice3-0.5B | GPU + NPU | 0.868 | 0.650 | 100.00% / 100.00% |
+| OmniVoice | GPU | 2.917 | 3.436 | 100.00% / 100.00% |
+| OmniVoice | GPU + NPU | 0.879 | 1.019 | 100.00% / 100.00% |
 
 - **RTF (Real-Time Factor)**: Inference time ÷ audio duration. Values below `1.0` run faster than real-time playback.
-- **ASR agreement**: Transcribed offline with SenseVoice and scored after stripping punctuation as `(1 − character edit distance ÷ reference length) × 100%`. For GPT-SoVITS V4, Ming-TTS 0.5B, Qwen3-TTS-0.6B, and VoxCPM 1.5, values show short / long results respectively.
-- **Execution paths**: GPU runs on CPU + WebGPU (GPT-SoVITS / Ming-TTS), CPU + Vulkan (Qwen3-TTS), or CPU + OpenCL (VoxCPM 1.5); GPU + NPU adds Qualcomm QNN or Hexagon HTP heterogeneous acceleration.
+- **ASR agreement**: Transcribed offline with SenseVoice and scored after stripping punctuation as `(1 − character edit distance ÷ reference length) × 100%`. Where two percentages are shown, values correspond to short / long results respectively.
+- **Execution paths**: GPU runs on CPU + WebGPU (GPT-SoVITS / Ming-TTS), CPU + Vulkan (Qwen3-TTS), CPU + OpenCL (VoxCPM 1.5 / CosyVoice3-0.5B), or CPU + QNN GPU (OmniVoice); GPU + NPU adds Qualcomm QNN or Hexagon HTP heterogeneous acceleration.
 
 <details>
 <summary><strong>GPT-SoVITS detailed benchmarks</strong></summary>
@@ -202,6 +206,42 @@ Measured on Voicebox 1.2.4 (integration build) with VoxCPM 1.5 runtime v7 and `Q
 
 </details>
 
+<details>
+<summary><strong>CosyVoice3-0.5B detailed benchmarks</strong></summary>
+
+Measured on Voicebox 1.2.6 (versionCode 18) with CosyVoice3 runtime v7 and published `0.5B Q4` weights (`seed 1986`, Top-K `25`, Top-P `0.8`, speed `1.0`), performing foreground whole-utterance voice cloning with the same 4.325 s Chinese reference clip and transcript, outputting 24 kHz mono float32 WAV.
+
+| Execution Path | Passage | Audio Length (s) | End-to-End Time (s) | Core Inference (s) | First PCM (s) | Inference RTF | ASR Agreement |
+|---|---|---:|---:|---:|---:|---:|---:|
+| GPU (`CPU + Adreno OpenCL`) | Short | 4.08 ± 0.00 | 3.05 ± 0.02 | 2.98 ± 0.02 | 2.98 ± 0.02 | 0.730 ± 0.004 | 100.00% |
+| GPU (`CPU + Adreno OpenCL`) | Long | 21.92 ± 0.00 | 13.50 ± 0.12 | 13.38 ± 0.13 | 7.37 ± 0.11 | 0.610 ± 0.006 | 100.00% |
+| GPU + NPU (`CPU + Adreno OpenCL + HTP`) | Short | 4.08 ± 0.00 | 3.62 ± 0.03 | 3.54 ± 0.03 | 3.55 ± 0.03 | 0.868 ± 0.007 | 100.00% |
+| GPU + NPU (`CPU + Adreno OpenCL + HTP`) | Long | 21.92 ± 0.00 | 14.36 ± 0.13 | 14.24 ± 0.13 | 7.58 ± 0.07 | 0.650 ± 0.006 | 100.00% |
+
+- **Backend and HTP comparison**: The GPU path runs Flow on Adreno OpenCL (MNN) and LLM via `cosyvoice.cpp` / `ggml`, already well faster than real time (`0.730` short / `0.610` long). Offloading part of the HiFT decoder to Hexagon HTP changes mean inference RTF by **+19.0%** on short sentences and **+6.5%** on long passages, making pure GPU faster on Xiaomi 14.
+- **Warmup and timing**: Initial GPU long-passage warmup took `44.27 s` to build OpenCL shape caches (excluded from formal stats; after an interruption at 10 GPU samples, the run resumed with fresh warmup). First PCM is measured from bridge request start, including warm setup.
+- **Transcription, waveform, and thermals**: Across all 40 formal clips, SenseVoice total edit distance was `0 / 2120` (`100.00%` agreement), peak amplitude stayed at `0.5369` with `0` clipped samples (`≥ 1.0`), Android thermal status stayed `0`, and skin temperature remained `33.35–36.71 °C` (GPU) and `34.71–37.65 °C` (GPU + NPU).
+
+</details>
+
+<details>
+<summary><strong>OmniVoice detailed benchmarks</strong></summary>
+
+Measured on Voicebox 1.2.6 (`faa7c0f`) with OmniVoice runtime v6, official `FP16` weights and clone encoders v1, and shared QNN/ORT v1 (`32` steps, speed `1.0×`, guidance `2.0`, position temperature `5.0`, `seed 42`, post-processing on, auto duration), performing Chinese zero-shot voice cloning via the local API with the same 4.325 s reference clip and transcript, outputting 24 kHz mono 16-bit PCM WAV.
+
+| Execution Path | Passage | Audio Length (s) | Request Time (s) | Inference Time (s) | Inference RTF | ASR Agreement |
+|---|---|---:|---:|---:|---:|---:|
+| GPU (`CPU + QNN GPU`) | Short | 3.880 ± 0.000 | 11.334 ± 0.332 | 11.316 ± 0.331 | 2.917 ± 0.085 | 100.00% |
+| GPU (`CPU + QNN GPU`) | Long | 20.000 ± 0.000 | 68.747 ± 1.070 | 68.729 ± 1.070 | 3.436 ± 0.053 | 100.00% |
+| GPU + NPU (`CPU + QNN GPU + HTP`) | Short | 3.880 ± 0.000 | 3.427 ± 0.006 | 3.412 ± 0.006 | 0.879 ± 0.002 | 100.00% |
+| GPU + NPU (`CPU + QNN GPU + HTP`) | Long | 20.000 ± 0.000 | 20.401 ± 0.086 | 20.386 ± 0.088 | 1.019 ± 0.004 | 100.00% |
+
+- **NPU speedup**: Enabling Hexagon HTP accelerates short sentences by **3.32×** (`2.917 → 0.879`, faster than real time) and full single-request long passages (6 internal segments on graph `b384`) by **3.37×** (`3.436 → 1.019`, near real time).
+- **Timing definitions**: Inference RTF uses the app-reported value, inference time is computed as `RTF × WAV duration`, and request time is app-reported `generationDurationMs`.
+- **Transcription, waveform, and thermals**: All 40 formal clips achieved `0` SenseVoice edit distance (`100.00%` agreement) and `0` clipped samples, with Android thermal status `0` before and after every formal run (1 attempt, `htp-long-06`, reached thermal status 3 and was re-run after cooling). Pre-request battery temperature stayed below `38 °C`, and skin temperature ranged `37.6–43.7 °C` (GPU) and `33.8–45.7 °C` (GPU + NPU).
+
+</details>
+
 ## Building from Source
 
 Requires JDK 21, Android SDK 37 (with NDK and CMake), and Python 3.12+.
@@ -222,7 +262,7 @@ cd Voicebox/Android
 
 Special thanks to the open-source projects and authors behind Voicebox:
 
-- Models and inference: [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS), [Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts), [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), [VoxCPM](https://github.com/OpenBMB/VoxCPM), [VoxCPM.cpp](https://github.com/bluryar/VoxCPM.cpp), [ggml](https://github.com/ggml-org/ggml), [Genie-TTS](https://github.com/High-Logic/Genie-TTS), [RinStel Android](https://github.com/RinStel/Genie-TTS-Android), and [gsv.cpp](https://github.com/KakaruHayate/gsv.cpp).
+- Models and inference: [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS), [Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts), [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), [VoxCPM](https://github.com/OpenBMB/VoxCPM), [VoxCPM.cpp](https://github.com/bluryar/VoxCPM.cpp), [CosyVoice](https://github.com/FunAudioLLM/CosyVoice), [cosyvoice.cpp](https://github.com/Lourdle/cosyvoice.cpp), [OmniVoice](https://github.com/k2-fsa/OmniVoice), [ggml](https://github.com/ggml-org/ggml), [MNN](https://github.com/alibaba/MNN), [Genie-TTS](https://github.com/High-Logic/Genie-TTS), [RinStel Android](https://github.com/RinStel/Genie-TTS-Android), and [gsv.cpp](https://github.com/KakaruHayate/gsv.cpp).
 - UI and component references: [Microsoft Fluent UI Android](https://github.com/microsoft/fluentui-android) and [NextVol](licenses/NextVol-Apache-2.0.txt).
 - The Roxy voice in the demo video comes from [Shinowing](https://github.com/Shinowing)'s [Shinowing_AI_model](https://github.com/Shinowing/Shinowing_AI_model). Thank you for sharing it.
 

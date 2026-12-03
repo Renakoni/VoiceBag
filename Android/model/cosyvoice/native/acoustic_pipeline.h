@@ -25,6 +25,7 @@ public:
     AcousticResult infer_mel(std::span<const int> tokens, bool finalize);
     void render_pcm(AcousticResult &result, std::size_t from_frame = 0);
     std::size_t prompt_token_count() const;
+    std::size_t speech_token_budget(float speed) const;
 
 private:
     struct State;

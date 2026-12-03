@@ -5,6 +5,7 @@
 #include <android/log.h>
 #include <cosyvoice-internal.h>
 #include <cosyvoice-lowlevel.h>
+#include <cosyvoice-text-chunk.h>
 #include <ggml-backend.h>
 #include <ggml-cpu.h>
 #include <jni.h>
@@ -156,6 +157,68 @@ struct PcmSink {
         return true;
     }
 };
+
+std::size_t text_budget(cosyvoice_context_t engine, cosyvoice_prompt_t prompt,
+                        const AcousticPipeline *acoustic, float speed, float ratio) {
+    cosyvoice_context_params_t params{};
+    cosyvoice_get_context_params(engine, &params);
+    const auto reserved = 3 + prompt->prompt_text.size() + prompt->llm_prompt_speech_tokens.second;
+    if (params.n_max_seq <= reserved || !(ratio > 0.f)) return 0;
+    // Use the upstream frontend's target segment size and reserve room for generated speech.
+    auto budget = std::min<std::size_t>(80, (params.n_max_seq - reserved) / (1. + ratio));
+    if (acoustic) {
+        budget = std::min<std::size_t>(budget, acoustic->speech_token_budget(speed) / ratio);
+    }
+    return budget;
+}
+
+std::vector<std::string> split_text(cosyvoice_tokenizer_context_t tokenizer, const std::string &text,
+                                    std::size_t budget, cosyvoice_tokenization_result_t tokens) {
+    const auto count = [&](const std::string &part) {
+        return cosyvoice_tokenize(tokenizer, part.c_str(), tokens, true);
+    };
+    if (!budget) throw std::runtime_error("CosyVoice reference leaves no room for synthesis");
+    if (count(text) <= budget) return {text};
+
+    std::vector<std::string> parts;
+    std::string pending;
+    // Break an oversized fragment at a UTF-8 boundary, preferring a nearby word boundary.
+    const auto append = [&](const auto &self, const std::string &fragment) -> void {
+        const auto joined = pending + fragment;
+        if (count(joined) <= budget) {
+            pending = joined;
+            return;
+        }
+        if (!pending.empty()) {
+            parts.push_back(std::move(pending));
+            pending.clear();
+            self(self, fragment);
+            return;
+        }
+        auto middle = fragment.size() / 2;
+        const auto space = fragment.rfind(' ', middle);
+        if (space != std::string::npos && space > middle / 2) middle = space;
+        while (middle > 0 && (static_cast<unsigned char>(fragment[middle]) & 0xC0) == 0x80) --middle;
+        if (!middle) throw std::runtime_error("CosyVoice cannot fit a character in its synthesis budget");
+        self(self, fragment.substr(0, middle));
+        self(self, fragment.substr(middle));
+    };
+    std::size_t cursor = 0;
+    std::size_t scanned = 0;
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    for (const auto &fragment : cosyvoice_internal::split_into_fragments(text)) {
+        // The upstream splitter trims fragments. Keep the original separators between them.
+        const auto end = text.find(fragment, scanned) + fragment.size();
+        scanned = end;
+        const auto separator = text[end - 1];
+        if ((separator == '.' || separator == ',') && end > 1 && end < text.size() &&
+            digit(text[end - 2]) && digit(text[end])) continue;
+        append(append, text.substr(cursor, end - cursor));
+        cursor = end;
+    }
+    if (!pending.empty()) parts.push_back(std::move(pending));
+    return parts;
+}
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_CosyNative_open(
@@ -232,52 +295,60 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
         if (!cosyvoice_set_generation_config(engine, &config) || !cosyvoice_set_sampler_seed(engine, seed)) {
             throw std::invalid_argument("Invalid CosyVoice sampling settings");
         }
-        cosyvoice_llm_clear_accepted_tokens(engine);
         const auto synthesis_started = Clock::now();
         PcmSink sink{jni, output, method};
-        bool ok = true;
-        if (mode == "stream-cpu") {
-            const auto stream = session.stream.get();
-            if (speed == 1.f) {
-                ok = directive.empty() ? cosyvoice_tts_zero_shot_stream(stream, text.c_str(), speed, PcmSink::add, &sink)
-                    : cosyvoice_tts_instruct_stream(stream, text.c_str(), directive.c_str(), speed, PcmSink::add, &sink);
+        decltype(session.prompt) instructed(nullptr, cosyvoice_prompt_free);
+        if (!directive.empty()) {
+            const auto prefix = cosyvoice_get_instruction_prefix(engine);
+            const auto prompt_text = prefix && *prefix ? std::string(prefix) + " " + directive : directive;
+            instructed.reset(cosyvoice_prompt_set(engine, session.prompt.get(), COSYVOICE_INFERENCE_MODE_INSTRUCT,
+                prompt_text.c_str(), prompt_text.size(), false));
+        }
+        const auto prompt = instructed ? instructed.get() : session.prompt.get();
+        std::unique_ptr<cosyvoice_tokenization_result, decltype(&cosyvoice_tokenization_result_free)> ids(
+            cosyvoice_tokenization_result_create(), cosyvoice_tokenization_result_free);
+        const auto tokenizer = cosyvoice_get_tokenizer(engine);
+        const auto parts = split_text(tokenizer, text, text_budget(engine, prompt, session.acoustic.get(),
+            speed, config.max_token_text_ratio), ids.get());
+        for (const auto &part : parts) {
+            const auto previous_samples = sink.samples;
+            cosyvoice_llm_clear_accepted_tokens(engine);
+            bool ok = true;
+            if (mode == "stream-cpu") {
+                const auto stream = session.stream.get();
+                if (speed == 1.f) {
+                    ok = directive.empty() ? cosyvoice_tts_zero_shot_stream(stream, part.c_str(), speed, PcmSink::add, &sink)
+                        : cosyvoice_tts_instruct_stream(stream, part.c_str(), directive.c_str(), speed, PcmSink::add, &sink);
+                } else {
+                    cosyvoice_generated_speech speech{};
+                    ok = directive.empty() ? cosyvoice_tts_zero_shot(stream, part.c_str(), speed, &speech)
+                        : cosyvoice_tts_instruct(stream, part.c_str(), directive.c_str(), speed, &speech);
+                    if (ok) ok = PcmSink::add(speech.data, speech.length, &sink);
+                }
             } else {
-                cosyvoice_generated_speech speech{};
-                ok = directive.empty() ? cosyvoice_tts_zero_shot(stream, text.c_str(), speed, &speech)
-                    : cosyvoice_tts_instruct(stream, text.c_str(), directive.c_str(), speed, &speech);
-                if (ok) ok = PcmSink::add(speech.data, speech.length, &sink);
-            }
-        } else {
-            std::unique_ptr<cosyvoice_tokenization_result, decltype(&cosyvoice_tokenization_result_free)> ids(
-                cosyvoice_tokenization_result_create(), cosyvoice_tokenization_result_free);
-            const auto count = cosyvoice_tokenize(cosyvoice_get_tokenizer(engine), text.c_str(), ids.get(), true);
-            if (!count) throw std::runtime_error("No text tokens");
-            const auto tokens = cosyvoice_tokenization_result_get_tokens(ids.get());
-            decltype(session.prompt) instructed(nullptr, cosyvoice_prompt_free);
-            if (!directive.empty()) {
-                const auto prefix = cosyvoice_get_instruction_prefix(engine);
-                const auto prompt_text = prefix && *prefix ? std::string(prefix) + " " + directive : directive;
-                // Keep the cached zero-shot prompt for requests with no instruction.
-                instructed.reset(cosyvoice_prompt_set(engine, session.prompt.get(), COSYVOICE_INFERENCE_MODE_INSTRUCT,
-                    prompt_text.c_str(), prompt_text.size(), false));
-            }
-            const auto prompt = instructed ? instructed.get() : session.prompt.get();
-            if (mode == "stream-gpu") {
-                synthesize_stream(*session.acoustic, engine, prompt, {tokens, count}, PcmSink::add, &sink);
-            } else {
-                ok = cosyvoice_llm_job(engine, tokens, count, prompt);
-                if (ok && cosyvoice_llm_get_n_accepted_tokens(engine)) {
-                    auto result = session.acoustic->synthesize({cosyvoice_llm_get_accepted_tokens(engine),
-                                                                cosyvoice_llm_get_n_accepted_tokens(engine)}, speed);
-                    ok = PcmSink::add(result.pcm.data(), result.pcm.size(), &sink);
+                const auto count = parts.size() == 1 ? cosyvoice_tokenization_result_get_n_tokens(ids.get())
+                    : cosyvoice_tokenize(tokenizer, part.c_str(), ids.get(), true);
+                if (!count) throw std::runtime_error("No text tokens");
+                const auto tokens = cosyvoice_tokenization_result_get_tokens(ids.get());
+                if (mode == "stream-gpu") {
+                    synthesize_stream(*session.acoustic, engine, prompt, {tokens, count}, PcmSink::add, &sink);
+                } else {
+                    ok = cosyvoice_llm_job(engine, tokens, count, prompt);
+                    if (ok && cosyvoice_llm_get_n_accepted_tokens(engine)) {
+                        auto result = session.acoustic->synthesize({cosyvoice_llm_get_accepted_tokens(engine),
+                                                                    cosyvoice_llm_get_n_accepted_tokens(engine)}, speed);
+                        ok = PcmSink::add(result.pcm.data(), result.pcm.size(), &sink);
+                    }
                 }
             }
+            if (!ok || sink.samples == previous_samples)
+                throw std::runtime_error("CosyVoice synthesis interrupted or failed");
         }
-        if (!ok || !sink.samples) throw std::runtime_error("CosyVoice synthesis interrupted or failed");
+        if (parts.empty()) throw std::runtime_error("No text tokens");
         const auto elapsed = elapsed_ms(synthesis_started);
         __android_log_print(ANDROID_LOG_INFO, tag,
-            "mode=%s total_ms=%.3f samples=%zu rtf=%.5f",
-            mode.c_str(), elapsed, sink.samples, elapsed * 24.0 / sink.samples);
+            "mode=%s segments=%zu total_ms=%.3f samples=%zu rtf=%.5f",
+            mode.c_str(), parts.size(), elapsed, sink.samples, elapsed * 24.0 / sink.samples);
         return elapsed / 1000.0;
     } catch (const std::exception &error) {
         report_error(jni, error);

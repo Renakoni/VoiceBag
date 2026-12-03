@@ -402,3 +402,12 @@ void AcousticPipeline::render_pcm(AcousticResult &result, std::size_t from_frame
     }
     result.pcm.erase(result.pcm.begin(), result.pcm.begin() + (from_frame - left) * samples_per_frame);
 }
+
+std::size_t AcousticPipeline::speech_token_budget(float speed) const {
+    const auto &s = *state_;
+    const auto flow_frames = s.flow_noise.size() / channels;
+    const auto prompt_frames = s.prompt->feat.shape[0];
+    if (flow_frames <= prompt_frames) return 0;
+    const auto decoder_frames = s.hift_noise.size() / (9 * samples_per_frame);
+    return std::min(flow_frames - prompt_frames, static_cast<std::size_t>(decoder_frames * speed)) / 2;
+}

@@ -1,6 +1,7 @@
 package dev.renakoni.voicebox.model.voxcpm15
 
 import android.content.Context
+import android.content.res.Resources
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -9,6 +10,7 @@ import dev.renakoni.voicebox.core.MediaAudioDecoder
 import dev.renakoni.voicebox.core.OutputStorage
 import dev.renakoni.voicebox.core.WavFileWriter
 import dev.renakoni.voicebox.core.deleteFileTree
+import dev.renakoni.voicebox.core.i18n.LocalizedFailure
 import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.core.i18n.requireUi
 import org.json.JSONObject
@@ -99,9 +101,23 @@ internal class VoxRuntime(private val context: Context, private val directory: F
 
     private fun readReport(prefix: String): String {
         val line = responses?.readLine() ?: throw IOException("VoxCPM engine stopped")
+        if (line == "ERROR Request exceeds model context") {
+            close()
+            throw generationLimit()
+        }
         if (line.startsWith("ERROR ")) throw IOException(line.removePrefix("ERROR "))
         if (!line.startsWith(prefix)) throw IOException("Unexpected VoxCPM report: $line")
         return line
+    }
+
+    private fun generationLimit(): BackendFailure {
+        val warning = UiText("voxcpm_generation_limit")
+        val message = try { warning.resolve(context.resources) } catch (_: Resources.NotFoundException) {
+            return BackendFailure("VOXCPM_GENERATION_LIMIT", "VoxCPM could not finish this text. Split it into shorter passages and try again.")
+        }
+        return object : BackendFailure("VOXCPM_GENERATION_LIMIT", message), LocalizedFailure {
+            override val text = warning
+        }
     }
 
     override fun warmup(request: GenerationRequest) {
@@ -184,12 +200,17 @@ internal class VoxRuntime(private val context: Context, private val directory: F
         readReport("DONE")
         request.context.checkCancelled()
         val metrics = JSONObject(report)
+        Log.i("VoxCPM", "$runtimeLabel ${if (stream == null) "offline" else "stream"} $report")
+        val wav = File(work, "speech.wav")
+        if (!metrics.getBoolean("stopped")) {
+            wav.delete()
+            throw generationLimit()
+        }
         val samples = metrics.getInt("samples")
         check(samples > 0)
         val outputRoot = OutputStorage(requireNotNull(context.getExternalFilesDir(null))).outputRoot()
         val output = File(outputRoot, "voxcpm15-${UUID.randomUUID()}.wav")
-        Files.move(File(work, "speech.wav").toPath(), output.toPath())
-        Log.i("VoxCPM", "$runtimeLabel ${if (stream == null) "offline" else "stream"} $report")
+        Files.move(wav.toPath(), output.toPath())
         return GeneratedAudioFile(output, samples, 44100, metrics.getDouble("wall"))
     }
 

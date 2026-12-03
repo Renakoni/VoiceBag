@@ -517,6 +517,7 @@
     <string name="settings_acoustic">Acoustic synthesis</string>
     <string name="sampling_steps">Sampling steps</string>
     <string name="voxcpm_cfg">Guidance strength (CFG)</string>
+    <string name="voxcpm_generation_limit">VoxCPM could not finish this text. Split it into shorter passages and try again.</string>
     <string name="model_v4">V4</string>
     <string name="model_v4_lora">V4 LoRA</string>
     <string name="pack_gpt_v4_vocoder">V4 vocoder</string>
@@ -537,6 +538,7 @@
     <string name="omnivoice_duration_hint">Leave blank to use the speech speed. Trimming and padding also affect the final audio length.</string>
     <string name="omnivoice_duration_positive">Enter a positive number of seconds.</string>
     <string name="omnivoice_duration_capacity">Shorten the text or reference, or lower the target duration to %1$.2f seconds or less.</string>
+    <string name="omnivoice_split_failed">OmniVoice could not split this text. Shorten the text or reference audio, or adjust the target duration.</string>
     <string name="omnivoice_trim_silence">Trim long silences</string>
     <string name="omnivoice_voice_design">Voice design</string>
     <string name="omnivoice_voice_attributes">Voice attributes</string>

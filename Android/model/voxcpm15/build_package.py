@@ -15,7 +15,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
-RUNTIME_VERSION = 7
+RUNTIME_VERSION = 8
 MODEL_VERSION = 1
 RELEASES = "https://github.com/Renakoni/Voicebox/releases/download"
 NATIVE_INPUTS = ("CMakeLists.txt", "audio_gpu.h", "cli.cpp", "packed_weights.h", "reference.h", "runner.cpp", "flow.h")
@@ -320,7 +320,7 @@ def main():
     args.ort_include = args.ort_include.resolve()
     name = f"voxcpm15-backend-v{RUNTIME_VERSION}-{ABI}.zip"
     manifest = {"id": "voxcpm15", "entry": "dev.renakoni.voicebox.model.voxcpm15.VoxEntry",
-                "code": "tasks.jar", "abi": ABI, "contract": 1, "minAppVersionCode": 16}
+                "code": "tasks.jar", "abi": ABI, "contract": 1, "minAppVersionCode": 18}
     checkout = args.source.parent / "ref/VoxCPM.cpp"
     with tempfile.TemporaryDirectory(dir=output) as directory:
         temp = Path(directory)
