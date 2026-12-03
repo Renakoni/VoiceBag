@@ -5,17 +5,26 @@ import java.nio.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.security.MessageDigest;
+import java.text.BreakIterator;
 import java.util.*;
+import java.util.function.BiConsumer;
 
 final class Synth implements AutoCloseable {
     private static final int FRAMES_PER_SECOND = 25;
-    static final class CapacityException extends IllegalArgumentException {
-        final double maxSeconds;
+    private static final int PCM_BYTES_PER_SECOND = 24_000 * 2;
+    private static final int EDGE_PADDING_BYTES = 2400 * 2;
 
-        CapacityException(int frames) {
-            maxSeconds = (double) frames / FRAMES_PER_SECOND;
+    static final class Output {
+        final byte[] pcm;
+        final int bucket, parts;
+
+        Output(byte[] pcm, int bucket, int parts) {
+            this.pcm = pcm;
+            this.bucket = bucket;
+            this.parts = parts;
         }
     }
+    static final class SplitFailure extends IllegalArgumentException {}
     static final class HtpFailure extends IllegalStateException {
         HtpFailure(String message) { super(message); }
     }
@@ -160,34 +169,128 @@ final class Synth implements AutoCloseable {
         }
     }
 
-    float[] sentence(String text,String lang,int seed,OmniSynthesisOptions options,OmniHtp htp,Runnable onReady) {
-        int[] ids=frontend.ids(text,transcript,lang,options.getInstruction().forText(text));
+    Output synthesize(String text, String lang, int seed, OmniSynthesisOptions options, OmniHtp htp,
+                      Runnable checkCancelled, BiConsumer<Integer, Integer> onPart) {
+        text = text.trim();
+        String instruction = options.getInstruction().forText(text);
         int refFrames=codes.length/8;
         Double duration=options.getDuration();
         int frames=duration == null ? frontend.duration(text,transcript,refFrames,options.getSpeed())
                 : Math.max(1,(int)(duration*FRAMES_PER_SECOND));
-        int prefix=ids.length+refFrames;
-        Bucket chosen = null;
-        int maxFrames=0;
-        for (Bucket candidate : buckets) {
-            int capacity = candidate.capacity(prefix, htp != null);
-            if (frames <= capacity) {
-                chosen = candidate;
-                break;
+        if ((long) frames * (PCM_BYTES_PER_SECOND / FRAMES_PER_SECOND) > Integer.MAX_VALUE - 44)
+            throw new IllegalArgumentException("Requested audio exceeds the WAV size limit");
+        boolean accelerated = htp != null;
+        Bucket largest = buckets.get(buckets.size() - 1);
+        if (frames <= largest.capacity(refFrames, accelerated)) {
+            int[] ids = frontend.ids(text, transcript, lang, instruction);
+            for (Bucket candidate : buckets) {
+                if (frames <= candidate.capacity(ids.length + refFrames, accelerated)) {
+                    checkCancelled.run();
+                    openBucket(candidate, htp);
+                    checkCancelled.run();
+                    onPart.accept(0, 1);
+                    return new Output(pcm(generatePart(ids, frames, seed, options)), candidate.size, 1);
+                }
             }
-            maxFrames=Math.max(maxFrames,capacity);
         }
-        if(chosen==null) throw new CapacityException(maxFrames);
-        if (handle == 0 || chosen.size != bucket || htpLoaded != (htp != null)) {
-            close();
-            handle = open(root.getAbsolutePath(), chosen.size, htp == null ? 0 : chosen.split,
-                htp == null ? 0 : chosen.gpuLayers, gpu.getAbsolutePath(),
-                htp == null ? null : htp.getBackend().getAbsolutePath(),
-                htp == null ? null : htp.getCache().getAbsolutePath());
-            bucket = chosen.size;
-            htpLoaded = htp != null;
+
+        // The exported parallel layout keeps the HTP conditional and GPU prefix graphs small.
+        Bucket chosen = buckets.stream().filter(candidate -> candidate.split != 0).findFirst().orElse(largest);
+        List<Part> parts = split(text, lang, instruction, frames, chosen, accelerated, checkCancelled);
+        if (parts == null && chosen != largest) {
+            chosen = largest;
+            parts = split(text, lang, instruction, frames, chosen, accelerated, checkCancelled);
         }
-        onReady.run();
+        if (parts == null) throw new SplitFailure();
+
+        checkCancelled.run();
+        openBucket(chosen, htp);
+        ByteArrayOutputStream result = new ByteArrayOutputStream();
+        for (int i = 0; i < parts.size(); i++) {
+            checkCancelled.run();
+            onPart.accept(i, parts.size());
+            Part part = parts.get(i);
+            byte[] audio = pcm(generatePart(part.ids, part.frames, seed + i, options));
+            int from = i == 0 ? 0 : EDGE_PADDING_BYTES;
+            int to = audio.length;
+            // Automatic speech keeps a short gap. A fixed duration gets padding only at the outer edges.
+            if (duration != null && i < parts.size() - 1) to -= EDGE_PADDING_BYTES;
+            result.write(audio, from, to - from);
+        }
+        return new Output(result.toByteArray(), chosen.size, parts.size());
+    }
+
+    private static final class Part {
+        final int[] ids;
+        final int end, frames;
+
+        Part(int[] ids, int end, int frames) {
+            this.ids = ids;
+            this.end = end;
+            this.frames = frames;
+        }
+    }
+
+    private List<Part> split(String text, String lang, String instruction, int frames, Bucket chosen,
+                             boolean htp, Runnable checkCancelled) {
+        double totalWeight = frontend.weight(text);
+        if (totalWeight <= 0) return null;
+        int refFrames = codes.length / 8;
+        int maxFrames = chosen.capacity(refFrames, htp);
+        BreakIterator lines = BreakIterator.getLineInstance(Locale.ROOT);
+        BreakIterator[] boundaries = {BreakIterator.getSentenceInstance(Locale.ROOT),
+            lines, BreakIterator.getCharacterInstance(Locale.ROOT)};
+        for (BreakIterator boundary : boundaries) boundary.setText(text);
+        List<Part> parts = new ArrayList<>();
+        double coveredWeight = 0;
+        int start = 0, assigned = 0;
+        while (start < text.length()) {
+            checkCancelled.run();
+            Part best = null;
+            for (BreakIterator boundary : boundaries) {
+                Part pause = null;
+                for (int end = boundary.following(start); end != BreakIterator.DONE; end = boundary.next()) {
+                    String part = text.substring(start, end);
+                    int target = end == text.length() ? frames : Math.min(frames - 1,
+                        (int) Math.round(frames * (coveredWeight + frontend.weight(part)) / totalWeight));
+                    int length = target - assigned;
+                    if (length <= 0 || part.isBlank()) continue;
+                    if (length > maxFrames) break;
+                    int[] ids = frontend.ids(part, transcript, lang, instruction);
+                    if (length > chosen.capacity(ids.length + refFrames, htp)) break;
+                    best = new Part(ids, end, length);
+                    if (boundary == lines && endsWithClausePunctuation(part)) pause = best;
+                }
+                if (pause != null) best = pause;
+                if (best != null) break;
+            }
+            if (best == null) return null;
+            parts.add(best);
+            assigned += best.frames;
+            coveredWeight += frontend.weight(text.substring(start, best.end));
+            start = best.end;
+        }
+        return parts;
+    }
+
+    private static boolean endsWithClausePunctuation(String text) {
+        int end = text.length();
+        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) end--;
+        return end > 0 && "，、；：,;:".indexOf(text.charAt(end - 1)) >= 0;
+    }
+
+    private void openBucket(Bucket chosen, OmniHtp htp) {
+        if (handle != 0 && chosen.size == bucket && htpLoaded == (htp != null)) return;
+        close();
+        handle = open(root.getAbsolutePath(), chosen.size, htp == null ? 0 : chosen.split,
+            htp == null ? 0 : chosen.gpuLayers, gpu.getAbsolutePath(),
+            htp == null ? null : htp.getBackend().getAbsolutePath(),
+            htp == null ? null : htp.getCache().getAbsolutePath());
+        bucket = chosen.size;
+        htpLoaded = htp != null;
+    }
+
+    private float[] generatePart(int[] ids, int frames, int seed, OmniSynthesisOptions options) {
         return generate(handle, ids, codes, frames, rms, seed,
             options.getSteps(), options.getGuidanceScale(), options.getPositionTemperature(), options.getPostprocessOutput());
     }

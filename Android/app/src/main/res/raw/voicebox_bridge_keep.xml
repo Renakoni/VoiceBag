@@ -3,6 +3,7 @@
         @string/omnivoice_encoders_required,
         @string/omnivoice_position_temperature,
         @string/omnivoice_duration_capacity,
+        @string/omnivoice_split_failed,
         @string/cosyvoice_official_voice,
         @string/cosyvoice_clone_encoders,
         @string/cosyvoice_clone_encoders_required,

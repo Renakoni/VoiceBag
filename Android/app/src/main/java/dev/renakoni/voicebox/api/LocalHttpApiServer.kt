@@ -305,7 +305,7 @@ class LocalHttpApiServer(
                 auxiliaryReferenceAudioPaths = payload.auxiliaryReferenceAudioPaths,
                 options = options,
             ),
-            timeoutMs = INFER_TIMEOUT_MS,
+            timeoutMs = if (model.ref.backendId == "omnivoice") OMNIVOICE_INFER_TIMEOUT_MS else INFER_TIMEOUT_MS,
         )
         return when (result) {
             is InferResult.Success -> HttpResponse(200, "", "audio/wav", result.outputFile)
@@ -487,6 +487,7 @@ class LocalHttpApiServer(
         private const val MAX_API_PORT = 65535
         // The first V5 request can spend several minutes compiling its NPU contexts.
         private const val INFER_TIMEOUT_MS = 600_000L
+        private const val OMNIVOICE_INFER_TIMEOUT_MS = 1_800_000L
         private const val MAX_REQUEST_BYTES = 1024 * 1024
         private const val MAX_LINE_BYTES = 8192
 

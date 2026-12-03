@@ -134,7 +134,8 @@ private class WorkerBinding(private val context: Context) : AutoCloseable {
                 if (item.getString("request") != data.getString("request")) continue
                 onResponse(item)
                 if (item.getInt("type") == WorkerProtocol.EVENT) {
-                    if (cooperative) deadline = SystemClock.elapsedRealtime() + timeout
+                    if (cooperative || (what == WorkerProtocol.GENERATE && item.containsKey("percent")))
+                        deadline = SystemClock.elapsedRealtime() + timeout
                 } else {
                     item.getString("error")?.let {
                         cancellation?.checkCancelled()

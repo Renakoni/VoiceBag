@@ -79,7 +79,7 @@ final class Frontend {
         ordinary(src.substring(last),tokens);
         return tokens.stream().mapToInt(Integer::intValue).toArray();
     }
-    private double weight(String text) {
+    double weight(String text) {
         return text.codePoints().mapToDouble(cp -> {
             int i=Arrays.binarySearch(starts,cp);
             return weights[i>=0?i:-i-2];

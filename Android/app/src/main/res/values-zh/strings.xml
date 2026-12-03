@@ -533,6 +533,7 @@
     <string name="omnivoice_duration_hint">留空时按语速估算。裁剪和补静音也会影响最终音频时长。</string>
     <string name="omnivoice_duration_positive">请输入大于 0 的秒数。</string>
     <string name="omnivoice_duration_capacity">请缩短文本或参考音频，或将目标时长调至 %1$.2f 秒以内。</string>
+    <string name="omnivoice_split_failed">OmniVoice 无法按当前设置完成分段。请缩短文本或参考音频，或调整目标时长。</string>
     <string name="omnivoice_trim_silence">裁剪长静音</string>
     <string name="omnivoice_voice_design">音色设计</string>
     <string name="omnivoice_voice_attributes">音色属性</string>

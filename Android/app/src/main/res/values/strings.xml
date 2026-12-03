@@ -538,6 +538,7 @@
     <string name="omnivoice_duration_hint">Leave blank to use the speech speed. Trimming and padding also affect the final audio length.</string>
     <string name="omnivoice_duration_positive">Enter a positive number of seconds.</string>
     <string name="omnivoice_duration_capacity">Shorten the text or reference, or lower the target duration to %1$.2f seconds or less.</string>
+    <string name="omnivoice_split_failed">OmniVoice could not split this text. Shorten the text or reference audio, or adjust the target duration.</string>
     <string name="omnivoice_trim_silence">Trim long silences</string>
     <string name="omnivoice_voice_design">Voice design</string>
     <string name="omnivoice_voice_attributes">Voice attributes</string>
