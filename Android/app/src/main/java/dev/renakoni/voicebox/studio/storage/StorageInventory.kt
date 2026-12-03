@@ -23,7 +23,7 @@ internal enum class StorageGroup(val title: Int) {
     SHARED(R.string.storage_shared),
     VOICES(R.string.storage_voices),
     AUDIO(R.string.storage_audio),
-    CACHE(R.string.storage_cache),
+    CLEANUP(R.string.storage_cleanup),
     INSTALL(R.string.storage_install),
 }
 
@@ -33,12 +33,11 @@ internal sealed interface StorageAction {
     sealed interface FileRemoval : StorageAction
     data object Files : FileRemoval
     data object Downloads : FileRemoval
-    data class OldBridges(val releases: List<OldBridgeRelease>) : FileRemoval
+    data object OldBridge : FileRemoval
+    data object ClearAll : FileRemoval
     data object NeedsBridge : StorageAction
     data object Voices : StorageAction
 }
-
-internal data class OldBridgeRelease(val backend: String, val version: Int, val label: String, val bytes: Long)
 
 internal data class StorageItem(
     val group: StorageGroup, val name: String, val detail: String,
@@ -50,7 +49,7 @@ internal data class StorageItem(
 
 internal data class StorageSnapshot(val items: List<StorageItem>) {
     val total = items.sumOf { it.bytes }
-    val cache = items.filter { it.group == StorageGroup.CACHE }
+    val cleanup = items.filter { it.group == StorageGroup.CLEANUP }
 }
 
 internal class StorageInventory(
@@ -74,7 +73,7 @@ internal class StorageInventory(
     fun scan(): StorageSnapshot {
         val omniWeights = omniDirectories("weights")
         rebuildableCache(external, cache, codeCache, cosy, omniReferenceFeatures(omniWeights)).forEach { (title, files) ->
-            record(StorageGroup.CACHE, text(title), "", files, StorageAction.Files)
+            record(StorageGroup.CLEANUP, text(title), "", files, StorageAction.Files)
         }
         val modelCatalog = gptStorageCatalog(app)
         external?.let { root ->
@@ -120,30 +119,25 @@ internal class StorageInventory(
         val releaseDir = Regex("[a-z][a-z0-9-]*-runtime-v[1-9][0-9]*")
         val archiveCandidates = (entries + entries.filter { releaseDir.matches(it.name) }.flatMap { safeChildren(it) })
             .filter { it.extension == "zip" }.mapNotNull(MeasuredFile::read).associateBy { it.file }
-        val oldFiles = mutableListOf<ReviewedFile>()
-        val oldReleases = mutableListOf<OldBridgeRelease>()
         for (archive in app.bridgePackages.packages) {
             val id = archive.spec.id
             val files = safeChildren(File(privateRoot, "model-runtimes/$id")).filterNot { it.name == ".lock" }
             val name = archive.spec.displayName
-            val installed = archive.installedArchive
-            val downloadSize = installed?.downloadBytes?.let { app.getString(R.string.storage_download_size, formatStorageSize(it)) }
+            val downloadSize = archive.installedDownloadBytes?.let { app.getString(R.string.storage_download_size, formatStorageSize(it)) }
             add(StorageGroup.BRIDGES, name, files, downloadSize.orEmpty(), StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), refs(id))
-            for ((release, sources) in archive.offlineArchives(archiveCandidates.keys, installed?.usableVersion)) {
-                val archives = sources.mapNotNull { archiveCandidates[it] ?: MeasuredFile.read(it) }.map(::ReviewedFile)
-                if (archives.isEmpty()) continue
-                val version = release.number
-                val label = version?.let { app.getString(R.string.storage_bridge_archive, name, it) } ?: sources.first().name
-                if (release.superseded && version != null) {
-                    oldReleases += OldBridgeRelease(id, version, label, archives.sumOf { it.target.bytes })
-                    oldFiles += archives
+            for ((release, sources) in archive.offlineArchives(archiveCandidates.keys)) {
+                val archives = sources.mapNotNull { archiveCandidates[it] ?: MeasuredFile.read(it) }
+                val replacement = release.replacement
+                if (replacement != null) {
+                    val proof = archiveCandidates.getValue(replacement)
+                    val label = app.getString(R.string.storage_old_bridge_archive, name, release.number)
+                    record(StorageGroup.CLEANUP, label, "", archives.map { ReviewedFile(it, listOf(proof), archive) }, StorageAction.OldBridge)
                 } else {
-                    record(StorageGroup.BRIDGES, label, text(R.string.storage_bridge_archive_detail), archives, StorageAction.Files)
+                    val label = release.number?.let { app.getString(R.string.storage_bridge_archive, name, it) } ?: sources.first().name
+                    record(StorageGroup.BRIDGES, label, text(R.string.storage_bridge_archive_detail), archives.map(::ReviewedFile), StorageAction.Files)
                 }
             }
         }
-        record(StorageGroup.BRIDGES, text(R.string.storage_old_bridges), "", oldFiles,
-            StorageAction.OldBridges(oldReleases.sortedWith(compareBy({ it.backend }, { it.version }))))
         imports?.let { add(StorageGroup.INSTALL, text(R.string.storage_offline), listOf(it)) }
     }
 

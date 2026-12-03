@@ -129,14 +129,7 @@ class BridgePackage(
         val revision get() = directory.parentFile!!.name
     }
     val active get() = installedSlot()?.asActive(spec)
-    data class InstalledArchive(val usableVersion: Int?, val downloadBytes: Long?)
-
-    val installedArchive get() = installedSlot()?.let { slot ->
-        val target = spec
-        val known = slot.catalog(target)
-        val version = (known?.version ?: slot.version).takeIf { it > 0 && slot.asActive(target) != null }
-        InstalledArchive(version, known?.downloadBytes)
-    }
+    val installedDownloadBytes get() = installedSlot()?.catalog(spec)?.downloadBytes
 
     private fun Slot.catalog(target: BridgePackageSpec) = when (revision) {
         target.revision -> target
@@ -230,9 +223,9 @@ class BridgePackage(
         }
     }
 
-    data class OfflineVersion(val number: Int?, val superseded: Boolean)
+    data class OfflineVersion(val number: Int?, val replacement: File?)
 
-    fun offlineArchives(candidates: Set<File>, installedVersion: Int?): Map<OfflineVersion, List<File>> {
+    fun offlineArchives(candidates: Set<File>): Map<OfflineVersion, List<File>> {
         val root = imports?.canonicalFile ?: return emptyMap()
         val target = spec
         val offers = listOf(target, bundled).distinctBy { it.version }
@@ -243,7 +236,10 @@ class BridgePackage(
         val id = Regex.escape(target.id)
         val abi = Regex.escape(target.abi)
         val layout = Regex("""(?:$id-runtime-v([1-9][0-9]*)/)?$id(?:-backend-v([1-9][0-9]*))?-$abi\.zip""")
-        val archives = mutableMapOf<OfflineVersion, MutableList<File>>()
+        val versions = mutableMapOf<File, Int?>()
+        val confirmed = mutableMapOf<File, Int>()
+        var newest: File? = null
+        var newestVersion = 0
         for (file in candidates + catalogued.keys) {
             val known = catalogued[file]
             val match = layout.matchEntire(file.relativeTo(root).invariantSeparatorsPath)
@@ -251,32 +247,52 @@ class BridgePackage(
             val folder = match?.groupValues?.get(1).orEmpty()
             val filename = match?.groupValues?.get(2).orEmpty()
             if (folder.isNotEmpty() && filename.isNotEmpty() && folder != filename) continue
-            val named = filename.ifEmpty { folder }.toIntOrNull()
-            if (known == null && offers.any { it.version == named }) continue
-            val version = known?.version ?: named
-            val older = file in candidates && named != null && named == version && named < (installedVersion ?: 0) &&
-                (known == null || known.parts.size == 1)
-            // A size match can identify a normal catalog entry, but cannot qualify an unversioned ZIP for bulk cleanup.
-            val confirmed = (known == null || older) && isOfflineBridge(file, target)
-            if (known != null || confirmed) {
-                archives.getOrPut(OfflineVersion(version, older && confirmed)) { mutableListOf() }.add(file)
+            val named = filename.ifEmpty { folder }
+            val manifest = if (match != null && file in candidates && (known == null || known.parts.size == 1)) {
+                offlineManifest(file, target, offers)
+            } else null
+            if (manifest == null) {
+                if (known != null) versions[file] = known.version
+                continue
+            }
+            val version = manifest.optString("version").toIntOrNull()?.takeIf { it > 0 }
+            if (version == null) {
+                versions[file] = known?.version ?: named.toIntOrNull()
+                continue
+            }
+            if ((named.isNotEmpty() && named != version.toString()) || (known != null && known.version != version)) continue
+            versions[file] = version
+            confirmed[file] = version
+            if (version > newestVersion && manifest.optInt("contract") == bundled.contract &&
+                target.abi == this.abi && manifest.optLong("minAppVersionCode", 1) <= appVersion &&
+                manifest.optInt("minSdk") <= android.os.Build.VERSION.SDK_INT) {
+                newest = file
+                newestVersion = version
             }
         }
-        return archives
+        return versions.keys.groupBy { file ->
+            val older = confirmed[file]?.let { it < newestVersion } == true
+            OfflineVersion(versions[file], if (older) newest else null)
+        }
     }
 
     // Older releases can be recognized for storage management without offering them for installation.
-    private fun isOfflineBridge(file: File, target: BridgePackageSpec): Boolean = try {
+    private fun offlineManifest(file: File, target: BridgePackageSpec, offers: List<BridgePackageSpec>): JSONObject? = try {
         ZipFile(file).use { zip ->
-            val entry = zip.getEntry("bridge.json") ?: return false
-            if (entry.size !in 1..16_384) return false
+            val entry = zip.getEntry("bridge.json") ?: return null
+            if (entry.size !in 1..16_384) return null
             val bytes = ByteArray(entry.size.toInt())
             DataInputStream(zip.getInputStream(entry)).use { it.readFully(bytes) }
             val manifest = JSONObject(bytes.decodeToString())
-            manifest.optString("id") == target.id && manifest.optString("abi") == target.abi &&
-                manifest.optString("code") == target.code && zip.getEntry(target.code)?.isDirectory == false
+            if (manifest.optString("id") != target.id || manifest.optString("abi") != target.abi ||
+                manifest.optString("entry") != target.entry || manifest.optString("code") != target.code ||
+                (zip.getEntry(target.code)?.size ?: 0) <= 0) return null
+            val offer = offers.firstOrNull { it.version.toString() == manifest.optString("version") }
+            if (offer != null && (offer.parts.singleOrNull()?.bytes != file.length() || zip.size() != offer.files.size ||
+                    offer.files.any { (path, bytes) -> zip.getEntry(path)?.size != bytes })) return null
+            manifest
         }
-    } catch (_: IOException) { false } catch (_: JSONException) { false }
+    } catch (_: IOException) { null } catch (_: JSONException) { null }
 
     private fun stagedImports(spec: BridgePackageSpec, part: BridgePart): List<File> {
         val root = imports ?: return emptyList()

@@ -4,9 +4,10 @@
     <string name="storage_total">Managed storage</string>
     <string name="storage_models">Models</string>
     <string name="storage_bridges">Inference bridges</string>
-    <string name="storage_old_bridges">Older bridge installers</string>
+    <string name="storage_old_bridge_archive">Older installer · %1$s v%2$d</string>
     <string name="storage_clear_old_bridges">Clear old installers</string>
-    <string name="storage_old_bridges_effect">Newer engines are installed. Keep these ZIPs if you need to reinstall the older versions offline.</string>
+    <string name="storage_old_bridges_effect">Newer installers are kept. Reinstalling an older version offline requires its ZIP.</string>
+    <string name="storage_cleanup_effect">Caches rebuild as needed. Newer installers are kept. Reinstalling an older version offline requires its ZIP.</string>
     <string name="storage_bridge_archive">%1$s v%2$d installer</string>
     <string name="storage_bridge_archive_detail">Installed engines keep working. Keep a copy for offline reinstallation.</string>
     <string name="storage_bridge_effect">Reinstall this engine to synthesize with it again. Its models and voices are kept.</string>
@@ -15,7 +16,7 @@
     <string name="storage_audio">Generated audio</string>
     <string name="storage_audio_detail">Recordings to delete from the app: %1$d. Exported copies are kept.</string>
     <string name="storage_delete_audio">Clear generated audio</string>
-    <string name="storage_cache">Rebuildable cache</string>
+    <string name="storage_cleanup">Junk and cache</string>
     <string name="storage_install">Installation files</string>
     <string name="storage_download_size">Download size · %1$s</string>
     <string name="storage_expanded">Expanded runtime weights</string>
@@ -61,7 +62,7 @@
         <item quantity="other">%1$d recordings</item>
     </plurals>
     <string name="storage_empty">Empty</string>
-    <string name="storage_clear_action">Clear cache</string>
+    <string name="storage_clear_action">Clear junk and cache</string>
     <string name="storage_refresh">Refresh storage</string>
     <string name="storage_breakdown_title">Breakdown</string>
     <string name="storage_measuring">Measuring storage…</string>

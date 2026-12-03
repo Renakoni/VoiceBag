@@ -4,9 +4,10 @@
     <string name="storage_total">已管理文件占用</string>
     <string name="storage_models">模型本体</string>
     <string name="storage_bridges">推理桥接包</string>
-    <string name="storage_old_bridges">旧版离线桥接包</string>
+    <string name="storage_old_bridge_archive">%1$s v%2$d 旧版离线包</string>
     <string name="storage_clear_old_bridges">清理旧包</string>
-    <string name="storage_old_bridges_effect">本机已安装更高版本。若要离线回退，请保留对应版本的安装包。</string>
+    <string name="storage_old_bridges_effect">新版安装包会保留。离线重装旧版仍需对应的 ZIP。</string>
+    <string name="storage_cleanup_effect">缓存会按需重建，新版安装包会保留。离线重装旧版仍需对应的 ZIP。</string>
     <string name="storage_bridge_archive">%1$s v%2$d 离线包</string>
     <string name="storage_bridge_archive_detail">删除后仍可使用已安装的引擎。离线重装需要重新准备此包。</string>
     <string name="storage_bridge_effect">卸载后，这个引擎需要重新安装才能合成。模型和音色会保留。</string>
@@ -15,7 +16,7 @@
     <string name="storage_audio">生成音频</string>
     <string name="storage_audio_detail">将删除应用内的 %1$d 段生成音频。已导出的副本会保留。</string>
     <string name="storage_delete_audio">清空生成音频</string>
-    <string name="storage_cache">可重建缓存</string>
+    <string name="storage_cleanup">垃圾与缓存</string>
     <string name="storage_install">安装文件</string>
     <string name="storage_download_size">下载大小 · %1$s</string>
     <string name="storage_expanded">运行时展开的权重副本</string>
@@ -59,7 +60,7 @@
         <item quantity="other">%1$d 段录音</item>
     </plurals>
     <string name="storage_empty">暂无占用</string>
-    <string name="storage_clear_action">清理缓存</string>
+    <string name="storage_clear_action">清理垃圾与缓存</string>
     <string name="storage_refresh">刷新存储占用</string>
     <string name="storage_breakdown_title">占用构成</string>
     <string name="storage_measuring">正在统计存储占用…</string>

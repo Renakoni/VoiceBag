@@ -1,6 +1,7 @@
 package dev.renakoni.voicebox.studio.storage
 
 import dev.renakoni.voicebox.R
+import dev.renakoni.voicebox.core.BridgePackage
 import dev.renakoni.voicebox.core.fileStamp
 import java.io.File
 import java.nio.file.Files
@@ -34,7 +35,8 @@ internal data class MeasuredFile(val file: File, val bytes: Long, val stamp: Str
     }
 }
 
-internal data class ReviewedFile(val target: MeasuredFile, val proofs: List<MeasuredFile> = emptyList()) {
+internal data class ReviewedFile(val target: MeasuredFile, val proofs: List<MeasuredFile> = emptyList(),
+    val bridge: BridgePackage? = null) {
     fun isCurrent() = target.isCurrent() && proofs.all { it.isCurrent() }
 }
 
@@ -78,8 +80,16 @@ internal fun rebuildableCache(external: File?, cache: File, codeCache: File, cos
     return mapOf(R.string.storage_expanded to expanded, R.string.storage_features to features, R.string.storage_accel_cache to acceleration)
 }
 
-// Only remove files shown in the preview. Check regeneration inputs again after acquiring the inference worker.
+// Recheck targets, regeneration inputs and retained installers after acquiring the inference worker.
 internal fun removeReviewedFiles(files: List<ReviewedFile>) {
+    // A release can be replaced in place with a ZIP of the same length and timestamp.
+    for ((bridge, installers) in files.filter { it.bridge != null }.groupBy { requireNotNull(it.bridge) }) {
+        val candidates = installers.flatMap { listOf(it.target.file, it.proofs.single().file) }.toSet()
+        val retained = bridge.offlineArchives(candidates).flatMap { (release, sources) ->
+            sources.map { it to release.replacement }
+        }.toMap()
+        check(installers.all { retained[it.target.file] == it.proofs.single().file }) { "Bridge changed since review" }
+    }
     check(files.all { it.isCurrent() }) { "Storage changed since review" }
     for (entry in files) {
         check(entry.isCurrent()) { "File changed since review" }

@@ -72,7 +72,7 @@ private fun groupAccent(group: StorageGroup, dark: Boolean): Color = when (group
     StorageGroup.SHARED -> if (dark) oklch(.76, .125, 160.0) else oklch(.49, .125, 164.0)
     StorageGroup.VOICES -> if (dark) oklch(.75, .145, 294.0) else oklch(.50, .160, 296.0)
     StorageGroup.AUDIO -> if (dark) oklch(.81, .140, 92.0) else oklch(.55, .145, 82.0)
-    StorageGroup.CACHE -> if (dark) oklch(.74, .155, 354.0) else oklch(.54, .165, 355.0)
+    StorageGroup.CLEANUP -> if (dark) oklch(.74, .155, 354.0) else oklch(.54, .165, 355.0)
     StorageGroup.INSTALL -> if (dark) oklch(.70, .035, 220.0) else oklch(.50, .040, 225.0)
 }
 
@@ -82,7 +82,7 @@ private fun groupIcon(group: StorageGroup): Int = when (group) {
     StorageGroup.SHARED -> R.drawable.ic_storage_shared
     StorageGroup.VOICES -> R.drawable.ic_storage_voices
     StorageGroup.AUDIO -> R.drawable.ic_storage_audio
-    StorageGroup.CACHE -> R.drawable.ic_storage_cache
+    StorageGroup.CLEANUP -> R.drawable.ic_storage_cache
     StorageGroup.INSTALL -> R.drawable.ic_storage_install
 }
 
@@ -186,7 +186,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
             val groupTotals = remember(data) {
                 StorageGroup.entries.associateWith { group -> groups[group].orEmpty().sumOf { it.bytes } }
             }
-            val cacheBytes = groupTotals.getValue(StorageGroup.CACHE)
+            val cleanupBytes = groupTotals.getValue(StorageGroup.CLEANUP)
             val visibleGroups = StorageGroup.entries.filter { it != StorageGroup.INSTALL || !groups[it].isNullOrEmpty() }
             fun toggleGroup(group: StorageGroup) {
                 expandedGroups = if (group.name in expandedGroups) {
@@ -213,7 +213,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                 scope.launch { listState.animateScrollToItem(baseIndex + preceding) }
             }
 
-            val clearTitle = stringResource(R.string.storage_clear)
+            val clearTitle = stringResource(R.string.storage_clear_action)
 
             LazyColumn(
                 state = listState,
@@ -251,18 +251,18 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
                     StorageOverviewCard(
                         totalBytes = data.total,
                         groupTotals = groupTotals,
-                        cacheBytes = cacheBytes,
-                        clearEnabled = enabled && cacheBytes > 0L,
+                        cleanupBytes = cleanupBytes,
+                        clearEnabled = enabled && cleanupBytes > 0L,
                         dark = dark,
                         onSelectGroup = ::revealGroup,
-                        onClearCache = {
+                        onClear = {
                             review = StorageItem(
-                                StorageGroup.CACHE,
+                                StorageGroup.CLEANUP,
                                 clearTitle,
                                 "",
-                                cacheBytes,
-                                data.cache.flatMap { it.contents },
-                                StorageAction.Files,
+                                cleanupBytes,
+                                data.cleanup.flatMap { it.contents },
+                                StorageAction.ClearAll,
                             )
                         },
                     )
@@ -305,7 +305,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
     review?.let { row ->
         StorageItemSheet(
             row = row,
-            cache = data?.cache.orEmpty(),
+            cleanup = data?.cleanup.orEmpty(),
             accent = groupAccent(row.group, dark),
             enabled = enabled,
             onDismiss = { review = null },
@@ -325,11 +325,11 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
 private fun StorageOverviewCard(
     totalBytes: Long,
     groupTotals: Map<StorageGroup, Long>,
-    cacheBytes: Long,
+    cleanupBytes: Long,
     clearEnabled: Boolean,
     dark: Boolean,
     onSelectGroup: (StorageGroup) -> Unit,
-    onClearCache: () -> Unit,
+    onClear: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val (amount, unit) = remember(totalBytes) { formatStorageSize(totalBytes).split(' ') }
@@ -432,26 +432,26 @@ private fun StorageOverviewCard(
         ) {
             Box(
                 Modifier.size(8.dp).clip(CircleShape).background(
-                    if (cacheBytes > 0L) groupAccent(StorageGroup.CACHE, dark)
+                    if (cleanupBytes > 0L) groupAccent(StorageGroup.CLEANUP, dark)
                     else colors.outlineVariant,
                 ),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    stringResource(StorageGroup.CACHE.title),
+                    stringResource(StorageGroup.CLEANUP.title),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                     color = colors.onSurface,
                 )
                 Text(
-                    formatStorageSize(cacheBytes),
+                    formatStorageSize(cleanupBytes),
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TABULAR_NUMERALS),
                     color = colors.onSurfaceVariant,
                 )
             }
             StudioButton(
-                onClick = onClearCache,
+                onClick = onClear,
                 enabled = clearEnabled,
-                style = if (cacheBytes > 0L) StudioButtonStyle.Primary else StudioButtonStyle.Secondary,
+                style = if (cleanupBytes > 0L) StudioButtonStyle.Primary else StudioButtonStyle.Secondary,
             ) {
                 Text(stringResource(R.string.storage_clear_action))
             }
@@ -624,7 +624,7 @@ private fun StorageGroupRow(row: StorageItem, index: Int, count: Int, maxRowByte
 @Composable
 private fun StorageItemSheet(
     row: StorageItem,
-    cache: List<StorageItem>,
+    cleanup: List<StorageItem>,
     accent: Color,
     enabled: Boolean,
     onDismiss: () -> Unit,
@@ -636,11 +636,11 @@ private fun StorageItemSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-    val fromCache = remember(cache) {
-        cache.flatMap { it.contents }.mapTo(hashSetOf()) { it.target.file }
+    val fromCache = remember(cleanup) {
+        cleanup.filter { it.action == StorageAction.Files }.flatMap { it.contents }.mapTo(hashSetOf()) { it.target.file }
     }
     val cacheIncluded = remember(row, fromCache) {
-        if (row.group == StorageGroup.CACHE) 0L
+        if (row.group == StorageGroup.CLEANUP) 0L
         else row.contents.filter { it.target.file in fromCache }.sumOf { it.target.bytes }
     }
     val direct = row.action is StorageAction.FileRemoval
@@ -660,19 +660,17 @@ private fun StorageItemSheet(
             .map { it.key to it.value }
     }
 
-    // An individual cache row already describes its kind. Only the combined preview needs a breakdown.
-    val fileBreakdown = remember(row, cache) {
-        when {
-            row.action is StorageAction.OldBridges -> row.action.releases.map { it.label to it.bytes }
-            row.group == StorageGroup.CACHE && cache.none { it === row } -> cache.map { it.name to it.bytes }
-            else -> emptyList()
-        }
+    val clearAll = row.action == StorageAction.ClearAll
+    val fileBreakdown = remember(clearAll, cleanup) {
+        if (clearAll) cleanup.map { it.name to it.bytes } else emptyList()
     }
+    val clearsOldBridge = row.action == StorageAction.OldBridge || (clearAll && cleanup.any { it.action == StorageAction.OldBridge })
 
     val effectMessage = when {
         row.group == StorageGroup.AUDIO -> stringResource(R.string.storage_audio_detail, row.contents.size)
-        row.group == StorageGroup.CACHE -> stringResource(R.string.storage_cache_effect)
-        row.action is StorageAction.OldBridges -> stringResource(R.string.storage_old_bridges_effect)
+        clearsOldBridge && clearAll && cleanup.any { it.action == StorageAction.Files } -> stringResource(R.string.storage_cleanup_effect)
+        clearsOldBridge -> stringResource(R.string.storage_old_bridges_effect)
+        row.group == StorageGroup.CLEANUP -> stringResource(R.string.storage_cache_effect)
         row.action == StorageAction.Voices -> stringResource(R.string.storage_manage_import)
         row.action == StorageAction.NeedsBridge -> stringResource(R.string.storage_bridge_needed)
         row.action is StorageAction.Official -> stringResource(R.string.storage_model_effect)
@@ -687,7 +685,7 @@ private fun StorageItemSheet(
         else -> null
     }
 
-    val isDestructive = deleting && row.group != StorageGroup.CACHE
+    val isDestructive = deleting && (row.group != StorageGroup.CLEANUP || clearsOldBridge)
 
     var showDependents by remember(row) { mutableStateOf(false) }
     ModalBottomSheet(
@@ -850,9 +848,10 @@ private fun StorageItemSheet(
                         }
                         val actionLabel = stringResource(
                             when {
-                                row.group == StorageGroup.CACHE -> R.string.storage_clear
+                                clearAll -> R.string.storage_clear_action
+                                row.action == StorageAction.OldBridge -> R.string.storage_clear_old_bridges
+                                row.group == StorageGroup.CLEANUP -> R.string.storage_clear
                                 row.group == StorageGroup.AUDIO -> R.string.storage_delete_audio
-                                row.action is StorageAction.OldBridges -> R.string.storage_clear_old_bridges
                                 direct -> R.string.storage_remove
                                 else -> R.string.model_remove_action
                             },

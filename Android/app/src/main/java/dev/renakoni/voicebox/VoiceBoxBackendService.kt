@@ -471,12 +471,6 @@ class VoiceBoxBackendService : Service() {
 
     internal fun removeStorageFiles(files: List<ReviewedFile>, action: StorageAction.FileRemoval, onComplete: (Result<Unit>) -> Unit) =
         importOnWorker(onComplete, message = R.string.storage_removing) { _, _ ->
-            if (action is StorageAction.OldBridges) {
-                for ((id, releases) in action.releases.groupBy { it.backend }) {
-                    val installed = app.bridgePackages.get(id).installedArchive?.usableVersion
-                    check(installed != null && releases.all { it.version < installed }) { "Bridge changed since review" }
-                }
-            }
             if (action == StorageAction.Downloads) clearIdlePresetDownloads { removeReviewedFiles(files) } else removeReviewedFiles(files)
         }
 
