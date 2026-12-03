@@ -14,40 +14,66 @@ import java.util.Locale
 import java.util.UUID
 
 internal class OmniRuntime(private val context: Context, private val directory: File, private val work: File,
-    private val resources: OmniResources, htp: Boolean) : BackendRuntime {
+    private val resources: OmniResources, allowNpu: Boolean) : BackendRuntime {
     override val backend = ExecutionBackend.WEBGPU
-    private val route = if (htp) "htp" else "gpu"
-    override val runtimeLabel = if (htp) "CPU + GPU + HTP" else "CPU + GPU"
+    override var runtimeLabel = backend.label
+        private set
+    private val htp by lazy { if (allowNpu) resources.htp() else null }
+    private var htpFailed = false
     private var engine: Synth? = null
 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         val start = SystemClock.elapsedRealtimeNanos()
         request.context.checkCancelled()
-        val options = OmniSynthesisOptions(request.options)
-        val cloning = request.referenceAudioPath.isNotBlank()
-        require(cloning == request.referenceText.isNotBlank() && request.auxiliaryReferenceAudioPaths.isEmpty())
-        if (cloning && resources.encoders.missing.isNotEmpty()) {
+        val options = try {
+            OmniSynthesisOptions(request.options)
+        } catch (error: IllegalArgumentException) {
+            throw BackendFailure("OMNIVOICE_INVALID_REQUEST", error.message.orEmpty())
+        }
+        if (request.referenceAudioPath.isBlank() || request.referenceText.isBlank()) {
+            throw BackendFailure("OMNIVOICE_INVALID_REQUEST", UiText("reference_required").resolve(context.resources))
+        }
+        require(request.auxiliaryReferenceAudioPaths.isEmpty())
+        if (resources.encoders.missing.isNotEmpty()) {
             throw BackendFailure("OMNIVOICE_ENCODERS_REQUIRED", UiText("omnivoice_encoders_required").resolve(context.resources))
         }
         callbacks.onStage(GenerationStage.INITIALIZING_BACKEND,
             UiText("prototype_stage_initializing_backend", "OmniVoice").resolve(context.resources))
-        val synth = engine ?: Synth(resources.weights.directory, resources.encoders.directory, resources.shared,
-            directory, route).also { engine = it }
-        if (cloning) {
-            val reference = File(request.referenceAudioPath)
-            val wav = if (reference.extension.equals("wav", ignoreCase = true)) reference else {
-                val audio = requireNotNull(MediaAudioDecoder.decodeMonoPcm(reference)) { "Cannot decode the reference audio" }
-                File(work, "reference.wav").also { WavFileWriter.writeMonoPcm16(it, audio.samples, audio.sampleRate) }
-            }
+        val synth = engine ?: try {
+            Synth(resources.weights.directory, resources.encoders.directory, resources.shared, directory).also { engine = it }
+        } catch (error: LinkageError) {
+            throw BackendFailure("OMNIVOICE_GPU_UNAVAILABLE", error.message.orEmpty())
+        }
+        val reference = File(request.referenceAudioPath)
+        val wav = if (reference.extension.equals("wav", ignoreCase = true)) reference else {
+            val audio = requireNotNull(MediaAudioDecoder.decodeMonoPcm(reference)) { "Cannot decode the reference audio" }
+            File(work, "reference.wav").also { WavFileWriter.writeMonoPcm16(it, audio.samples, audio.sampleRate) }
+        }
+        try {
             synth.reference(wav, request.referenceText)
-        } else synth.clearReference()
+        } catch (error: IllegalArgumentException) {
+            throw BackendFailure("OMNIVOICE_INVALID_REQUEST", error.message.orEmpty())
+        }
         val language = request.language.takeUnless { it.isBlank() || it == "auto" } ?: "None"
-        val samples = try {
-            synth.sentence(request.synthesisText, language, 42, options) {
+        fun generateWith(accelerator: OmniHtp?): FloatArray =
+            synth.sentence(request.synthesisText, language, 42, options, accelerator) {
                 request.context.checkCancelled()
+                runtimeLabel = if (accelerator != null) "CPU + GPU + HTP" else backend.label
                 callbacks.onStage(GenerationStage.RUNNING_INFERENCE,
                     UiText("prototype_stage_running_inference").resolve(context.resources))
             }
+        val samples = try {
+            val accelerator = htp.takeUnless { htpFailed }
+            try {
+                generateWith(accelerator)
+            } catch (error: Synth.HtpFailure) {
+                request.context.checkCancelled()
+                htpFailed = true
+                Log.w("OmniVoiceWorker", "HTP graph failed. Retrying on QNN GPU.", error)
+                generateWith(null)
+            }
+        } catch (error: Synth.GpuFailure) {
+            throw BackendFailure("OMNIVOICE_GPU_UNAVAILABLE", error.message.orEmpty())
         } catch (error: Synth.CapacityException) {
             val message = try {
                 UiText("omnivoice_duration_capacity", error.maxSeconds).resolve(context.resources)
@@ -64,7 +90,8 @@ internal class OmniRuntime(private val context: Context, private val directory: 
         val output = File(OutputStorage(requireNotNull(context.getExternalFilesDir(null))).outputRoot(),
             "omnivoice-${UUID.randomUUID()}.wav")
         Synth.wav(output, pcm)
-        Log.i("OmniVoiceWorker", "route=$route clone=$cloning steps=${options.steps} samples=${samples.size} seconds=$seconds")
+        val route = if (runtimeLabel == backend.label) "gpu" else "htp"
+        Log.i("OmniVoiceWorker", "route=$route clone=true steps=${options.steps} samples=${samples.size} seconds=$seconds")
         return GeneratedAudioFile(output, samples.size, 24000, seconds)
     }
 

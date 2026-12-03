@@ -269,6 +269,7 @@ private fun GenerateDock(vm: StudioViewModel, settings: CreationSettings) {
                     StudioButton(onClick = { focus.clearFocus(); vm.generate() }, enabled = vm.canGenerate,
                         modifier = Modifier.weight(1f).height(48.dp)) {
                         val label = when {
+                            vm.selectedModelNeedsGpu -> R.string.model_enable_gpu_acceleration
                             vm.selectedRuntimeUnsupported -> R.string.model_gpu_runtime_unavailable
                             settings.streaming -> R.string.ming_generate_and_play
                             else -> R.string.generate_speech

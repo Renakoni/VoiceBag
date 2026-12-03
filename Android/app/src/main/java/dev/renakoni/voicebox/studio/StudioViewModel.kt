@@ -205,7 +205,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     internal var streamPreview by mutableStateOf<StreamPlayback?>(null); private set
     private var backendModes by mutableStateOf(emptyMap<String, Set<ExecutionBackend>>())
     private val availableBackends get() = selectedVoice?.let(::modelFor)?.let { model ->
-        model.executionModes intersect backendModes[model.ref.backendId].orEmpty()
+        val modes = model.executionModes intersect backendModes[model.ref.backendId].orEmpty()
+        if (gpuEnabled) modes else modes - ExecutionBackend.WEBGPU
     }.orEmpty()
     private var accelerationMode by mutableStateOf(settings.accelerationMode)
     val gpuEnabled get() = accelerationMode != AccelerationMode.OFF
@@ -247,7 +248,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val selectedVoice get() = voices.firstOrNull { it.id == selectedId }
     val busy get() = state.busy || pendingRequest != null || importing || community.working ||
         (officialDownload.requestId != null && !officialDownload.finished) || streamPreview != null
-    val backend get() = if (gpuEnabled && ExecutionBackend.WEBGPU in availableBackends) ExecutionBackend.WEBGPU else ExecutionBackend.CPU
+    val backend get() = if (ExecutionBackend.WEBGPU in availableBackends) ExecutionBackend.WEBGPU else ExecutionBackend.CPU
+    val selectedModelNeedsGpu get() = !gpuEnabled && selectedVoice?.let(::modelFor)?.executionModes ==
+        setOf(ExecutionBackend.WEBGPU)
     val selectedRuntimeUnsupported get() = selectedVoice?.model?.let { backendModes[it.backendId]?.isEmpty() } == true &&
         runtimeReady
     val canGenerate get() = connected && !loading && !busy && !fileBusy && text.isNotBlank() && runtimeReady && availableBackends.isNotEmpty()
@@ -371,7 +374,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val mingWeights = if (states[MingModelPackage.BACKEND]?.usable == true || modelPreview) ming.officialPack() else null
                     val codec = app.qwenModelPackage.pack(QwenModelPackage.CODEC) { ensureActive() }
                     val discovered = app.installedVoiceModels(providers, mingWeights?.installed == true, qwenWeights.installed)
-                    val inputs = discovered.associate { it.ref to modelsRepository.provider(it).referenceInput(it) }
+                    val inputs = discovered.associate { it.ref to app.referenceInput(it) }
                     val packs = providers.associate { provider -> provider.id to provider.resourcePacks { ensureActive() } }.toMutableMap()
                     if ("gptsovits" !in packs) {
                         backendPackages.firstOrNull { it.spec.id == "gptsovits" }?.let { archive ->
@@ -380,7 +383,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     packs[QwenModelPackage.BACKEND] = listOf(codec)
                     val ready = discovered.map { it.ref }.filter { ref ->
-                        // The OmniVoice base voice can synthesize without the optional reference encoders.
+                        // OmniVoice reports missing cloning encoders through the runtime's resource prompt.
                         ref.backendId == "omnivoice" || packs.getValue(ref.backendId).all {
                             it.installed || (it.variants.isNotEmpty() && ref.variant !in it.variants)
                         }
@@ -759,6 +762,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (!canGenerate) return
         val voice = selectedVoice ?: return
         val model = modelFor(voice) ?: return
+        if (model.ref.backendId == "omnivoice" && (voice.audioPath.isBlank() || voice.transcript.isBlank())) {
+            generationError = UiText(R.string.reference_required)
+            return
+        }
         val provider = modelsRepository.provider(model)
         val options = try {
             creationSettings.requestOptions()
@@ -827,6 +834,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             tab = StudioTab.MODELS
                         }
                         "OMNIVOICE_INVALID_REQUEST" -> generationError = UiText.literal(result.message)
+                        "OMNIVOICE_GPU_UNAVAILABLE" -> generationError = UiText(R.string.model_gpu_runtime_unavailable)
                         "EMPTY_SEMANTIC" -> generationError = UiText(R.string.generation_empty)
                         else -> generationError = UiText(R.string.generation_failed)
                     }

@@ -3,7 +3,6 @@ package dev.renakoni.voicebox.model.omnivoice
 import android.content.Context
 import android.os.Bundle
 import dev.renakoni.voicebox.bridge.*
-import dev.renakoni.voicebox.core.DeviceFacts
 import dev.renakoni.voicebox.core.i18n.UiText
 import java.io.File
 
@@ -21,19 +20,12 @@ private class OmniProvider(private val context: Context, private val directory: 
     override val capabilities = BackendCapabilities(listOf("auto", "zh", "en", "ja", "ko", "de", "es", "fr", "it", "ru"), emptySet())
     override val supportsWarmup = false
     override val synthesisSettingsLayout = SynthesisSettingsLayout.entries.firstOrNull { it.name == "OMNIVOICE" }
-    override fun referenceInput(model: CharacterModel) = ReferenceInput.OPTIONAL
     override fun discoverCharacterModels() = listOf(model)
     override fun inspect(model: CharacterModel) = ModelInspectionResult(resources.weights.missing)
     override fun findReferenceExample(model: CharacterModel): ReferenceExample? = null
     override fun supportsAuxiliaryReferences(model: CharacterModel) = false
-    override fun executionModes(): Set<ExecutionBackend> = try {
-        System.load(File(directory, "libQnnGpu.so").absolutePath)
-        model.executionModes
-    } catch (_: UnsatisfiedLinkError) {
-        emptySet()
-    }
-    override fun accelerationInfo() = AccelerationInfo(device = "Hexagon v75", available =
-        DeviceFacts.hexagonArch == 75 && File(resources.shared, "libQnnHtpV75Skel.so").isFile)
+    override fun executionModes() = model.executionModes
+    override fun accelerationInfo() = AccelerationInfo(available = resources.htp() != null)
     override fun createRuntime(execution: ExecutionBackend): BackendRuntime {
         check(execution == ExecutionBackend.WEBGPU) { "OmniVoice requires QNN GPU acceleration" }
         return OmniRuntime(context, directory, work, resources, allowNpu)
@@ -53,7 +45,7 @@ private class OmniProvider(private val context: Context, private val directory: 
         val host = resources.getResourcePackageName(dev.renakoni.voicebox.core.R.string.voicebox_message_package)
         OmniSynthesisOptions.controls.filter { resources.getIdentifier(it.label, "string", host) != 0 }
     }
-    override fun studioOptions(values: Map<String, String>) = validateOptions(values)
+    override fun studioOptions(values: Map<String, String>) = values
     override fun validateOptions(options: Map<String, String>): Map<String, String> {
         OmniSynthesisOptions(options)
         return options

@@ -106,6 +106,10 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
         fun open(selection: RuntimeSelection): BackendRuntime = WorkerRuntime(context, id, selection.backend,
             Bundle(options).apply { putBoolean("allowNpu", selection.npu) }, retain = true)
         if (execution == ExecutionBackend.CPU || !allowGpu) return open(RuntimeSelection(ExecutionBackend.CPU))
+        if (archive.active?.probeAcceleration == false) {
+            // This bridge selects and validates its acceleration path when it opens the requested model.
+            return if (probeIfMissing) open(RuntimeSelection(execution, allowNpu)) else null
+        }
         val state = accelerationState()
         val selected = if (probeIfMissing) state.select(execution, allowGpu, allowNpu,
             { probe(false, options) }, { probe(true, options) })

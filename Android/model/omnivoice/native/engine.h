@@ -3,12 +3,10 @@
 #include <android/log.h>
 #include <fcntl.h>
 #include <sys/file.h>
-#include <sys/system_properties.h>
 #include <unistd.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -22,10 +20,6 @@
 
 namespace omni {
 namespace fs = std::filesystem;
-using Clock = std::chrono::steady_clock;
-inline double ms(Clock::time_point t) {
-    return std::chrono::duration<double,std::milli>(Clock::now()-t).count();
-}
 template<class T> std::vector<T> read(const fs::path& p) {
     auto bytes = fs::file_size(p);
     if (bytes % sizeof(T)) throw std::runtime_error("Invalid data size: " + p.string());
@@ -34,52 +28,49 @@ template<class T> std::vector<T> read(const fs::path& p) {
     if (!f.read(reinterpret_cast<char*>(v.data()), bytes)) throw std::runtime_error("Cannot read " + p.string());
     return v;
 }
-template<class T> void write(const fs::path& p, const std::vector<T>& v) {
-    std::ofstream f(p,std::ios::binary);
-    if (!f.write(reinterpret_cast<const char*>(v.data()), v.size()*sizeof(T))) throw std::runtime_error("Cannot write "+p.string());
-}
 template<class T> Ort::Value tensor(std::vector<T>& v, std::initializer_list<int64_t> dims) {
     static auto memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     return Ort::Value::CreateTensor<T>(memory,v.data(),v.size(),dims.begin(),dims.size());
 }
+struct QnnError : std::runtime_error {
+    bool htp;
+    QnnError(bool htp, const char* message) : std::runtime_error(message), htp(htp) {}
+};
+
 class Stage {
     Ort::Session session{nullptr};
     std::vector<std::string> names;
     std::vector<const char*> inputs;
     std::string output;
+    bool accelerated, htp;
 public:
-    Stage(Ort::Env& env, fs::path path, const std::string& route) {
+    Stage(Ort::Env& env, fs::path path, const fs::path& backend = {}, const fs::path& context = {})
+    try : accelerated(!backend.empty()), htp(!context.empty()) {
         struct ContextLock {
             int fd=-1;
             ~ContextLock(){if(fd>=0)::close(fd);}
         } lock;
         fs::path cache,temp,source=path;
         Ort::SessionOptions opt;
-        opt.SetIntraOpNumThreads(route=="cpu" ? 5 : 1);
+        opt.SetIntraOpNumThreads(accelerated ? 1 : 5);
         opt.AddConfigEntry("session.intra_op.allow_spinning","0");
-        opt.SetGraphOptimizationLevel(route=="cpu" ? ORT_ENABLE_ALL : ORT_ENABLE_BASIC);
-        if (route!="cpu") {
+        opt.SetGraphOptimizationLevel(accelerated ? ORT_ENABLE_BASIC : ORT_ENABLE_ALL);
+        if (accelerated) {
             std::unordered_map<std::string,std::string> props;
-            props["backend_path"] = route=="htp" ? "libQnnHtp.so" : "libQnnGpu.so";
-            if (route=="htp") {
+            props["backend_path"] = backend.string();
+            if (htp) {
                 props["htp_performance_mode"]="burst";
                 props["enable_htp_fp16_precision"]="1";
                 props["htp_graph_finalization_optimization_mode"]="3";
-                if (std::getenv("OMNI_PROFILE")) {
-                    props["profiling_level"]="detailed";
-                    props["profiling_file_path"]=path.string()+".csv";
-                }
-                // Device-local caches are keyed by source identity and runtime version.
-                auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(fs::last_write_time(path).time_since_epoch());
-                auto key = std::to_string(fs::file_size(path))+"-"+std::to_string(stamp.count());
-                char build[PROP_VALUE_MAX]={};
-                __system_property_get("ro.vendor.build.fingerprint",build);
-                cache=path.string()+"."+OrtGetApiBase()->GetVersionString()+".qnn242-v75-"+
-                      std::to_string(std::hash<std::string>{}(build))+"."+key+".ctx.onnx";
+                auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    fs::last_write_time(source).time_since_epoch()).count();
+                auto key = source.filename().string() + "." + std::to_string(fs::file_size(source)) +
+                    "-" + std::to_string(stamp) + ".ctx.onnx";
+                cache = context / key;
                 lock.fd=::open((cache.string()+".lock").c_str(),O_CREAT|O_RDWR,0600);
                 if(lock.fd<0 || flock(lock.fd,LOCK_EX)!=0) throw std::runtime_error("Cannot lock HTP context "+cache.string());
                 if(fs::exists(cache))path=cache;
-            } else if (route!="gpu") throw std::runtime_error("Unknown backend: "+route);
+            }
             opt.AppendExecutionProvider("QNN",props);
             opt.AddConfigEntry("session.disable_cpu_ep_fallback","1");
         }
@@ -110,11 +101,17 @@ public:
             names.emplace_back(session.GetInputNameAllocated(i,allocator).get());
         for (auto& name:names) inputs.push_back(name.c_str());
         output=session.GetOutputNameAllocated(0,allocator).get();
+    } catch (const std::exception& error) {
+        if (!backend.empty()) throw QnnError(!context.empty(), error.what());
+        throw;
     }
-    Ort::Value run(const Ort::Value* values, size_t count) {
+    Ort::Value run(const Ort::Value* values, size_t count) try {
         const char* out=output.c_str();
         auto result=session.Run(Ort::RunOptions{nullptr},inputs.data(),values,count,&out,1);
         return std::move(result.front());
+    } catch (const Ort::Exception& error) {
+        if (accelerated) throw QnnError(htp, error.what());
+        throw;
     }
     int rows() const {
         auto type=session.GetInputTypeInfo(0);
@@ -127,6 +124,7 @@ inline std::vector<float> trim(std::vector<float> in, int middle,int leading,int
     constexpr int hop=240;
     std::vector<double> power(in.size()+1,0);
     for (size_t i=0;i<in.size();++i) {
+        if (!std::isfinite(in[i])) throw std::runtime_error("Non-finite PCM sample");
         int16_t s=static_cast<int16_t>(std::clamp(in[i]*32768.f,-32768.f,32767.f));
         in[i]=s/32768.f;
         power[i+1]=power[i]+double(s)*s;
@@ -162,7 +160,10 @@ inline std::vector<float> postprocess(std::vector<float> pcm,float rms,bool trim
     if(trimSilence) pcm=trim(std::move(pcm),500,100,100);
     if(pcm.empty()) throw std::runtime_error("Decoder output is silent");
     float peak=0;
-    for(float s:pcm) peak=std::max(peak,std::abs(s));
+    for(float s:pcm) {
+        if (!std::isfinite(s)) throw std::runtime_error("Non-finite PCM sample");
+        peak=std::max(peak,std::abs(s));
+    }
     float scale=rms<0 ? (peak>1e-6f ? 0.5f/peak : 1.f) : std::min(1.f,rms/0.1f);
     int fade=std::min<int>(2400,pcm.size()/2);
     for(int i=0;i<int(pcm.size());++i) {
@@ -172,19 +173,17 @@ inline std::vector<float> postprocess(std::vector<float> pcm,float rms,bool trim
     pcm.insert(pcm.begin(),2400,0.f); pcm.resize(pcm.size()+2400);
     return pcm;
 }
-struct Audio {
-    std::vector<int32_t> codes;
-    std::vector<float> pcm;
-    double blocks_ms=0,head_ms=0,sampling_ms=0,decode_ms=0;
-};
 using Stages=std::vector<std::unique_ptr<Stage>>;
-inline fs::path graph_path(const fs::path& dir,const std::string& name) {
-    auto shared=dir.parent_path()/"graphs"/(dir.filename().string()+"-"+name);
-    return fs::exists(shared)?shared:dir/name;
+inline fs::path graph_path(const fs::path& root, int bucket, const std::string& name) {
+    return root / "graphs" / ("b" + std::to_string(bucket) + "-" + name);
 }
-inline Stages load_blocks(Ort::Env& env,const fs::path& dir,const std::string& route,int first,int end) {
+inline Stages load_blocks(Ort::Env& env, const fs::path& root, int bucket, const fs::path& backend,
+                          const fs::path& context, int first, int end) {
     Stages stages;
-    for(int i=first;i<end;i+=4) stages.emplace_back(std::make_unique<Stage>(env,graph_path(dir,"block-"+std::to_string(i)+".onnx"),route));
+    for (int i = first; i < end; i += 4) {
+        auto path = graph_path(root, bucket, "block-" + std::to_string(i) + ".onnx");
+        stages.emplace_back(std::make_unique<Stage>(env, path, backend, context));
+    }
     return stages;
 }
 struct Lane {
@@ -215,52 +214,36 @@ class Engine {
     std::vector<float> audio;
     std::ifstream text;
     Stages blocks,uncondGpu,uncondHtp;
-    std::unique_ptr<Stage> head,decoder,sampler,compactHead;
+    std::unique_ptr<Stage> head,decoder;
     int n,partition=0;
 public:
-    Engine(const fs::path& root,int bucket,const std::string& route):
-      audio(read<float>(root/"audio.f32")),text(root/"text.f32",std::ios::binary),n(bucket) {
-        auto dir=root/("b"+std::to_string(n));
+    Engine(const fs::path& root, int bucket, int split, int gpuLayers, const fs::path& gpu,
+           const fs::path& htp, const fs::path& context):
+        audio(read<float>(root/"audio.f32")),text(root/"text.f32",std::ios::binary),n(bucket),partition(split) {
         if(!text || audio.size()!=8*1025*1024) throw std::runtime_error("Incomplete embedding assets");
-        const char* variant=std::getenv("OMNI_VARIANT");
-        auto body=variant ? root/variant/dir.filename() : dir;
-        std::ifstream layout(body/"partition.txt");layout>>partition;
-        std::ifstream lanes(body/"lanes.txt");
-        int gpuLayers=0;
-        if(route=="htp" && lanes>>partition>>gpuLayers) {
-            if(partition<=0||partition>=n||gpuLayers<=0||gpuLayers>28||gpuLayers%4)
-                throw std::runtime_error("Invalid parallel CFG layout");
-            auto laneDir=[&](int size){
-                auto s=body.parent_path()/("s"+std::to_string(size));
-                return fs::exists(graph_path(s,"block-0.onnx"))?s:body.parent_path()/("b"+std::to_string(size));
-            };
-            blocks=load_blocks(env,laneDir(partition),"htp",0,28);
-            uncondGpu=load_blocks(env,laneDir(n-partition),"gpu",0,gpuLayers);
-            uncondHtp=load_blocks(env,laneDir(n-partition),"htp",gpuLayers,28);
+        if (partition) {
+            blocks = load_blocks(env, root, partition, htp, context, 0, 28);
+            uncondGpu = load_blocks(env, root, n - partition, gpu, {}, 0, gpuLayers);
+            uncondHtp = load_blocks(env, root, n - partition, htp, context, gpuLayers, 28);
         } else {
-            blocks=load_blocks(env,body,route,0,28);
+            blocks = load_blocks(env, root, n, htp.empty() ? gpu : htp, context, 0, 28);
         }
-        if(blocks.empty()) throw std::runtime_error("Missing backbone");
-        if(route=="htp" && fs::exists(graph_path(body,"compact.onnx"))) compactHead=std::make_unique<Stage>(env,graph_path(body,"compact.onnx"),"gpu");
-        else if(fs::exists(graph_path(body,"sample.onnx"))) sampler=std::make_unique<Stage>(env,graph_path(body,"sample.onnx"),"gpu");
-        else {
-            auto headPath=graph_path(body,"head.onnx");
-            head=std::make_unique<Stage>(env,fs::exists(headPath)?headPath:graph_path(dir,"head.onnx"),"gpu");
-        }
-        auto dac=root/"codec/higgs_decoder.onnx";
-        if(std::getenv("OMNI_DAC_FP16")) dac=root/"codec/decoder16.onnx";
-        decoder=std::make_unique<Stage>(env,dac,"cpu");
+        head = std::make_unique<Stage>(env, graph_path(root, n, partition ? "compact.onnx" : "head.onnx"), gpu);
+        decoder = std::make_unique<Stage>(env, root/"codec/higgs_decoder.onnx");
     }
-    Audio generate(const std::vector<int>& ids,const std::vector<int32_t>& ref,int t,float rms,
-                   uint32_t seed,const std::vector<float>& uniform,int steps,
-                   float guidanceScale,float positionTemperature,bool trimSilence) {
+
+    std::vector<float> generate(const std::vector<int>& ids, const std::vector<int32_t>& ref, int t, float rms,
+                                uint32_t seed, int steps, float guidanceScale, float positionTemperature, bool trimSilence) {
         int r=ref.size()/8,p=ids.size(),c=p+r+t;
         int u=partition?partition:c;
-        if(t<1 || steps<1 || p<1 || c>u || u+t>n || ref.size()%8 ||
-           (!uniform.empty() && uniform.size()!=size_t(steps*8*t))) throw std::runtime_error("Invalid request dimensions");
-        if(sampler && guidanceScale!=2.f) throw std::runtime_error("The fused sampling graph requires guidance scale 2.0");
+        if(t<1 || steps<1 || p<1 || c>u || u+t>n || ref.size()%8) throw std::runtime_error("Invalid request dimensions");
         for(int v:ref) if(v<0||v>=1024) throw std::runtime_error("Invalid reference code");
-        std::vector<float> hidden(n*1024,0),cosine(n*128),sine(n*128),mask(n*n,-10000);
+        std::vector<float> hidden(n*1024,0),cosine,sine,mask;
+        if (!partition) {
+            cosine.resize(n*128);
+            sine.resize(n*128);
+            mask.resize(n*n,-10000);
+        }
         for(int i=0;i<p;++i) {
             if(ids[i]<0||ids[i]>=151676) throw std::runtime_error("Invalid text token");
             text.seekg(int64_t(ids[i])*1024*sizeof(float));
@@ -274,7 +257,7 @@ public:
             }
         };
         for(int i=0;i<r;++i) embed(&hidden[(p+i)*1024],ref,r,i);
-        for(int i=0;i<n;++i){
+        for(int i=0;!partition && i<n;++i){
             int pos=i<u?i:i-u;
             for(int k=0;k<128;++k){
                 double angle=pos*std::pow(1.e6,-2.*(k%64)/128.);
@@ -282,32 +265,29 @@ public:
             }
             for(int j=0;j<n;++j) if((i<c&&j<c)||(i>=u&&i<u+t&&j>=u&&j<u+t)||i==j) mask[i*n+j]=0;
         }
-        Audio result;
-        auto& codes=result.codes;
-        codes.assign(8*t,1024);
+        std::vector<int32_t> codes(8*t,1024);
         std::mt19937 rng(seed);
         std::uniform_real_distribution<float> rand(0.f,1.f);
         const float positionDivisor=std::max(1.f,positionTemperature);
         const float positionNoiseScale=std::min(1.f,positionTemperature);
         std::vector<float> noise(t*8),scores(t*8);
         std::vector<int> order(t*8),pred(t*8);
-        int cap=sampler?sampler->rows()/2:(compactHead?compactHead->rows()/2:0);
-        if(cap && t>cap) throw std::runtime_error("Output exceeds sampler bucket");
+        int cap=partition ? head->rows()/2 : 0;
+        if(cap && t>cap) throw std::runtime_error("Output exceeds compact-head capacity");
         std::vector<float> compact(cap*2*1024,0);
         std::unique_ptr<Lane> cond,uncond;
         std::vector<float> joined;
-        if(!uncondGpu.empty()){
+        if(partition){
             cond=std::make_unique<Lane>(u,c);uncond=std::make_unique<Lane>(n-u,t);joined.resize(n*1024);
         }
         int remaining=8*t;
-        for(int step=0;step<steps;++step) {
+        for(int step=0;step<steps && remaining>0;++step) {
             for(int i=0;i<t;++i){
                 auto dst=&hidden[(p+r+i)*1024];
                 embed(dst,codes,t,i);
                 std::copy_n(dst,1024,&hidden[(u+i)*1024]);
             }
-            Ort::Value in[]={tensor(hidden,{n,1024}),tensor(cosine,{n,1,128}),tensor(sine,{n,1,128}),tensor(mask,{1,n,n})};
-            auto start=Clock::now();
+            Ort::Value backbone{nullptr};
             if(cond) {
                 auto prefix=std::async(std::launch::async,[&]{
                     return uncond->run(uncondGpu,uncond->input(&hidden[u*1024]));
@@ -316,25 +296,23 @@ public:
                 auto unconditional=uncond->run(uncondHtp,prefix.get());
                 std::copy_n(conditional.GetTensorData<float>(),u*1024,joined.data());
                 std::copy_n(unconditional.GetTensorData<float>(),(n-u)*1024,&joined[u*1024]);
-                in[0]=tensor(joined,{n,1024});
+                backbone=tensor(joined,{n,1024});
             } else {
+                Ort::Value in[]={tensor(hidden,{n,1024}),tensor(cosine,{n,1,128}),tensor(sine,{n,1,128}),tensor(mask,{1,n,n})};
                 for(auto& block:blocks) in[0]=block->run(in,4);
+                backbone=std::move(in[0]);
             }
-            result.blocks_ms+=ms(start);
-            start=Clock::now();
             Ort::Value logits{nullptr};
             if(cap) {
-                auto h=in[0].GetTensorData<float>();
+                auto h=backbone.GetTensorData<float>();
                 std::copy_n(h+(p+r)*1024,t*1024,compact.data());
                 std::copy_n(h+u*1024,t*1024,compact.data()+cap*1024);
                 auto packed=tensor(compact,{cap*2,1024});
-                logits=(sampler?sampler:compactHead)->run(&packed,1);
-            } else logits=head->run(in,1);
-            result.head_ms+=ms(start);
-            start=Clock::now();
+                logits=head->run(&packed,1);
+            } else logits=head->run(&backbone,1);
             auto data=logits.GetTensorData<float>();
             if(positionTemperature>0.f) {
-                for(int i=0;i<t*8;++i) noise[i]=uniform.empty()?rand(rng):uniform[step*t*8+i];
+                for(int i=0;i<t*8;++i) noise[i]=rand(rng);
             }
             auto select=[&](int first,int end){
                 float row[1025];
@@ -342,51 +320,37 @@ public:
                     order[i]=i;
                     if(codes[i]!=1024){scores[i]=-INFINITY;continue;}
                     int cb=i/t,frame=i%t;
-                    float confidence;
-                    if(sampler) {
-                        auto pair=data+(frame*8+cb)*2;
-                        pred[i]=int(pair[0]);confidence=pair[1];
-                    } else {
-                        auto cond=data+((cap?0:p+r)+frame)*8200+cb*1025;
-                        auto uncond=data+((cap?cap:u)+frame)*8200+cb*1025;
-                        float vmax;
-                        int best=guided_row(cond,uncond,row,vmax,guidanceScale);
-                        pred[i]=best;
-                        confidence=row[best]-vmax-std::log(sum_exp(row,vmax));
-                    }
+                    auto cond=data+((cap?0:p+r)+frame)*8200+cb*1025;
+                    auto uncond=data+((cap?cap:u)+frame)*8200+cb*1025;
+                    float vmax;
+                    int best=guided_row(cond,uncond,row,vmax,guidanceScale);
+                    pred[i]=best;
+                    float confidence=row[best]-vmax-std::log(sum_exp(row,vmax));
                     scores[i]=confidence-cb*5.f;
                     if(positionTemperature>0.f) {
                         // Scale scores and noise together to avoid overflow at very low temperatures.
                         scores[i]=scores[i]/positionDivisor-positionNoiseScale*std::log(-std::log(noise[i]+1e-10f)+1e-10f);
                     }
+                    if(!std::isfinite(scores[i])) throw std::runtime_error("Non-finite logits at step "+std::to_string(step));
                 }
             };
-            if(sampler) select(0,8*t);
-            else {
-                std::thread workers[3];
-                for(int k=0;k<3;++k) workers[k]=std::thread(select,k*2*t,(k+1)*2*t);
+            {
+                std::future<void> workers[3];
+                for(int k=0;k<3;++k) workers[k]=std::async(std::launch::async,select,k*2*t,(k+1)*2*t);
                 select(6*t,8*t);
-                for(auto& th:workers) th.join();
+                for(auto& worker:workers) worker.get();
             }
             auto shift=[&](int s){float u=float(s)/steps;return 0.1f*u/(1.f-0.9f*u);};
             int count=step+1==steps?remaining:std::min(remaining,int(std::ceil(8*t*(shift(step+1)-shift(step)))));
             std::partial_sort(order.begin(),order.begin()+count,order.end(),[&](int a,int b){return scores[a]>scores[b];});
-            for(int j=0;j<count;++j){
-                int i=order[j];
-                if(!std::isfinite(scores[i])) throw std::runtime_error("Non-finite logits at step "+std::to_string(step));
-                codes[i]=pred[i];
-            }
+            for(int j=0;j<count;++j) codes[order[j]]=pred[order[j]];
             remaining-=count;
-            result.sampling_ms+=ms(start);
         }
-        auto start=Clock::now();
         std::vector<int64_t> longs(codes.begin(),codes.end());
         auto input=tensor(longs,{8,1,t});
         auto decoded=decoder->run(&input,1);
         auto ptr=decoded.GetTensorData<float>();
-        result.pcm=postprocess({ptr,ptr+decoded.GetTensorTypeAndShapeInfo().GetElementCount()},rms,trimSilence);
-        result.decode_ms=ms(start);
-        return result;
+        return postprocess({ptr,ptr+decoded.GetTensorTypeAndShapeInfo().GetElementCount()},rms,trimSilence);
     }
 };
 }

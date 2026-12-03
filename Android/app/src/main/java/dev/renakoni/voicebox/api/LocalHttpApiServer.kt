@@ -253,7 +253,9 @@ class LocalHttpApiServer(
         val optional = referenceInput == ReferenceInput.OPTIONAL
         val pairedReference = model.ref.requiresPairedReference
         val payload = if (useVoiceDefaults) {
-            val reference = if (usesReference && !optional && active == null && (input.referenceAudioPath.isBlank() || input.referenceText.isBlank()))
+            val overridesReference = pairedReference && (explicitAudio || explicitTranscript)
+            val reference = if (!overridesReference && usesReference && !optional && active == null &&
+                (input.referenceAudioPath.isBlank() || input.referenceText.isBlank()))
                 runCatching { bridge.referenceExample(model) }.getOrNull() else null
             val referenceLanguage = reference?.let {
                 if (it.language == "auto") ReferenceLanguage.resolve(it.language, it.referenceText.orEmpty()) else it.language
@@ -263,9 +265,9 @@ class LocalHttpApiServer(
                 backendName = input.backendName.ifBlank { active?.backend?.name.orEmpty() },
                 language = language,
                 promptLanguage = input.promptLanguage.ifBlank { active?.promptLanguage ?: referenceLanguage ?: language },
-                referenceAudioPath = if (optional && (explicitAudio || (pairedReference && explicitTranscript))) input.referenceAudioPath else
+                referenceAudioPath = if (overridesReference || (optional && explicitAudio)) input.referenceAudioPath else
                     input.referenceAudioPath.ifBlank { active?.referenceAudioPath ?: reference?.audioFile?.absolutePath.orEmpty() },
-                referenceText = if (optional && (explicitAudio || explicitTranscript)) input.referenceText else
+                referenceText = if (overridesReference || (optional && (explicitAudio || explicitTranscript))) input.referenceText else
                     input.referenceText.ifBlank { active?.referenceText ?: reference?.referenceText.orEmpty() },
                 auxiliaryReferenceAudioPaths = if (useDefaultAuxiliary) active?.auxiliaryReferenceAudioPaths.orEmpty() else input.auxiliaryReferenceAudioPaths,
             )

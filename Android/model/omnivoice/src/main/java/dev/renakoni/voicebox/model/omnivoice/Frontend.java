@@ -62,10 +62,10 @@ final class Frontend {
         }
     }
     int[] ids(String text,String ref,String lang,String instruct) {
-        String full=((ref.isEmpty()?"":ref.trim()+" ")+text.trim()).replaceAll("[\\r\\n]+","")
+        String full=(ref.trim()+" "+text.trim()).replaceAll("[\\r\\n]+","")
                 .replace('（','(').replace('）',')').replaceAll("[ \\t]+"," ")
                 .replaceAll("(?<=[一-鿿])\\s+|\\s+(?=[一-鿿])","");
-        String src=Normalizer.normalize((ref.isEmpty()?"":"<|denoise|>")+"<|lang_start|>"+lang+"<|lang_end|><|instruct_start|>"
+        String src=Normalizer.normalize("<|denoise|><|lang_start|>"+lang+"<|lang_end|><|instruct_start|>"
                 +instruct+"<|instruct_end|><|text_start|>"+full+"<|text_end|>",Normalizer.Form.NFC);
         List<Integer> tokens=new ArrayList<>();
         Matcher matcher=boundaries.matcher(src);
@@ -86,7 +86,7 @@ final class Frontend {
         }).sum();
     }
     int duration(String text,String ref,int refFrames,double speed) {
-        double frames=refFrames>0 ? weight(text)*refFrames/weight(ref) : weight(text)*25/weight("Nice to meet you.");
+        double frames=weight(text)*refFrames/weight(ref);
         double estimated=frames<50 ? 50*Math.cbrt(frames/50) : frames;
         return Math.max(1,(int)(estimated/speed));
     }

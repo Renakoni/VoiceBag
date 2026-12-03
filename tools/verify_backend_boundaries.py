@@ -87,6 +87,8 @@ def verify_package(spec, data):
         keys = ("id", "contract", "entry", "code", "abi", "minAppVersionCode")
         require(all(manifest.get(key, 1) == spec.get(key, 1) for key in keys),
                 f"{backend}: embedded bridge metadata differs")
+        require(manifest.get("probeAcceleration", True) == spec.get("probeAcceleration", True),
+                f"{backend}: embedded acceleration policy differs")
         dsp = set()
         if backend == "gptsovits":
             libs = GPT_LIBS

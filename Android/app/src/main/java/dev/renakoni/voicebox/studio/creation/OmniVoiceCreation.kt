@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,7 +40,7 @@ internal object OmniVoiceCreation : CreationModel by DefaultCreation {
                     SynthesisInstructionField(instruction, title, stringResource(R.string.omnivoice_instruct_example)) {
                         settings.changeOptions(if (it.isEmpty()) options - "instruct" else options + ("instruct" to it))
                     }
-                    settings.optionError("instruct", instruction)?.let {
+                    remember(settings, instruction) { settings.optionError("instruct", instruction) }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                 }
@@ -59,7 +60,7 @@ internal object OmniVoiceCreation : CreationModel by DefaultCreation {
             settings.changeOptions(options.filterKeys { it == "instruct" })
         }) {
             SheetSection(stringResource(R.string.settings_synthesis)) {
-                val invalidDuration = settings.optionError("duration", duration) != null
+                val invalidDuration = remember(settings, duration) { settings.optionError("duration", duration) != null }
                 OutlinedTextField(duration, { value ->
                     val seconds = value.replace(',', '.')
                     settings.changeOptions(if (seconds.isEmpty()) options - "duration" else options + ("duration" to seconds))

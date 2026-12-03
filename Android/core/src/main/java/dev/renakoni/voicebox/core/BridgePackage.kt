@@ -25,6 +25,7 @@ class BridgePackageSpec(internal val json: JSONObject) {
     val entry = json.getString("entry")
     val code = json.getString("code")
     val contract = json.getInt("contract")
+    internal val probeAcceleration = json.optBoolean("probeAcceleration", true)
     internal val parts = json.getJSONArray("parts").let { items -> List(items.length()) { i ->
         val part = items.getJSONObject(i)
         BridgePart(part.getString("url"), part.getLong("bytes"))
@@ -64,7 +65,7 @@ class BridgePackageSpec(internal val json: JSONObject) {
     fun verifyManifest(manifest: JSONObject) {
         requireUi(manifest.optString("id") == id && manifest.optInt("contract") == contract &&
             manifest.optString("entry") == entry && manifest.optString("abi") == abi &&
-            manifest.optString("code") == code &&
+            manifest.optString("code") == code && manifest.optBoolean("probeAcceleration", true) == probeAcceleration &&
             (contract < 2 || manifest.optLong("minAppVersionCode") == minAppVersionCode)) {
             UiText("model_incomplete")
         }
@@ -99,7 +100,8 @@ class BridgePackages(private val context: Context) {
     fun refreshOffers() = releases.refresh()
 }
 
-data class InstalledBridge(val id: String, val entry: String, val code: String, val directory: File) {
+data class InstalledBridge(val id: String, val entry: String, val code: String, val directory: File,
+    val probeAcceleration: Boolean = true) {
     val revision: String get() = directory.parentFile!!.name
 }
 
@@ -139,7 +141,7 @@ class BridgePackage(
                 meta.getString("abi") != abi || meta.optLong("minAppVersionCode", 1) > appVersion ||
                 android.os.Build.VERSION.SDK_INT < (known?.minSdk ?: minSdk) ||
                 !BridgePackageSpec.safePath(code) || !File(directory, code).isFile) return null
-            InstalledBridge(bundled.id, meta.getString("entry"), code, directory)
+            InstalledBridge(bundled.id, meta.getString("entry"), code, directory, meta.optBoolean("probeAcceleration", true))
         }.getOrNull()
     }
     private fun Slot.state(target: BridgePackageSpec): BridgeInstallState {

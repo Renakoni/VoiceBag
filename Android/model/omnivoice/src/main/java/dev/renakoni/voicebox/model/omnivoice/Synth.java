@@ -16,34 +16,68 @@ final class Synth implements AutoCloseable {
             maxSeconds = (double) frames / FRAMES_PER_SECOND;
         }
     }
-    private static native long open(String root,int bucket,String route,String libs);
+    static final class HtpFailure extends IllegalStateException {
+        HtpFailure(String message) { super(message); }
+    }
+
+    static final class GpuFailure extends IllegalStateException {
+        GpuFailure(String message) { super(message); }
+    }
+
+    private static native long open(String root, int bucket, int split, int gpuLayers,
+                                    String gpu, String htp, String htpCache);
     private static native void close(long handle);
     private static native float[] generate(long handle, int[] ids, int[] ref, int frames, float rms, int seed,
                                            int steps, float guidanceScale, float positionTemperature,
-                                           boolean postprocessOutput, String noise);
-    private static native int[] encode(String root,float[] pcm,int rate,float[] rms);
-    final Frontend frontend;
-    private final File root, encoders, shared;
-    private final String route;
+                                           boolean postprocessOutput);
+    private static native int[] encode(String root,float[] pcm,int rate,int maxFrames,float[] rms);
+    private final Frontend frontend;
+    private final File root, encoders, gpu;
+    private final List<Bucket> buckets = new ArrayList<>();
     private int bucket;
+    private boolean htpLoaded;
     private long handle;
-    int[] codes={};
-    float rms=-1;
-    String transcript="";
+    private int[] codes={};
+    private float rms=-1;
+    private String transcript="";
 
-    Synth(File root, File encoders, File shared, File bridge, String route) throws Exception {
+    Synth(File root, File encoders, File shared, File bridge) throws Exception {
         this.root = root;
         this.encoders = encoders;
-        this.shared = shared;
-        this.route = route;
+        this.gpu = new File(bridge, "libQnnGpu.so");
         System.load(new File(shared, "libonnxruntime-qnn.so").getAbsolutePath());
-        System.load(new File(bridge, "libQnnGpu.so").getAbsolutePath());
-        if ("htp".equals(route)) {
-            for (String name : new String[]{"libQnnSystem.so", "libQnnHtpV75Stub.so", "libQnnHtpPrepare.so", "libQnnHtp.so"})
-                System.load(new File(shared, name).getAbsolutePath());
-        }
         frontend=new Frontend(root);
         System.load(new File(bridge,"libvoicebox_omnivoice.so").getAbsolutePath());
+        File[] dirs = root.listFiles();
+        if (dirs != null) for (File dir : dirs) {
+            if (dir.isDirectory() && dir.getName().matches("b[0-9]+")) buckets.add(new Bucket(dir));
+        }
+        if (buckets.isEmpty()) throw new IOException("Missing OmniVoice model buckets");
+        buckets.sort(Comparator.comparingInt(item -> item.size));
+    }
+
+    private static final class Bucket {
+        final int size, split, gpuLayers;
+
+        Bucket(File directory) throws IOException {
+            size = Integer.parseInt(directory.getName().substring(1));
+            File layout = new File(directory, "lanes.txt");
+            if (layout.isFile()) {
+                String[] fields = new String(Files.readAllBytes(layout.toPath()), StandardCharsets.UTF_8).trim().split("\\s+");
+                if (fields.length != 2) throw new IOException("Invalid OmniVoice lane layout");
+                split = Integer.parseInt(fields[0]);
+                gpuLayers = Integer.parseInt(fields[1]);
+                if (split <= 0 || split >= size || gpuLayers <= 0 || gpuLayers > 28 || gpuLayers % 4 != 0)
+                    throw new IOException("Invalid OmniVoice lane layout");
+            } else {
+                split = 0;
+                gpuLayers = 0;
+            }
+        }
+
+        int capacity(int prefix, boolean htp) {
+            return htp && split != 0 ? Math.min(split - prefix, size - split) : (size - prefix) / 2;
+        }
     }
     void reference(File wav,String text) throws Exception {
         transcript=text.trim();
@@ -60,30 +94,26 @@ final class Synth implements AutoCloseable {
         StringBuilder hex=new StringBuilder();
         for(byte v:hash.digest(raw)) hex.append(String.format(Locale.ROOT,"%02x",v&255));
         Path cache=new File(root,"voices/"+hex+".bin").toPath();
-        if(Files.isRegularFile(cache) && System.getenv("OMNI_REFERENCE_TRACE")==null) {
-            try(DataInputStream in=new DataInputStream(new BufferedInputStream(Files.newInputStream(cache)))) {
-                rms=in.readFloat(); int length=in.readInt();
-                if(length<=0 || length%8!=0 || 8L+4L*length!=Files.size(cache)) throw new IOException("Invalid cached voice");
-                codes=new int[length];
-                for(int i=0;i<length;i++) codes[i]=in.readInt();
-            }
+        if (Files.isRegularFile(cache) && readReferenceCache(cache)) {
             return;
         }
         ByteBuffer b=ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-        if(b.getInt()!=0x46464952 || b.getInt(8)!=0x45564157) throw new IOException("Expected RIFF WAVE");
+        if(raw.length<12 || b.getInt()!=0x46464952 || b.getInt(8)!=0x45564157) throw new IOException("Expected RIFF WAVE");
         int format=0,channels=0,rate=0,bits=0,offset=-1,size=0;
         for(int p=12;p<=raw.length-8;) {
             int tag=b.getInt(p),len=b.getInt(p+4);
-            if(len<0 || (long)p+8+len>raw.length) throw new IOException("Invalid WAV chunk");
+            long end=(long)p+8+len;
+            if(len<0 || end>raw.length) throw new IOException("Invalid WAV chunk");
             if(tag==0x20746d66 && len>=16) {
                 format=b.getShort(p+8);channels=b.getShort(p+10);rate=b.getInt(p+12);bits=b.getShort(p+22);
                 if(format==0xfffe-65536 && len>=40) format=b.getShort(p+32);
             }
             if(tag==0x61746164){offset=p+8;size=len;}
-            p+=8+len+(len&1);
+            p=(int)Math.min(raw.length,end+(len&1));
         }
         if(offset<0 || channels<1 || rate<=0 || !(format==3&&bits==32 || format==1&&(bits==16||bits==24||bits==32)))
             throw new IOException("Expected PCM16/24/32 or float32 WAV");
+        if (size == 0 || size % (channels * (bits / 8)) != 0) throw new IOException("Invalid WAV frame alignment");
         float[] mono=new float[size/(bits/8)/channels];
         b.position(offset);
         for(int i=0;i<mono.length;i++) {
@@ -95,9 +125,12 @@ final class Synth implements AutoCloseable {
                 else sum+=((b.get()&255) | ((b.get()&255)<<8) | (b.get()<<16))/8388608.;
             }
             mono[i]=(float)(sum/channels);
+            if (!Float.isFinite(mono[i])) throw new IOException("Non-finite WAV sample");
         }
         float[] volume={0};
-        codes=encode(encoders.getAbsolutePath(),mono,rate,volume);rms=volume[0];
+        // A request needs at least one text token and one target frame in each branch.
+        int maxReferenceFrames = buckets.get(buckets.size() - 1).size - 3;
+        codes=encode(encoders.getAbsolutePath(),mono,rate,maxReferenceFrames,volume);rms=volume[0];
         Files.createDirectories(cache.getParent());
         Path tmp=Files.createTempFile(cache.getParent(),"voice-",".tmp");
         try {
@@ -108,42 +141,55 @@ final class Synth implements AutoCloseable {
             Files.move(tmp,cache,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(tmp); }
     }
-    float[] sentence(String text,String lang,int seed,OmniSynthesisOptions options,Runnable onReady) {
+    private boolean readReferenceCache(Path cache) {
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(cache)))) {
+            float volume = in.readFloat();
+            int length = in.readInt();
+            if (!Float.isFinite(volume) || volume <= 0 || length <= 0 || length % 8 != 0 ||
+                    8L + 4L * length != Files.size(cache)) return false;
+            int[] cached = new int[length];
+            for (int i = 0; i < length; ++i) {
+                cached[i] = in.readInt();
+                if (cached[i] < 0 || cached[i] >= 1024) return false;
+            }
+            codes = cached;
+            rms = volume;
+            return true;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    float[] sentence(String text,String lang,int seed,OmniSynthesisOptions options,OmniHtp htp,Runnable onReady) {
         int[] ids=frontend.ids(text,transcript,lang,options.getInstruction().forText(text));
         int refFrames=codes.length/8;
         Double duration=options.getDuration();
         int frames=duration == null ? frontend.duration(text,transcript,refFrames,options.getSpeed())
                 : Math.max(1,(int)(duration*FRAMES_PER_SECOND));
         int prefix=ids.length+refFrames;
-        int chosen=Integer.MAX_VALUE;
+        Bucket chosen = null;
         int maxFrames=0;
-        File[] dirs=root.listFiles();
-        if(dirs!=null) for(File dir:dirs) if(dir.isDirectory() && dir.getName().matches("b[0-9]+")) {
-            int n=Integer.parseInt(dir.getName().substring(1));
-            int capacity=(n-prefix)/2;
-            File layout=new File(dir,route.equals("htp") && new File(dir,"lanes.txt").isFile()?"lanes.txt":"partition.txt");
-            if(layout.isFile()) {
-                try {
-                    String spec=new String(Files.readAllBytes(layout.toPath()),StandardCharsets.UTF_8).trim();
-                    int split=Integer.parseInt(spec.split("\\s+")[0]);
-                    capacity=Math.min(capacity,Math.min(split-prefix,n-split));
-                } catch(IOException ex) {throw new IllegalStateException(ex);}
+        for (Bucket candidate : buckets) {
+            int capacity = candidate.capacity(prefix, htp != null);
+            if (frames <= capacity) {
+                chosen = candidate;
+                break;
             }
             maxFrames=Math.max(maxFrames,capacity);
-            if(frames<=capacity && n<chosen) chosen=n;
         }
-        if(chosen==Integer.MAX_VALUE) throw new CapacityException(maxFrames);
-        if(handle==0||chosen!=bucket){
-            close(); handle=open(root.getAbsolutePath(),chosen,route,shared.getAbsolutePath()); bucket=chosen;
+        if(chosen==null) throw new CapacityException(maxFrames);
+        if (handle == 0 || chosen.size != bucket || htpLoaded != (htp != null)) {
+            close();
+            handle = open(root.getAbsolutePath(), chosen.size, htp == null ? 0 : chosen.split,
+                htp == null ? 0 : chosen.gpuLayers, gpu.getAbsolutePath(),
+                htp == null ? null : htp.getBackend().getAbsolutePath(),
+                htp == null ? null : htp.getCache().getAbsolutePath());
+            bucket = chosen.size;
+            htpLoaded = htp != null;
         }
         onReady.run();
         return generate(handle, ids, codes, frames, rms, seed,
-            options.getSteps(), options.getGuidanceScale(), options.getPositionTemperature(), options.getPostprocessOutput(), null);
-    }
-    void clearReference() {
-        transcript = "";
-        codes = new int[0];
-        rms = -1;
+            options.getSteps(), options.getGuidanceScale(), options.getPositionTemperature(), options.getPostprocessOutput());
     }
     static void wav(File file,byte[] pcm) throws IOException {
         ByteBuffer h=ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);

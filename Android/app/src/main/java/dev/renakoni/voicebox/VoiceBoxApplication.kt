@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Bundle
 import dev.renakoni.voicebox.bridge.CharacterModel
 import dev.renakoni.voicebox.bridge.ModelRef
+import dev.renakoni.voicebox.bridge.ReferenceInput
 import dev.renakoni.voicebox.core.BackendRegistry
 import dev.renakoni.voicebox.core.BridgePackages
 import dev.renakoni.voicebox.core.InstalledBackend
@@ -33,6 +34,10 @@ class VoiceBoxApplication : Application() {
             }
         })
     }
+
+    // The app also requires references when an older OmniVoice bridge is installed.
+    internal fun referenceInput(model: CharacterModel): ReferenceInput =
+        if (model.ref.backendId == "omnivoice") ReferenceInput.REQUIRED else backends.provider(model).referenceInput(model)
 
     internal fun installedVoiceModels(providers: List<InstalledBackend>, mingWeightsInstalled: Boolean? = null,
         qwenWeightsInstalled: Boolean? = null): List<CharacterModel> =

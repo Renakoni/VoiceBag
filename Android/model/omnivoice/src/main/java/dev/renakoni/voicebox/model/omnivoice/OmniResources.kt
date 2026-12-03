@@ -15,6 +15,7 @@ internal class OmniResources(private val context: Context) {
     val shared = File(context.filesDir, "QualcommRuntime")
     val weights = Pack("official", "ming_official_weights", catalog.getJSONObject("weights"))
     val encoders = Pack("encoders", "omnivoice_clone_encoders", catalog.getJSONObject("encoders"))
+    fun htp() = OmniHtp.find(shared, File(context.cacheDir, "omnivoice-htp"), weights.directory)
 
     internal inner class Pack(val id: String, val title: String, spec: JSONObject) {
         private val url = spec.getString("url")

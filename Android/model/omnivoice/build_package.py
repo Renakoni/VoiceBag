@@ -16,7 +16,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 RELEASES = "https://github.com/Renakoni/VoiceBag/releases/download"
-RUNTIME_VERSION = 3
+RUNTIME_VERSION = 5
 MODEL_VERSION = 1
 ABI = "arm64-v8a"
 
@@ -86,6 +86,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--sdk", type=Path, default=os.environ.get("ANDROID_HOME"))
     parser.add_argument("--model-catalog", type=Path)
+    parser.add_argument("--shared-runtime", type=Path, required=True, help="Published shared QNN runtime ZIP")
     parser.add_argument("--catalog", type=Path, help="Also update the bundled bridge catalog")
     args = parser.parse_args()
     port, sdk, out = args.source.resolve(), args.sdk.resolve(), args.output.resolve()
@@ -101,15 +102,22 @@ def main():
     ndk = sdk / "ndk/28.2.13676358"
     cmake = sdk / "cmake/3.22.1/bin"
     build = ROOT / "build/native"
+    shared_catalog = json.loads((ANDROID / "app/src/main/assets/shared-runtime.json").read_bytes())
+    with ZipFile(args.shared_runtime) as shared:
+        members = shared.infolist()
+        inventory = {member.filename: member.file_size for member in members}
+        if inventory != shared_catalog["files"] or len(members) != len(inventory):
+            raise ValueError("Shared QNN archive inventory differs from the host catalog")
+        ort = Path(shared.extract("libonnxruntime-qnn.so", build / "shared"))
     run(cmake / "cmake.exe", "-S", ROOT / "native", "-B", build, "-G", "Ninja",
         f"-DCMAKE_MAKE_PROGRAM={cmake}/ninja.exe", f"-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake",
         f"-DANDROID_ABI={ABI}", "-DANDROID_PLATFORM=android-31", "-DANDROID_STL=c++_shared",
-        "-DCMAKE_BUILD_TYPE=Release", f"-DOMNI_PORT={port}")
+        "-DCMAKE_BUILD_TYPE=Release", f"-DOMNI_PORT={port}", f"-DOMNI_ORT_LIBRARY={ort}")
     run(cmake / "cmake.exe", "--build", build)
     run(ANDROID / "gradlew.bat", "-p", ANDROID, ":model:omnivoice:bundleReleaseAar")
     classes = ROOT / "build/intermediates/aar_main_jar/release/syncReleaseLibJars/classes.jar"
     manifest = dict(contract=1, id="omnivoice", entry="dev.renakoni.voicebox.model.omnivoice.OmniEntry",
-                    code="tasks.jar", abi=ABI, minSdk=31, minAppVersionCode=18)
+                    code="tasks.jar", abi=ABI, minSdk=31, minAppVersionCode=18, probeAcceleration=False)
     path = runtime / f"omnivoice-backend-v{RUNTIME_VERSION}-{ABI}.zip"
     with TemporaryDirectory(dir=ROOT / "build") as tmp:
         tmp = Path(tmp)
@@ -117,9 +125,11 @@ def main():
             "--output", tmp, classes)
         archive(tmp / "tasks.jar", {"classes.dex": tmp / "classes.dex"})
         libs = port / "third_party/android" / ABI
-        strip = ndk / "toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-strip.exe"
+        llvm = ndk / "toolchains/llvm/prebuilt/windows-x86_64"
+        strip = llvm / "bin/llvm-strip.exe"
         run(strip, "--strip-unneeded", build / "libvoicebox_omnivoice.so", "-o", tmp / "libvoicebox_omnivoice.so")
-        run(strip, "--strip-unneeded", libs / "libc++_shared.so", "-o", tmp / "libc++_shared.so")
+        run(strip, "--strip-unneeded", llvm / "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so",
+            "-o", tmp / "libc++_shared.so")
         sizes = archive(path, {"libc++_shared.so": tmp / "libc++_shared.so",
             "licenses/Android-NDK-NOTICE.txt": port / "third_party/Android-NDK-NOTICE",
             "licenses/ONNXRuntime-LICENSE.txt": port / "third_party/onnxruntime/LICENSE",

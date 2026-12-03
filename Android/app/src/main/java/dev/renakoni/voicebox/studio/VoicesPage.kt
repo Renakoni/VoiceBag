@@ -279,6 +279,7 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
     val qwen = model.ref.backendId == QwenModelPackage.BACKEND
+    val weightsOnly = model.ref.backendId == "omnivoice"
     val sharedResourcesRequired = qwen || model.ref.backendId == "voxcpm15"
     val weightPack = if (qwen) vm.qwenVoiceWeights else vm.officialVoiceWeights[model.ref]
     val installed = (weightPack?.installed ?: (vm.modelFor(model) != null)) || vm.modelPreview
@@ -290,13 +291,13 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
     val selected = voice != null && voice.id == vm.selectedId
     val name = model.displayName(resources)
     val enabled = !vm.modelPreview && vm.connected && !vm.loading && !vm.busy && !vm.fileBusy
-    VoiceTile(shape, selected, enabled = installed && enabled,
+    VoiceTile(shape, selected, enabled = installed && enabled && !weightsOnly,
         onClick = {
             if (sharedResourcesRequired && !ready) vm.tab = StudioTab.MODELS
             else if (voice != null) { vm.select(voice); vm.tab = StudioTab.CREATE }
             else vm.editOfficial(model)
         },
-        onLongClick = if (!vm.acceptsReference(model.ref) || (sharedResourcesRequired && !ready)) null
+        onLongClick = if (weightsOnly || !vm.acceptsReference(model.ref) || (sharedResourcesRequired && !ready)) null
             else ({ vm.editOfficial(model) }),
         onLongClickLabel = resources.getString(R.string.edit_named_voice, name),
         avatar = { RingedAvatar(name, voice?.avatarPath.orEmpty(), selected, dim = !installed) },

@@ -134,7 +134,7 @@ class VoiceBoxBackendService : Service() {
                     modelRepository.provider(model).resolveSynthesisOptions(defaults, overrides)
                 override fun usesReference(model: CharacterModel, options: Map<String, String>) =
                     modelRepository.provider(model).usesReference(options)
-                override fun referenceInput(model: CharacterModel) = modelRepository.provider(model).referenceInput(model)
+                override fun referenceInput(model: CharacterModel) = app.referenceInput(model)
                 override fun requiresOutputLanguage(model: CharacterModel, options: Map<String, String>) =
                     modelRepository.provider(model).let { it.requiresOutputLanguage && it.usesOutputLanguage(options) }
                 override fun languageError(model: CharacterModel, language: String, text: String) =
@@ -232,8 +232,13 @@ class VoiceBoxBackendService : Service() {
     private fun supportedBackends(model: CharacterModel) =
         model.executionModes intersect enabledBackends.value[model.ref.backendId].orEmpty()
 
+    private fun accelerationAllows(backend: ExecutionBackend) = backend == ExecutionBackend.CPU ||
+        settingsRepository.accelerationMode != AppSettingsRepository.AccelerationMode.OFF
+
     fun setActiveDefaults(defaults: ActiveDefaults?, warmup: Boolean = true) {
-        val supportedDefaults = defaults?.takeIf { it.backend in enabledBackends.value[it.model.backendId].orEmpty() }
+        val supportedDefaults = defaults?.takeIf {
+            accelerationAllows(it.backend) && it.backend in enabledBackends.value[it.model.backendId].orEmpty()
+        }
         val previous = activeDefaults
         if (previous != null && previous.warmupKey != supportedDefaults?.warmupKey) {
             generationGate.invalidate("VOICE_CHANGED")
@@ -256,7 +261,8 @@ class VoiceBoxBackendService : Service() {
         request: GenerationRequest,
         onComplete: ((InferResult) -> Unit)? = null,
     ): InferResult.Rejected? {
-        if (backend == null || backend !in supportedBackends(request.characterModel)) return InferResult.BackendUnavailable
+        if (backend == null || !accelerationAllows(backend) || backend !in supportedBackends(request.characterModel))
+            return InferResult.BackendUnavailable
         if (!generationGate.tryAcquire(request.context)) return InferResult.Busy
         try {
             worker.execute { runSynthesis(backend, request, onComplete) }
