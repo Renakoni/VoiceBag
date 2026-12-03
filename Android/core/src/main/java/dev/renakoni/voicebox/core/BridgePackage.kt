@@ -66,6 +66,7 @@ class BridgePackageSpec(internal val json: JSONObject) {
 
     fun verifyManifest(manifest: JSONObject) {
         requireUi(manifest.optString("id") == id && manifest.optInt("contract") == contract &&
+            (!manifest.has("version") || manifest.optString("version") == version.toString()) &&
             manifest.optString("entry") == entry && manifest.optString("abi") == abi &&
             manifest.optString("code") == code && manifest.optBoolean("probeAcceleration", true) == probeAcceleration &&
             (contract < 2 || manifest.optLong("minAppVersionCode") == minAppVersionCode)) {
@@ -117,6 +118,7 @@ class BridgePackage(
 ) {
     @Volatile var spec = bundled
         internal set
+    @Volatile internal var publishedArchiveBytes: Map<String, Long> = emptyMap()
     val compatiblePlatform get() = spec.abi == abi && android.os.Build.VERSION.SDK_INT >= spec.minSdk
     val supported get() = compatiblePlatform
     val installable get() = accepts(spec)
@@ -197,7 +199,8 @@ class BridgePackage(
                 var received = 0L
                 spec.parts.forEachIndexed { index, part ->
                     val remainingBytes = spec.files.entries.sumOf { if (it.key in seen) 0L else it.value }
-                    useArchive(part, stagedImports(spec, part).firstOrNull(), archive, remainingBytes, checkCancelled, { percent ->
+                    val local = importPaths(spec, part).firstOrNull { it.isFile && it.length() == part.bytes }
+                    useArchive(part, local, archive, remainingBytes, checkCancelled, { percent ->
                         progress(((received + part.bytes * percent / 100) * 99 / spec.downloadBytes).toInt())
                     }) { source ->
                         extractArchive(spec.files, source, staging, seen, index == spec.parts.lastIndex, checkCancelled) { names ->
@@ -225,22 +228,25 @@ class BridgePackage(
 
     data class OfflineVersion(val number: Int?, val replacement: File?)
 
-    fun offlineArchives(candidates: Set<File>): Map<OfflineVersion, List<File>> {
+    fun offlineArchives(candidates: Map<File, Long>): Map<OfflineVersion, List<File>> {
         val root = imports?.canonicalFile ?: return emptyMap()
         val target = spec
+        val published = publishedArchiveBytes
         val offers = listOf(target, bundled).distinctBy { it.version }
         val catalogued = mutableMapOf<File, BridgePackageSpec>()
         for (offer in offers) {
-            for (part in offer.parts) for (file in stagedImports(offer, part)) catalogued.putIfAbsent(file, offer)
+            for (part in offer.parts) for (file in importPaths(offer, part)) {
+                if (candidates[file] == part.bytes) catalogued.putIfAbsent(file, offer)
+            }
         }
         val id = Regex.escape(target.id)
         val abi = Regex.escape(target.abi)
         val layout = Regex("""(?:$id-runtime-v([1-9][0-9]*)/)?$id(?:-backend-v([1-9][0-9]*))?-$abi\.zip""")
         val versions = mutableMapOf<File, Int?>()
-        val confirmed = mutableMapOf<File, Int>()
+        val confirmed = mutableSetOf<File>()
         var newest: File? = null
         var newestVersion = 0
-        for (file in candidates + catalogued.keys) {
+        for ((file, bytes) in candidates) {
             val known = catalogued[file]
             val match = layout.matchEntire(file.relativeTo(root).invariantSeparatorsPath)
             if (known == null && match == null) continue
@@ -248,59 +254,67 @@ class BridgePackage(
             val filename = match?.groupValues?.get(2).orEmpty()
             if (folder.isNotEmpty() && filename.isNotEmpty() && folder != filename) continue
             val named = filename.ifEmpty { folder }
-            val manifest = if (match != null && file in candidates && (known == null || known.parts.size == 1)) {
-                offlineManifest(file, target, offers)
+            val manifest = if (match != null && (known == null || known.parts.size == 1)) {
+                offlineManifest(file, bytes, offers, published)
             } else null
             if (manifest == null) {
                 if (known != null) versions[file] = known.version
                 continue
             }
-            val version = manifest.optString("version").toIntOrNull()?.takeIf { it > 0 }
+            val version = manifest.version
             if (version == null) {
                 versions[file] = known?.version ?: named.toIntOrNull()
                 continue
             }
             if ((named.isNotEmpty() && named != version.toString()) || (known != null && known.version != version)) continue
             versions[file] = version
-            confirmed[file] = version
-            if (version > newestVersion && manifest.optInt("contract") == bundled.contract &&
-                target.abi == this.abi && manifest.optLong("minAppVersionCode", 1) <= appVersion &&
-                manifest.optInt("minSdk") <= android.os.Build.VERSION.SDK_INT) {
+            confirmed += file
+            if (manifest.canReplace && version > newestVersion) {
                 newest = file
                 newestVersion = version
             }
         }
-        return versions.keys.groupBy { file ->
-            val older = confirmed[file]?.let { it < newestVersion } == true
-            OfflineVersion(versions[file], if (older) newest else null)
-        }
+        return versions.entries.groupBy({ (file, version) ->
+            val older = version != null && version < newestVersion && file in confirmed
+            OfflineVersion(version, if (older) newest else null)
+        }, { it.key })
     }
 
-    // Older releases can be recognized for storage management without offering them for installation.
-    private fun offlineManifest(file: File, target: BridgePackageSpec, offers: List<BridgePackageSpec>): JSONObject? = try {
+    private data class OfflineManifest(val version: Int?, val canReplace: Boolean)
+
+    private fun offlineManifest(file: File, archiveBytes: Long, offers: List<BridgePackageSpec>,
+        published: Map<String, Long>): OfflineManifest? = try {
         ZipFile(file).use { zip ->
             val entry = zip.getEntry("bridge.json") ?: return null
             if (entry.size !in 1..16_384) return null
             val bytes = ByteArray(entry.size.toInt())
             DataInputStream(zip.getInputStream(entry)).use { it.readFully(bytes) }
             val manifest = JSONObject(bytes.decodeToString())
-            if (manifest.optString("id") != target.id || manifest.optString("abi") != target.abi ||
-                manifest.optString("entry") != target.entry || manifest.optString("code") != target.code ||
-                (zip.getEntry(target.code)?.size ?: 0) <= 0) return null
-            val offer = offers.firstOrNull { it.version.toString() == manifest.optString("version") }
-            if (offer != null && (offer.parts.singleOrNull()?.bytes != file.length() || zip.size() != offer.files.size ||
+            val version = manifest.optString("version").toIntOrNull()?.takeIf { it > 0 }
+            val offer = offers.firstOrNull { it.version == version }
+            val engine = offer ?: bundled
+            if (manifest.optString("id") != engine.id || manifest.optString("abi") != engine.abi ||
+                manifest.optString("entry") != engine.entry || manifest.optString("code") != engine.code ||
+                (zip.getEntry(engine.code)?.size ?: 0) <= 0) return null
+            if (offer != null && (offer.parts.singleOrNull()?.bytes != archiveBytes || zip.size() != offer.files.size ||
                     offer.files.any { (path, bytes) -> zip.getEntry(path)?.size != bytes })) return null
-            manifest
+            // Historical release listings give the ZIP size even when their full catalog is unavailable.
+            val releasedBytes = version?.let { published["${engine.id}-runtime-v$it/${file.name}"] }
+            if (releasedBytes != null && releasedBytes != archiveBytes) return null
+            val compatible = engine.abi == abi && manifest.optInt("contract") == bundled.contract &&
+                manifest.optLong("minAppVersionCode", 1) <= appVersion &&
+                manifest.optInt("minSdk", engine.minSdk) <= android.os.Build.VERSION.SDK_INT
+            OfflineManifest(version, compatible && if (offer != null) accepts(offer) else releasedBytes != null)
         }
     } catch (_: IOException) { null } catch (_: JSONException) { null }
 
-    private fun stagedImports(spec: BridgePackageSpec, part: BridgePart): List<File> {
+    private fun importPaths(spec: BridgePackageSpec, part: BridgePart): List<File> {
         val root = imports ?: return emptyList()
         val name = part.url.substringAfterLast('/')
         val versioned = File(root, "${spec.id}-runtime-v${spec.version}/$name")
         // Some releases reuse the same ZIP filename across versions.
         val flat = File(root, name).takeIf { spec.version == bundled.version || "-v${spec.version}-" in name }
-        return listOfNotNull(versioned, flat).filter { it.isFile && it.length() == part.bytes }
+        return listOfNotNull(versioned, flat)
     }
 
     fun uninstall() {

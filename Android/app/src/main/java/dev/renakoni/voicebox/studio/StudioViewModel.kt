@@ -349,7 +349,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (previous?.isActive == true) return previous
         return viewModelScope.launch {
             bridgeOffersReady = false
-            withContext(Dispatchers.IO) { app.bridgePackages.refreshOffers() }
+            if (withContext(Dispatchers.IO) { app.bridgePackages.refreshOffers() }) storageRevision++
             val offers = backendPackages.associate { it.spec.id to it.spec }
             if (offers != bridgeOffers) {
                 bridgeOffers = offers
@@ -389,7 +389,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 Log.w("VoiceStudio", "Storage removal failed", it)
                 notify(UiText(R.string.storage_changed))
             }
-            refreshResources(warmup = false)
+            if (item.action is StorageAction.FileRemoval) syncDefaults(warmup = false) else refreshResources(warmup = false)
         }
         val scan = storageScan()
         val verify = {

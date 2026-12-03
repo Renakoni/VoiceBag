@@ -66,7 +66,7 @@ def main():
             adapter = hashlib.sha256()
             for path in (args.aar, args.runtime, args.zip4j, Path(__file__)):
                 adapter.update(bytes.fromhex(digest(path)))
-            manifest = dict(id='gptsovits', contract=CONTRACT, entry='dev.renakoni.voicebox.model.gptsovits.GptEntry',
+            manifest = dict(id='gptsovits', version=VERSION, contract=CONTRACT, entry='dev.renakoni.voicebox.model.gptsovits.GptEntry',
                             abi=args.abi, code='backend.jar', minAppVersionCode=MIN_APP_VERSION_CODE, sourceCommit=args.commit,
                             adapterSourceSha256=adapter.hexdigest())
             package = work / ('gptsovits-' + args.abi + '.zip')
@@ -104,7 +104,7 @@ def main():
                 files = {entry.filename: entry.file_size for entry in archive.infolist()}
         sha = digest(package)
         catalog = dict(manifest, format=2, displayName='GPT-SoVITS', initialResourcePacks=resource_packs,
-                       revision=sha, version=VERSION, files=files, parts=[
+                       revision=sha, files=files, parts=[
             dict(url=args.release_url.rstrip('/') + '/' + package.name, bytes=package.stat().st_size, sha256=sha)])
         catalog_file = work / 'gptsovits.json'
         catalog_file.write_text(json.dumps(catalog, indent=2) + '\n', encoding='utf-8')

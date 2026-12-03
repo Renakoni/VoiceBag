@@ -44,7 +44,7 @@ internal data class StorageItem(
     val bytes: Long, val contents: List<ReviewedFile>, val action: StorageAction?,
     val dependents: List<String> = emptyList(),
 ) {
-    val removalBytes get() = contents.sumOf { it.target.bytes }
+    val removalBytes = if (action is StorageAction.Pack || action is StorageAction.Official) contents.sumOf { it.target.bytes } else bytes
 }
 
 internal data class StorageSnapshot(val items: List<StorageItem>) {
@@ -75,8 +75,8 @@ internal class StorageInventory(
         rebuildableCache(external, cache, codeCache, cosy, omniReferenceFeatures(omniWeights)).forEach { (title, files) ->
             record(StorageGroup.CLEANUP, text(title), "", files, StorageAction.Files)
         }
-        val modelCatalog = gptStorageCatalog(app)
         external?.let { root ->
+            val modelCatalog = gptStorageCatalog(app)
             characterModels(root, modelCatalog)
             gptResources(root, modelCatalog)
             val lora = File(root, ".gpt-packages/lora-base")
@@ -115,30 +115,30 @@ internal class StorageInventory(
 
     private fun bridgePackages() {
         val imports = external?.resolve("VoiceBoxImports")
-        val entries = imports?.let(::safeChildren).orEmpty()
-        val releaseDir = Regex("[a-z][a-z0-9-]*-runtime-v[1-9][0-9]*")
-        val archiveCandidates = (entries + entries.filter { releaseDir.matches(it.name) }.flatMap { safeChildren(it) })
-            .filter { it.extension == "zip" }.mapNotNull(MeasuredFile::read).associateBy { it.file }
+        val importFiles = measure(listOfNotNull(imports))
+        val archiveCandidates = importFiles.filterKeys { it.parentFile == imports || it.parentFile?.parentFile == imports }
+            .mapValues { it.value.target.bytes }
         for (archive in app.bridgePackages.packages) {
             val id = archive.spec.id
             val files = safeChildren(File(privateRoot, "model-runtimes/$id")).filterNot { it.name == ".lock" }
             val name = archive.spec.displayName
             val downloadSize = archive.installedDownloadBytes?.let { app.getString(R.string.storage_download_size, formatStorageSize(it)) }
             add(StorageGroup.BRIDGES, name, files, downloadSize.orEmpty(), StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), refs(id))
-            for ((release, sources) in archive.offlineArchives(archiveCandidates.keys)) {
-                val archives = sources.mapNotNull { archiveCandidates[it] ?: MeasuredFile.read(it) }
+            for ((release, sources) in archive.offlineArchives(archiveCandidates)) {
+                val archives = sources.map(importFiles::getValue)
                 val replacement = release.replacement
                 if (replacement != null) {
-                    val proof = archiveCandidates.getValue(replacement)
+                    val proof = importFiles.getValue(replacement).target
+                    val review = ReviewedBridge(archive, release)
                     val label = app.getString(R.string.storage_old_bridge_archive, name, release.number)
-                    record(StorageGroup.CLEANUP, label, "", archives.map { ReviewedFile(it, listOf(proof), archive) }, StorageAction.OldBridge)
+                    record(StorageGroup.CLEANUP, label, "", archives.map { it.copy(proofs = listOf(proof), bridge = review) }, StorageAction.OldBridge)
                 } else {
                     val label = release.number?.let { app.getString(R.string.storage_bridge_archive, name, it) } ?: sources.first().name
-                    record(StorageGroup.BRIDGES, label, text(R.string.storage_bridge_archive_detail), archives.map(::ReviewedFile), StorageAction.Files)
+                    record(StorageGroup.BRIDGES, label, text(R.string.storage_bridge_archive_detail), archives, StorageAction.Files)
                 }
             }
         }
-        imports?.let { add(StorageGroup.INSTALL, text(R.string.storage_offline), listOf(it)) }
+        record(StorageGroup.INSTALL, text(R.string.storage_offline), "", importFiles.values.toList(), null)
     }
 
     private fun refs(backend: String) = (modelNames.keys + voices.map { it.model }).filter { it.backendId == backend }.toSet()
@@ -307,15 +307,20 @@ internal class StorageInventory(
 
     private fun add(group: StorageGroup, name: String, roots: List<File>, detail: String = "",
         action: StorageAction? = null, models: Set<ModelRef> = emptySet()) {
+        val files = measure(roots, skipClaimed = group == StorageGroup.INSTALL)
+        record(group, name, detail, files.values.toList(), action, models)
+    }
+
+    private fun measure(roots: List<File>, skipClaimed: Boolean = false): Map<File, ReviewedFile> {
         val files = mutableMapOf<File, ReviewedFile>()
         fun visit(file: File) {
-            if (group == StorageGroup.INSTALL && file in claimed) return
+            if (file in files || (skipClaimed && file in claimed)) return
             val attrs = attributes(file) ?: return
             if (attrs.isDirectory) safeChildren(file, attrs).forEach(::visit)
             else if (attrs.isRegularFile) files[file] = ReviewedFile(MeasuredFile(file, attrs.size(), attrs.fileStamp()))
         }
         roots.forEach(::visit)
-        record(group, name, detail, files.values.toList(), action, models)
+        return files
     }
 
     private fun record(group: StorageGroup, name: String, detail: String, files: List<ReviewedFile>,

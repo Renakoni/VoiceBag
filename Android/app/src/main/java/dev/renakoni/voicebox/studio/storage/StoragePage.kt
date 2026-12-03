@@ -107,7 +107,7 @@ internal fun StoragePage(vm: StudioViewModel, back: () -> Unit, openVoices: () -
 
     val occupied = vm.busy || vm.fileBusy || vm.loading || vm.community.downloads.activeId != null
     LaunchedEffect(occupied, vm.connected, vm.storageRevision, retry) {
-        if (!occupied || snapshot == null) {
+        if (!occupied || (snapshot == null && !vm.loading)) {
             measuring = true
             failed = false
             try {

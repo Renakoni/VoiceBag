@@ -35,8 +35,10 @@ internal data class MeasuredFile(val file: File, val bytes: Long, val stamp: Str
     }
 }
 
+internal data class ReviewedBridge(val engine: BridgePackage, val release: BridgePackage.OfflineVersion)
+
 internal data class ReviewedFile(val target: MeasuredFile, val proofs: List<MeasuredFile> = emptyList(),
-    val bridge: BridgePackage? = null) {
+    val bridge: ReviewedBridge? = null) {
     fun isCurrent() = target.isCurrent() && proofs.all { it.isCurrent() }
 }
 
@@ -68,7 +70,11 @@ internal fun rebuildableCache(external: File?, cache: File, codeCache: File, cos
         entries(File(cache, "voxcpm15-voices")) { it.extension == "f32" } +
         cosyCaches.flatMap { dir -> entries(dir) { it.name.matches(Regex("[0-9a-f]{64}\\.gguf")) } } + omniFeatures
     val deviceKey = Regex("[0-9a-f]{64}")
-    val acceleration = entries(File(cache, "ming-htp")) { it.extension == "onnx" } +
+    val mingGraphs = safeChildren(File(cache, "ming-htp")).flatMap { entry ->
+        val attrs = attributes(entry)
+        if (attrs?.isDirectory == true) safeChildren(entry, attrs) else listOf(entry)
+    }.filter { it.extension == "onnx" }.mapNotNull(MeasuredFile::read).map(::ReviewedFile)
+    val acceleration = mingGraphs +
         entries(File(codeCache, "voxcpm15")) { it.name == "velocity.onnx" || it.name == "device-build" } +
         cosyCaches.flatMap { dir -> entries(dir) { it.name == "flow-opencl.cache" } } +
         safeChildren(File(cache, "omnivoice-htp")).filter { deviceKey.matches(it.name) }.flatMap { dir ->
@@ -82,15 +88,24 @@ internal fun rebuildableCache(external: File?, cache: File, codeCache: File, cos
 
 // Recheck targets, regeneration inputs and retained installers after acquiring the inference worker.
 internal fun removeReviewedFiles(files: List<ReviewedFile>) {
-    // A release can be replaced in place with a ZIP of the same length and timestamp.
-    for ((bridge, installers) in files.filter { it.bridge != null }.groupBy { requireNotNull(it.bridge) }) {
-        val candidates = installers.flatMap { listOf(it.target.file, it.proofs.single().file) }.toSet()
-        val retained = bridge.offlineArchives(candidates).flatMap { (release, sources) ->
-            sources.map { it to release.replacement }
-        }.toMap()
-        check(installers.all { retained[it.target.file] == it.proofs.single().file }) { "Bridge changed since review" }
+    // Fail before the first deletion if the batch was already stale. Shared proofs only need one stat here.
+    if (files.size > 1 || files.singleOrNull()?.bridge != null) {
+        val checkedProofs = mutableSetOf<MeasuredFile>()
+        check(files.all { entry ->
+            entry.target.isCurrent() && entry.proofs.all { !checkedProofs.add(it) || it.isCurrent() }
+        }) { "Storage changed since review" }
     }
-    check(files.all { it.isCurrent() }) { "Storage changed since review" }
+    // A release can be replaced in place with a ZIP of the same length and timestamp.
+    for ((engine, installers) in files.filter { it.bridge != null }.groupBy { requireNotNull(it.bridge).engine }) {
+        val candidates = buildMap {
+            for (installer in installers) {
+                put(installer.target.file, installer.target.bytes)
+                for (proof in installer.proofs) put(proof.file, proof.bytes)
+            }
+        }
+        val releases = engine.offlineArchives(candidates)
+        check(installers.all { it.target.file in releases[it.bridge?.release].orEmpty() }) { "Bridge changed since review" }
+    }
     for (entry in files) {
         check(entry.isCurrent()) { "File changed since review" }
         Files.delete(entry.target.file.toPath())

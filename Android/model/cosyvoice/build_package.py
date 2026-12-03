@@ -254,7 +254,7 @@ def main():
         sources.extend(path for path in (ROOT / location).rglob("*") if path.is_file())
     for path in sorted(sources):
         source_digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n"))
-    manifest = dict(contract=1, id="cosyvoice", entry="dev.renakoni.voicebox.model.cosyvoice.CosyEntry",
+    manifest = dict(contract=1, id="cosyvoice", version=RUNTIME_VERSION, entry="dev.renakoni.voicebox.model.cosyvoice.CosyEntry",
                     code="tasks.jar", abi=ABI, minAppVersionCode=18, minSdk=31, sourceCommit=COSY_REVISION,
                     adapterSourceSha256=source_digest.hexdigest(), ggmlSourceCommit=GGML_REVISION)
     archive = imports / f"cosyvoice-backend-v{RUNTIME_VERSION}-{ABI}.zip"
@@ -283,7 +283,7 @@ def main():
 
     revision = digest(archive)
     encoder_bytes = sum(item["bytes"] for item in models["packs"]["encoders"]["files"].values())
-    catalog = dict(manifest, format=2, displayName="Fun-CosyVoice3-0.5B", version=RUNTIME_VERSION, revision=revision,
+    catalog = dict(manifest, format=2, displayName="Fun-CosyVoice3-0.5B", revision=revision,
                    parts=[dict(url=f"{args.release_url.rstrip('/')}/{archive.name}",
                                bytes=archive.stat().st_size, sha256=revision)], files=sizes,
                    initialResourcePacks=[dict(id="encoders", titleKey="cosyvoice_clone_encoders", bytes=encoder_bytes)])

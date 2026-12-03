@@ -84,6 +84,7 @@ def verify_package(spec, data):
         sizes = {entry.filename: entry.file_size for entry in archive.infolist()}
         require(len(sizes) == len(archive.infolist()) and sizes == spec["files"], f"{backend}: file inventory differs")
         manifest = json.loads(archive.read("bridge.json"))
+        require(str(manifest.get("version")) == str(spec["version"]), f"{backend}: embedded bridge version differs")
         keys = ("id", "contract", "entry", "code", "abi", "minAppVersionCode")
         require(all(manifest.get(key, 1) == spec.get(key, 1) for key in keys),
                 f"{backend}: embedded bridge metadata differs")

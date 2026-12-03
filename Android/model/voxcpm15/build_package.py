@@ -319,7 +319,7 @@ def main():
     args.opencl = args.opencl.resolve()
     args.ort_include = args.ort_include.resolve()
     name = f"voxcpm15-backend-v{RUNTIME_VERSION}-{ABI}.zip"
-    manifest = {"id": "voxcpm15", "entry": "dev.renakoni.voicebox.model.voxcpm15.VoxEntry",
+    manifest = {"id": "voxcpm15", "version": RUNTIME_VERSION, "entry": "dev.renakoni.voicebox.model.voxcpm15.VoxEntry",
                 "code": "tasks.jar", "abi": ABI, "contract": 1, "minAppVersionCode": 18}
     checkout = args.source.parent / "ref/VoxCPM.cpp"
     with tempfile.TemporaryDirectory(dir=output) as directory:
@@ -351,7 +351,7 @@ def main():
         files["bridge.json"] = bridge
         archive = temp / name
         write_archive(archive, files)
-        catalog = dict(manifest, format=2, displayName="VoxCPM 1.5", version=RUNTIME_VERSION, minSdk=31,
+        catalog = dict(manifest, format=2, displayName="VoxCPM 1.5", minSdk=31,
                        parts=[{"url": f"{RELEASES}/voxcpm15-runtime-v{RUNTIME_VERSION}/{name}", "bytes": archive.stat().st_size}],
                        initialResourcePacks=[dict(id="basic", titleKey="voxcpm_basic_resources",
                                                   bytes=models["basic"]["bytes"], hexagonBytes=htp_bytes)],

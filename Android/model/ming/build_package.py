@@ -237,7 +237,7 @@ def main():
         with zipfile.ZipFile(runtime / 'tasks.jar', 'w') as archive:
             add_file(archive, dex / 'classes.dex', 'classes.dex')
     # The package carries runtime code, a provider probe and third-party notices.
-    manifest = {'contract': CONTRACT, 'id': 'ming', 'entry': 'dev.renakoni.voicebox.model.ming.MingEntry', 'minAppVersionCode': MIN_APP_VERSION_CODE,
+    manifest = {'contract': CONTRACT, 'id': 'ming', 'version': VERSION, 'entry': 'dev.renakoni.voicebox.model.ming.MingEntry', 'minAppVersionCode': MIN_APP_VERSION_CODE,
                 'code': 'tasks.jar', 'abi': ABI, 'adapterSourceSha256': adapter_source_hash(), 'sourceCommit': subprocess.check_output(
                     ['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()}
     (runtime / 'bridge.json').write_text(json.dumps(manifest), encoding='utf-8')
@@ -267,7 +267,7 @@ def main():
             add_file(archive, path, relative)
     parts = [{'url': args.release_url.rstrip('/') + '/' + name,
               'bytes': archive_path.stat().st_size, 'sha256': sha256(archive_path)}]
-    catalog = {**manifest, 'format': 2, 'displayName': 'Ming-TTS 0.5B', 'version': VERSION,
+    catalog = {**manifest, 'format': 2, 'displayName': 'Ming-TTS 0.5B',
                'revision': parts[0]['sha256'],
                'parts': parts, 'files': {name: path.stat().st_size for path, name in files}}
     payload = json.dumps(catalog, ensure_ascii=False, indent=2) + '\n'

@@ -116,7 +116,7 @@ def main():
     run(cmake / "cmake.exe", "--build", build)
     run(ANDROID / "gradlew.bat", "-p", ANDROID, ":model:omnivoice:bundleReleaseAar")
     classes = ROOT / "build/intermediates/aar_main_jar/release/syncReleaseLibJars/classes.jar"
-    manifest = dict(contract=1, id="omnivoice", entry="dev.renakoni.voicebox.model.omnivoice.OmniEntry",
+    manifest = dict(contract=1, id="omnivoice", version=RUNTIME_VERSION, entry="dev.renakoni.voicebox.model.omnivoice.OmniEntry",
                     code="tasks.jar", abi=ABI, minSdk=31, minAppVersionCode=18, probeAcceleration=False)
     path = runtime / f"omnivoice-backend-v{RUNTIME_VERSION}-{ABI}.zip"
     with TemporaryDirectory(dir=ROOT / "build") as tmp:
@@ -149,7 +149,7 @@ def main():
     with path.open("rb") as stream:
         revision = hashlib.file_digest(stream, "sha256").hexdigest()
     encoders = json.loads(catalog.read_bytes())["encoders"]
-    result = dict(manifest, format=2, version=RUNTIME_VERSION, displayName="OmniVoice", revision=revision,
+    result = dict(manifest, format=2, displayName="OmniVoice", revision=revision,
         parts=[dict(url=f"{RELEASES}/{runtime.name}/{path.name}", bytes=path.stat().st_size, sha256=revision)],
         files=sizes, initialResourcePacks=[dict(id="encoders", titleKey="omnivoice_clone_encoders", bytes=encoders["bytes"])])
     asset = write_json(runtime / "omnivoice-runtime.json", result)
