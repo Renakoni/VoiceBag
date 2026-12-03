@@ -402,7 +402,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val accepted = when (val action = item.action) {
             is StorageAction.Pack -> backend.removeModelPart(action.backend, action.part, complete, verify)
             is StorageAction.Official -> backend.removeOfficialWeights(action.voice, complete, verify)
-            StorageAction.Files, StorageAction.Downloads -> backend.removeStorageFiles(item.contents, action == StorageAction.Downloads, complete)
+            is StorageAction.FileRemoval -> backend.removeStorageFiles(item.contents, action, complete)
             else -> false
         }
         if (!accepted) { fileBusy = false; notify(UiText(R.string.engine_busy)) }

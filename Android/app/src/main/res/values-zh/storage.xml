@@ -4,6 +4,9 @@
     <string name="storage_total">已管理文件占用</string>
     <string name="storage_models">模型本体</string>
     <string name="storage_bridges">推理桥接包</string>
+    <string name="storage_old_bridges">旧版离线桥接包</string>
+    <string name="storage_clear_old_bridges">清理旧包</string>
+    <string name="storage_old_bridges_effect">本机已安装更高版本。若要离线回退，请保留对应版本的安装包。</string>
     <string name="storage_bridge_archive">%1$s v%2$d 离线包</string>
     <string name="storage_bridge_archive_detail">删除后仍可使用已安装的引擎。离线重装需要重新准备此包。</string>
     <string name="storage_bridge_effect">卸载后，这个引擎需要重新安装才能合成。模型和音色会保留。</string>

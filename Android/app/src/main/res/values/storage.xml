@@ -4,6 +4,9 @@
     <string name="storage_total">Managed storage</string>
     <string name="storage_models">Models</string>
     <string name="storage_bridges">Inference bridges</string>
+    <string name="storage_old_bridges">Older bridge installers</string>
+    <string name="storage_clear_old_bridges">Clear old installers</string>
+    <string name="storage_old_bridges_effect">Newer engines are installed. Keep these ZIPs if you need to reinstall the older versions offline.</string>
     <string name="storage_bridge_archive">%1$s v%2$d installer</string>
     <string name="storage_bridge_archive_detail">Installed engines keep working. Keep a copy for offline reinstallation.</string>
     <string name="storage_bridge_effect">Reinstall this engine to synthesize with it again. Its models and voices are kept.</string>

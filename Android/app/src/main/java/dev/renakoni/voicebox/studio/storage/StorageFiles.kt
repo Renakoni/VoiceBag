@@ -21,6 +21,8 @@ internal fun safeChildren(directory: File, attrs: BasicFileAttributes? = attribu
     return Files.newDirectoryStream(directory.toPath()).use { paths -> paths.map { it.toFile() } }
 }
 
+internal fun modelDirectories(root: File) = safeChildren(root).filter { !it.name.startsWith('.') && attributes(it)?.isDirectory == true }
+
 internal data class MeasuredFile(val file: File, val bytes: Long, val stamp: String) {
     fun isCurrent() = attributes(file)?.fileStamp() == stamp
 
@@ -51,7 +53,7 @@ internal fun rebuildableCache(external: File?, cache: File, codeCache: File, cos
     if (external != null) {
         converted(external, File(external, "RuntimeAssets/chinese-hubert-base"),
             "chinese-hubert-base_weights_fp16.bin", "chinese-hubert-base_weights.bin")
-        for (model in safeChildren(File(external, "CharacterModels/v2"))) {
+        for (model in modelDirectories(File(external, "CharacterModels/v2"))) {
             for (name in listOf("vits", "t2s_shared")) {
                 converted(external, File(model, "tts_models"), "${name}_fp16.bin", "${name}_fp32.bin")
             }

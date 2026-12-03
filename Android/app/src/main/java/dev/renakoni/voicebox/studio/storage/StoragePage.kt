@@ -643,7 +643,7 @@ private fun StorageItemSheet(
         if (row.group == StorageGroup.CACHE) 0L
         else row.contents.filter { it.target.file in fromCache }.sumOf { it.target.bytes }
     }
-    val direct = row.action == StorageAction.Files || row.action == StorageAction.Downloads
+    val direct = row.action is StorageAction.FileRemoval
     val deleting = direct || row.action is StorageAction.Pack || row.action is StorageAction.Official
     val showReclaim = deleting && (row.action as? StorageAction.Pack)?.part != VoiceBoxBackendService.BRIDGE_PART
 
@@ -661,11 +661,18 @@ private fun StorageItemSheet(
     }
 
     // An individual cache row already describes its kind. Only the combined preview needs a breakdown.
-    val cacheBreakdown = if (row.group == StorageGroup.CACHE && cache.none { it === row }) cache else emptyList()
+    val fileBreakdown = remember(row, cache) {
+        when {
+            row.action is StorageAction.OldBridges -> row.action.releases.map { it.label to it.bytes }
+            row.group == StorageGroup.CACHE && cache.none { it === row } -> cache.map { it.name to it.bytes }
+            else -> emptyList()
+        }
+    }
 
     val effectMessage = when {
         row.group == StorageGroup.AUDIO -> stringResource(R.string.storage_audio_detail, row.contents.size)
         row.group == StorageGroup.CACHE -> stringResource(R.string.storage_cache_effect)
+        row.action is StorageAction.OldBridges -> stringResource(R.string.storage_old_bridges_effect)
         row.action == StorageAction.Voices -> stringResource(R.string.storage_manage_import)
         row.action == StorageAction.NeedsBridge -> stringResource(R.string.storage_bridge_needed)
         row.action is StorageAction.Official -> stringResource(R.string.storage_model_effect)
@@ -761,7 +768,7 @@ private fun StorageItemSheet(
                                     color = colors.onSurfaceVariant,
                                 )
                             }
-                            if (modelBreakdown.isNotEmpty() || cacheBreakdown.isNotEmpty()) {
+                            if (modelBreakdown.isNotEmpty() || fileBreakdown.isNotEmpty()) {
                                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.35f))
                                 Text(
                                     stringResource(R.string.storage_breakdown_title),
@@ -771,8 +778,8 @@ private fun StorageItemSheet(
                                 modelBreakdown.forEach { (labelId, bytes) ->
                                     BreakdownRow(stringResource(labelId), formatStorageSize(bytes))
                                 }
-                                cacheBreakdown.forEach { kind ->
-                                    BreakdownRow(kind.name, formatStorageSize(kind.bytes))
+                                fileBreakdown.forEach { (label, bytes) ->
+                                    BreakdownRow(label, formatStorageSize(bytes))
                                 }
                             }
                         }
@@ -845,6 +852,7 @@ private fun StorageItemSheet(
                             when {
                                 row.group == StorageGroup.CACHE -> R.string.storage_clear
                                 row.group == StorageGroup.AUDIO -> R.string.storage_delete_audio
+                                row.action is StorageAction.OldBridges -> R.string.storage_clear_old_bridges
                                 direct -> R.string.storage_remove
                                 else -> R.string.model_remove_action
                             },

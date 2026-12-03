@@ -2,6 +2,7 @@ package dev.renakoni.voicebox
 
 import dev.renakoni.voicebox.core.InstalledBackend
 import dev.renakoni.voicebox.studio.storage.ReviewedFile
+import dev.renakoni.voicebox.studio.storage.StorageAction
 import dev.renakoni.voicebox.studio.storage.removeReviewedFiles
 import dev.renakoni.voicebox.studio.community.clearIdlePresetDownloads
 import dev.renakoni.voicebox.core.GenerationRequestGate
@@ -468,9 +469,15 @@ class VoiceBoxBackendService : Service() {
         }
     }
 
-    internal fun removeStorageFiles(files: List<ReviewedFile>, communityDownloads: Boolean, onComplete: (Result<Unit>) -> Unit) =
+    internal fun removeStorageFiles(files: List<ReviewedFile>, action: StorageAction.FileRemoval, onComplete: (Result<Unit>) -> Unit) =
         importOnWorker(onComplete, message = R.string.storage_removing) { _, _ ->
-            if (communityDownloads) clearIdlePresetDownloads { removeReviewedFiles(files) } else removeReviewedFiles(files)
+            if (action is StorageAction.OldBridges) {
+                for ((id, releases) in action.releases.groupBy { it.backend }) {
+                    val installed = app.bridgePackages.get(id).installedArchive?.usableVersion
+                    check(installed != null && releases.all { it.version < installed }) { "Bridge changed since review" }
+                }
+            }
+            if (action == StorageAction.Downloads) clearIdlePresetDownloads { removeReviewedFiles(files) } else removeReviewedFiles(files)
         }
 
     private fun removeOnWorker(target: OfficialDownloadState, onComplete: (Result<Unit>) -> Unit,

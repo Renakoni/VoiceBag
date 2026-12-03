@@ -30,11 +30,15 @@ internal enum class StorageGroup(val title: Int) {
 internal sealed interface StorageAction {
     data class Pack(val backend: String, val part: String) : StorageAction
     data class Official(val voice: OfficialVoice) : StorageAction
-    data object Files : StorageAction
-    data object Downloads : StorageAction
+    sealed interface FileRemoval : StorageAction
+    data object Files : FileRemoval
+    data object Downloads : FileRemoval
+    data class OldBridges(val releases: List<OldBridgeRelease>) : FileRemoval
     data object NeedsBridge : StorageAction
     data object Voices : StorageAction
 }
+
+internal data class OldBridgeRelease(val backend: String, val version: Int, val label: String, val bytes: Long)
 
 internal data class StorageItem(
     val group: StorageGroup, val name: String, val detail: String,
@@ -90,20 +94,7 @@ internal class StorageInventory(
         otherModels()
         cosyModels()
         omniModels(omniWeights)
-        val bridges = app.bridgePackages.packages
-        for (archive in bridges) {
-            val id = archive.spec.id
-            val files = safeChildren(File(privateRoot, "model-runtimes/$id")).filterNot { it.name == ".lock" }
-            val name = archive.spec.displayName
-            val downloadSize = archive.installedDownloadBytes?.let { app.getString(R.string.storage_download_size, formatStorageSize(it)) }
-            add(StorageGroup.BRIDGES, name, files, downloadSize.orEmpty(), StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), refs(id))
-            for ((version, sources) in archive.offlineArchives()) {
-                val archives = sources.mapNotNull { MeasuredFile.read(it) }.map { ReviewedFile(it) }
-                record(StorageGroup.BRIDGES, app.getString(R.string.storage_bridge_archive, name, version),
-                    text(R.string.storage_bridge_archive_detail), archives, StorageAction.Files)
-            }
-        }
-        external?.let { add(StorageGroup.INSTALL, text(R.string.storage_offline), listOf(File(it, "VoiceBoxImports"))) }
+        bridgePackages()
         val mingBridge = app.bridgePackages.get("ming").active
         val sharedMing = if (mingBridge != null && !File(mingBridge.directory, "qnn").isDirectory) refs("ming") else emptySet()
         add(StorageGroup.SHARED, "Qualcomm QNN", listOf(File(filesRoot, "QualcommRuntime")),
@@ -123,12 +114,45 @@ internal class StorageInventory(
         return StorageSnapshot(items.sortedByDescending { it.bytes })
     }
 
+    private fun bridgePackages() {
+        val imports = external?.resolve("VoiceBoxImports")
+        val entries = imports?.let(::safeChildren).orEmpty()
+        val releaseDir = Regex("[a-z][a-z0-9-]*-runtime-v[1-9][0-9]*")
+        val archiveCandidates = (entries + entries.filter { releaseDir.matches(it.name) }.flatMap { safeChildren(it) })
+            .filter { it.extension == "zip" }.mapNotNull(MeasuredFile::read).associateBy { it.file }
+        val oldFiles = mutableListOf<ReviewedFile>()
+        val oldReleases = mutableListOf<OldBridgeRelease>()
+        for (archive in app.bridgePackages.packages) {
+            val id = archive.spec.id
+            val files = safeChildren(File(privateRoot, "model-runtimes/$id")).filterNot { it.name == ".lock" }
+            val name = archive.spec.displayName
+            val installed = archive.installedArchive
+            val downloadSize = installed?.downloadBytes?.let { app.getString(R.string.storage_download_size, formatStorageSize(it)) }
+            add(StorageGroup.BRIDGES, name, files, downloadSize.orEmpty(), StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), refs(id))
+            for ((release, sources) in archive.offlineArchives(archiveCandidates.keys, installed?.usableVersion)) {
+                val archives = sources.mapNotNull { archiveCandidates[it] ?: MeasuredFile.read(it) }.map(::ReviewedFile)
+                if (archives.isEmpty()) continue
+                val version = release.number
+                val label = version?.let { app.getString(R.string.storage_bridge_archive, name, it) } ?: sources.first().name
+                if (release.superseded && version != null) {
+                    oldReleases += OldBridgeRelease(id, version, label, archives.sumOf { it.target.bytes })
+                    oldFiles += archives
+                } else {
+                    record(StorageGroup.BRIDGES, label, text(R.string.storage_bridge_archive_detail), archives, StorageAction.Files)
+                }
+            }
+        }
+        record(StorageGroup.BRIDGES, text(R.string.storage_old_bridges), "", oldFiles,
+            StorageAction.OldBridges(oldReleases.sortedWith(compareBy({ it.backend }, { it.version }))))
+        imports?.let { add(StorageGroup.INSTALL, text(R.string.storage_offline), listOf(it)) }
+    }
+
     private fun refs(backend: String) = (modelNames.keys + voices.map { it.model }).filter { it.backendId == backend }.toSet()
 
     private fun characterModels(root: File, manifest: JSONObject) {
         val official = (bundledGptVoices(manifest) + catalog).associateBy { it.ref }
         for (variant in listOf("v2", "v2Pro", "v2ProPlus", "v4", "v5turbo")) {
-            for (dir in safeChildren(File(root, "CharacterModels/$variant")).filterNot { it.name.startsWith('.') }) {
+            for (dir in modelDirectories(File(root, "CharacterModels/$variant"))) {
                 val ref = ModelRef("gptsovits", variant, dir.name)
                 val voice = official[ref]
                 val weights = File(dir, "tts_models")
@@ -195,7 +219,7 @@ internal class StorageInventory(
                 ming.storageFiles(part) + extra, "Ming-TTS", StorageAction.Pack(ref.backendId, part), setOf(ref))
         }
         val qwen = "qwen3"
-        for (dir in safeChildren(File(privateRoot, "qwen3-voices")).filterNot { it.name.startsWith('.') }) {
+        for (dir in modelDirectories(File(privateRoot, "qwen3-voices"))) {
             val model = ModelRef(qwen, "Q4_K_M", dir.name)
             val name = modelNames[model] ?: voices.firstOrNull { it.model == model }?.name ?: dir.name
             if (attributes(File(dir, "talker.gguf"))?.isRegularFile == true) modelNames[model] = name
