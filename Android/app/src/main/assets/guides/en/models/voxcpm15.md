@@ -1,35 +1,27 @@
-VoxCPM 1.5 focuses on fast, clean 44.1 kHz Chinese and English speech. It supports streaming playback, an out-of-the-box default voice, zero-shot voice cloning, and keeps tuning simple with just two controls: CFG guidance strength and sampling steps.
+VoxCPM 1.5 delivers crisp 44.1 kHz Chinese and English speech faster than real time on GPU alone, supporting a built-in default voice, zero-shot cloning, and streaming playback.
 
-## What to download
+## Voices and usage
 
-| Where and what | Size | Purpose |
-|---|---:|---|
-| Models · Inference bridge | ~3.8 MB | Required |
-| Models · Basic resources | ~86 MB to 527 MB | Required; compatible Snapdragon Hexagon devices include the NPU acceleration pack, making this larger |
-| Voices · VoxCPM 1.5 | Official Q8_0 weights | Required; ready to generate immediately after download |
+- **Default voice**: Ready to use immediately after downloading the official weights; leaving both reference audio and transcript blank in **Clone voice** also uses the default voice.
+- **Zero-shot cloning**: Reference audio and transcript must be provided together. Use 3 to 10 seconds of clean speech, and avoid ultra-short ~0.1 s or truncated clips when Snapdragon NPU is enabled.
 
-## Voice modes and reference input
-
-- **Default built-in voice**: Tap the official **VoxCPM 1.5** voice directly, or leave both reference audio and transcript blank in Clone voice to use the default voice.
-- **Zero-shot cloning**: Reference audio and transcript are paired—whenever you attach reference audio, you must also enter its accurate transcript.
-- **Recording tip**: Use 3 to 10 seconds of clean speech. When Snapdragon NPU acceleration is enabled, avoid ultra-short ~100 ms or truncated clips, which can stop the worker unexpectedly.
-
-Supports Chinese and English automatically from your input text; no manual output language picker is needed.
+Supports Chinese and English.
 
 ## Quick start
 
-1. On **Models**, install **Inference bridge** and **Basic resources**.
-2. Open **Voices** and download **VoxCPM 1.5**.
-3. Tap the official voice to test the built-in voice right away, or tap **Clone voice**, choose VoxCPM 1.5, add reference audio plus its transcript, and save.
-4. On **Create**, enter Chinese or English text, choose **Full audio** or **Stream**, and generate.
+1. On **Models**, install the **VoxCPM 1.5** components, and download **VoxCPM 1.5** on **Voices**.
+2. Tap the official voice to try it right away, or tap **Clone voice** to add reference audio and its transcript.
+3. On **Create**, enter Chinese or English text, choose **Full audio** or **Stream**, and generate.
+
+> Very long single inputs can exceed the model context limit; split long text into shorter paragraphs if needed.
 
 ## Performance and device fit
 
-Requires Android 12+ ARM64. Supports CPU, OpenCL GPU, and Snapdragon NPU acceleration, outputting 44.1 kHz WAV with streaming playback.
+Requires Android 12+ ARM64 devices, supporting CPU, OpenCL GPU, and Snapdragon NPU acceleration, outputting 44.1 kHz audio with streaming playback.
 
-Reference speeds on a Xiaomi 14 with Snapdragon 8 Gen 3:
+Reference benchmark on a Xiaomi 14 with Snapdragon 8 Gen 3, where an RTF below 1.0 means faster than real time:
 
-- GPU via OpenCL: short RTF ~0.86, long RTF ~0.87—already faster than real time.
-- GPU + NPU via OpenCL and HTP: short RTF ~0.50, long RTF ~0.46, roughly 45% faster again.
-
-> Very long single inputs can exceed the model context limit. If VoxCPM reports it could not finish the text, split it into shorter paragraphs.
+| Path | Short RTF | Long RTF |
+|---|---:|---:|
+| GPU | 0.861 | 0.865 |
+| GPU + NPU | 0.504 | 0.462 |

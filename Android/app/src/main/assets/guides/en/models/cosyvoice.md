@@ -1,33 +1,29 @@
-Fun-CosyVoice3-0.5B is a fast multilingual model that runs faster than real time on GPU alone. It supports 9 languages, zero-shot cloning, streaming playback, natural-language synthesis instructions, and automatic splitting for long passages.
+Fun-CosyVoice3-0.5B combines speed, naturalness, and multilingual support, running faster than real time on GPU alone with 9 languages, zero-shot cloning, streaming playback, and automatic long-text splitting.
 
-## What to download
+## Voices and usage
 
-| Where and what | Size | Purpose |
-|---|---:|---|
-| Models · Inference bridge | ~13.3 MB | Required |
-| Models · Cloning encoders | ~998 MB | Required for both the official voice and cloned voices |
-| Voices · Fun-CosyVoice3-0.5B Q4 | Official Q4 weights | Required; bundles an official reference voice so you can test right away |
+- **Official voice**: **Fun-CosyVoice3-0.5B Q4** bundles an official reference voice so you can tap and generate right away.
+- **Zero-shot cloning**: Tap **Clone voice** and provide reference audio with its matching transcript to clone a voice. The first run with a new recording extracts and caches speaker features for reuse.
 
-## Voice modes and reference input
-
-- **Official voice**: Once all required parts are installed, tap **Fun-CosyVoice3-0.5B Q4** to generate with the bundled reference. This entry does not accept custom reference edits.
-- **Zero-shot cloning**: Tap **Clone voice**, choose Fun-CosyVoice3-0.5B Q4 as the base, and supply both reference audio and its matching transcript. The first run with a new recording extracts and caches speaker features; later runs reuse the cache.
-- **Synthesis instruction**: Open **Advanced settings** on the Create tab and write a short style instruction, such as "read slowly in a cheerful tone".
-
-Supports Chinese, English, Japanese, Korean, German, Spanish, French, Italian, and Russian automatically from the text; no manual output language menu is needed.
+Supports Chinese, English, Japanese, Korean, German, Spanish, French, Italian, and Russian.
 
 ## Quick start
 
-1. On **Models**, install **Inference bridge** and **Cloning encoders**.
-2. Open **Voices** and download **Fun-CosyVoice3-0.5B Q4**.
-3. Tap the official voice to try it immediately, or tap **Clone voice** and add a ~5-second recording with its transcript.
-4. On **Create**, enter text, pick **Full audio** or **Stream**, and generate.
+1. On **Models**, install the **Fun-CosyVoice3-0.5B** components, and download **Fun-CosyVoice3-0.5B Q4** on **Voices**.
+2. Tap the official voice directly, or tap **Clone voice** to add reference audio and its transcript.
+3. On **Create**, enter text, choose **Full audio** or **Stream**, and generate.
+
+> The very first run builds an OpenCL cache and takes noticeably longer; later runs run at normal speed.
 
 ## Performance and device fit
 
-Requires Android 12+ ARM64. Supports CPU, OpenCL GPU, and optional Hexagon HTP, outputting 24 kHz audio with streaming support.
+Requires Android 12+ ARM64 devices, supporting CPU, OpenCL GPU, and Snapdragon NPU acceleration, outputting 24 kHz audio with streaming playback.
 
-Reference speeds on a Xiaomi 14 with Snapdragon 8 Gen 3:
+Reference benchmark on a Xiaomi 14 with Snapdragon 8 Gen 3, where an RTF below 1.0 means faster than real time:
 
-- GPU via Adreno OpenCL: short RTF ~0.73, long RTF ~0.61. The very first run takes longer while building the OpenCL shape cache; later runs are fast.
-- GPU + NPU: short RTF ~0.87, long RTF ~0.65. On flagship Adreno GPUs such as the Xiaomi 14, pure GPU is slightly faster than GPU + NPU.
+| Path | Short RTF | Long RTF |
+|---|---:|---:|
+| GPU | 0.730 | 0.610 |
+| GPU + NPU | 0.868 | 0.650 |
+
+On flagship Adreno GPUs, pure GPU is typically faster than enabling NPU.
