@@ -1,5 +1,5 @@
 <!-- when:official_preset -->
-An official voice is active, so Random seed and Output language are available here. To use delivery controls or reading instructions, clear the official voice under **Official voices** on the voice card to switch back to a custom or cloned voice.
+With an official voice active, only Random seed and Output language apply. To use delivery controls or reading instructions, clear the official voice under **Official voices** on the voice card to switch back to a custom or cloned voice.
 <!-- /when -->
 <!-- when:custom_voice -->
 These controls configure Ming-TTS random variation, delivery attributes, reading instructions, and output language.
@@ -22,17 +22,17 @@ Sets the random starting point for sampling. Keeping the same text, voice, setti
 ### Speed
 Default unspecified, choices `Slow`, `Normal`, `Fast`.
 
-Sets coarse speaking pace across slower, normal, and brisk delivery.
+Controls speaking pace in three steps: slow, normal, or fast.
 
 ### Pitch
 Default unspecified, choices `Low`, `Medium`, `High`.
 
-Shifts overall vocal pitch toward deeper, balanced, or brighter tone.
+Shifts overall vocal pitch lower, balanced, or higher.
 
 ### Voice volume
 Default unspecified, choices `Low`, `Medium`, `High`.
 
-Adjusts vocal projection and speaking intensity from soft to projected delivery.
+Adjusts vocal projection and speaking intensity from soft to loud delivery.
 
 ### Emotion
 Default unspecified, choices `Neutral`, `Happy`, `Sad`, `Angry`, `Fearful`, `Disgusted`, `Surprised`.

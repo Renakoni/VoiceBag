@@ -13,13 +13,13 @@ Supports Chinese, English, Japanese, Korean, German, Spanish, French, Italian, a
 2. Tap the official voice directly, or tap **Clone voice** to add reference audio and its transcript.
 3. On **Create**, enter text, choose **Full audio** or **Stream**, and generate.
 
-> The very first run builds an OpenCL cache and takes noticeably longer; later runs run at normal speed.
+> The very first run builds an OpenCL cache and takes noticeably longer; subsequent generations run at normal speed.
 
 ## Performance and device fit
 
-Requires Android 12+ ARM64 devices, supporting CPU, OpenCL GPU, and Snapdragon NPU acceleration, outputting 24 kHz audio with streaming playback.
+Requires an Android 12+ ARM64 device. Supports CPU, OpenCL GPU, and Snapdragon NPU acceleration, and outputs 24 kHz audio with streaming playback.
 
-Reference benchmark on a Xiaomi 14 with Snapdragon 8 Gen 3, where an RTF below 1.0 means faster than real time:
+Benchmarked on a Xiaomi 14 with Snapdragon 8 Gen 3. An RTF below 1.0 means faster than real time:
 
 | Path | Short RTF | Long RTF |
 |---|---:|---:|

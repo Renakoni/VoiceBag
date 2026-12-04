@@ -1,6 +1,6 @@
 OmniVoice generates segments in parallel through iterative unmasking; these controls adjust target duration, denoising steps, conditioning guidance, decoding-order randomness, and silence post-processing.
 
-> Voice attributes such as gender, age, pitch, whisper, accents, and dialects are configured under **Voice design** inside the voice card on the Create tab rather than in Advanced settings.
+> Voice attributes such as gender, age, pitch, whisper, accents, and dialects are configured under **Voice design** inside the voice card on **Create** rather than in Advanced settings.
 
 ## Synthesis
 
@@ -52,4 +52,4 @@ Default `On`.
 Controls whether excessive pauses and leading or trailing silence are trimmed automatically after synthesis.
 
 - **On**: Compresses long pauses and leading or trailing silence for tighter output.
-- **Off**: Preserves raw model timing and pauses, useful when matching an exact target duration or keeping original pauses.
+- **Off**: Preserves raw model timing and pauses, useful when matching an exact target duration.

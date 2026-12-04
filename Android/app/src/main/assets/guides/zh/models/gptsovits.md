@@ -1,4 +1,4 @@
-[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) 是目前开源社区里音色生态最活跃的少样本语音克隆项目，一路从 V2 Pro 演进到 V4 和 V5 Turbo，积累了大量角色与二次元微调权重。在这里你可以直接在手机本地运行，支持中、日、英及跨语种克隆，也能直接导入电脑端训练好的 `.ckpt` 和 `.pth` 权重。
+[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) 是目前开源社区里音色生态最活跃的少样本语音克隆项目，一路从 V2 Pro 演进到 V4 和 V5 Turbo，积累了大量角色与二次元微调权重。在手机上可直接本地运行，支持中、日、英及跨语种克隆，也能直接导入电脑端训练好的 `.ckpt` 和 `.pth` 权重。
 
 ## 音色与用法
 

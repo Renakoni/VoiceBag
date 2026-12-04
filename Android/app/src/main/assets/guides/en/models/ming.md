@@ -3,7 +3,7 @@
 ## Voices and usage
 
 - **Official voices**: Includes 93 built-in voices, many with emotion variants, searchable by keyword and language on **Voices** or from the Create voice card.
-- **Zero-shot cloning**: Tap **Clone voice** on **Voices** and add 1 reference recording with its transcript to clone a voice. If you only use official voices, you can skip **Voice cloning resources** on **Models**.
+- **Zero-shot cloning**: Tap **Clone voice** on **Voices** and add a reference recording with its transcript to clone a voice. If you only use official voices, you can skip **Voice cloning resources** on **Models**.
 - **Instruction-designed voice**: Without a reference clip, you can describe the voice and tone you want directly through a reading instruction.
 
 Supports Chinese, Japanese, English, Cantonese, and Sichuanese.
@@ -18,9 +18,9 @@ Supports Chinese, Japanese, English, Cantonese, and Sichuanese.
 
 ## Performance and device fit
 
-Works on Android 11+ ARM64 devices with CPU, WebGPU, and Snapdragon NPU acceleration, outputting 44.1 kHz audio with streaming playback.
+Works on Android 11+ ARM64 devices with CPU, WebGPU, and Snapdragon NPU acceleration. Outputs 44.1 kHz audio with streaming playback.
 
-Reference benchmark on a Xiaomi 14 with Snapdragon 8 Gen 3, where an RTF below 1.0 means faster than real time:
+Benchmarked on a Xiaomi 14 with Snapdragon 8 Gen 3. An RTF below 1.0 means faster than real time:
 
 | Path | Short RTF | Long RTF |
 |---|---:|---:|

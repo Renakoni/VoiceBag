@@ -1,10 +1,10 @@
-[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) has the most active community voice ecosystem among open-source cloning frameworks, evolving from V2 Pro through V4 and V5 Turbo with a huge library of character weights. It runs fully on device here for Chinese, Japanese, English, and cross-lingual cloning, and converts desktop-trained `.ckpt` and `.pth` checkpoints directly on your phone.
+[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) has the most active community voice ecosystem among open-source cloning frameworks, evolving from V2 Pro through V4 and V5 Turbo with a huge library of character weights. It runs fully on device for Chinese, Japanese, English, and cross-lingual cloning, and converts desktop-trained `.ckpt` and `.pth` checkpoints directly on your phone.
 
 ## Voices and usage
 
 - **Official base voices**: Offers V2 ProPlus, V4, and V5 Turbo. V2 ProPlus is the smallest and fastest everyday choice; V4 and V5 Turbo deliver finer detail and require **V 4/5 vocoders**.
 - **Community voices**: After installing shared resources, tap the storefront icon in the top-right corner of **Voices** to browse and install community characters.
-- **Zero-shot cloning**: Tap **Clone voice**, attach 3 to 10 seconds of clear reference audio with its matching transcript, and save. V2 Pro and V2 ProPlus also support **Extra references** on the Create tab to stabilize timbre.
+- **Zero-shot cloning**: Tap **Clone voice**, attach 3 to 10 seconds of clear reference audio with its matching transcript, and save. V2 Pro and V2 ProPlus also support **Extra references** on **Create** to stabilize timbre.
 - **Local checkpoint import**: Supports V2 Pro, V2 ProPlus, V4, V5 Turbo, V4 LoRA, and V5 Turbo LoRA. Standard V2 and V5 Dev are not supported.
 
 > Every GPT-SoVITS voice requires both reference audio and its matching transcript, with Reference language matching the clip.
@@ -19,7 +19,7 @@
 
 Works on Android 11+ ARM64 devices with CPU, WebGPU, and Snapdragon NPU acceleration. Full-sentence synthesis only.
 
-Reference benchmark on a Xiaomi 14 with Snapdragon 8 Gen 3, where an RTF below 1.0 means faster than real time:
+Benchmarked on a Xiaomi 14 with Snapdragon 8 Gen 3. An RTF below 1.0 means faster than real time:
 
 | Variant | Path | Short RTF | Long RTF |
 |---|---|---:|---:|

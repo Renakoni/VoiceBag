@@ -1,4 +1,4 @@
-These controls govern GPT-SoVITS text-frontend language selection and speech sampling, affecting speaking speed, stability, and intonation variety.
+These controls adjust language selection and speech sampling for GPT-SoVITS, affecting speaking speed, stability, and intonation variety.
 
 <!-- when:sampling_steps -->
 ## Acoustic synthesis

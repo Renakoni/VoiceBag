@@ -1,4 +1,4 @@
-Released by the k2-fsa community with Xiaomi's speech team, [OmniVoice](https://github.com/k2-fsa/OmniVoice) takes a different approach from autoregressive models by generating entire segments in parallel through iterative unmasking. Its standout strength is structured voice-attribute design across 12 Chinese dialects and 10 English accents, running official `FP16` weights with Qualcomm Snapdragon QNN acceleration across 9 languages.
+Released by the k2-fsa community with Xiaomi's speech team, [OmniVoice](https://github.com/k2-fsa/OmniVoice) takes a different approach from autoregressive models by generating entire segments in parallel through iterative unmasking. Its standout strength is structured voice-attribute design across 12 Chinese dialects and 10 English accents. On device, it runs official `FP16` weights with Qualcomm Snapdragon QNN acceleration across 9 languages.
 
 > Requires Android 12+ with a Qualcomm Snapdragon QNN GPU and **GPU acceleration** turned on in **Settings**. CPU fallback is not supported.
 
@@ -26,7 +26,7 @@ Supports Chinese, English, Japanese, Korean, German, Spanish, French, Italian, a
 
 Outputs 24 kHz audio in full-audio mode only.
 
-Reference benchmark on a Xiaomi 14 with Snapdragon 8 Gen 3, where an RTF below 1.0 means faster than real time:
+Benchmarked on a Xiaomi 14 with Snapdragon 8 Gen 3. An RTF below 1.0 means faster than real time:
 
 | Path | Short RTF | Long RTF |
 |---|---:|---:|

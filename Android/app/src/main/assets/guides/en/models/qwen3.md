@@ -1,4 +1,4 @@
-From the Qwen team, [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) pairs a compact 0.6B speech language model with a 12 Hz audio codec across 10 languages, keeping footprint small and first-audio latency low. Using the official `0.6B-Base` Q4_K_M weights on device, it supports direct no-reference reading, zero-shot and cross-lingual cloning, streaming playback, and local `.safetensors` import.
+From the Qwen team, [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) pairs a compact 0.6B speech language model with a 12 Hz audio codec across 10 languages, keeping the footprint small and first-audio latency low. Using the official `0.6B-Base` Q4_K_M weights on device, it supports direct no-reference reading, zero-shot and cross-lingual cloning, streaming playback, and local `.safetensors` import.
 
 ## Voices and usage
 
@@ -16,9 +16,9 @@ Supports Chinese, English, Japanese, Korean, German, French, Russian, Portuguese
 
 ## Performance and device fit
 
-Works on Android 11+ ARM64 devices, with Vulkan GPU acceleration typically requiring Android 12+, CPU fallback, and Snapdragon NPU acceleration. Outputs 24 kHz audio with streaming playback.
+Works on Android 11+ ARM64 devices with CPU fallback and Snapdragon NPU acceleration; Vulkan GPU acceleration typically requires Android 12+. Outputs 24 kHz audio with streaming playback.
 
-Reference benchmark on a Xiaomi 14 with Snapdragon 8 Gen 3 in cloning mode, where an RTF below 1.0 means faster than real time:
+Benchmarked on a Xiaomi 14 with Snapdragon 8 Gen 3 in cloning mode. An RTF below 1.0 means faster than real time:
 
 | Path | Short RTF | Long RTF |
 |---|---:|---:|

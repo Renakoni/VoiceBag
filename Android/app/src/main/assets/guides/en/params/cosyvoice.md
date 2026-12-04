@@ -1,4 +1,4 @@
-These controls govern Fun-CosyVoice3-0.5B sampling, random seed, and natural-language synthesis instructions.
+These controls adjust sampling, random seed, and synthesis instructions for Fun-CosyVoice3-0.5B.
 
 ## Synthesis
 

@@ -17,9 +17,9 @@ Supports Chinese and English.
 
 ## Performance and device fit
 
-Requires Android 12+ ARM64 devices, supporting CPU, OpenCL GPU, and Snapdragon NPU acceleration, outputting 44.1 kHz audio with streaming playback.
+Requires an Android 12+ ARM64 device. Supports CPU, OpenCL GPU, and Snapdragon NPU acceleration, and outputs 44.1 kHz audio with streaming playback.
 
-Reference benchmark on a Xiaomi 14 with Snapdragon 8 Gen 3, where an RTF below 1.0 means faster than real time:
+Benchmarked on a Xiaomi 14 with Snapdragon 8 Gen 3. An RTF below 1.0 means faster than real time:
 
 | Path | Short RTF | Long RTF |
 |---|---:|---:|
