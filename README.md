@@ -99,13 +99,13 @@ Per-model setup steps, reference rules, and synthesis parameters are available i
 
 ### Other ways to get started
 
-- **Clone a voice from audio**: In **Models**, install the target model's inference bridge and any required cloning resources, and download its official weights under **Voices** if needed. Tap **Clone voice** in **Voices**, select the model, name the voice, record or import 3 to 10 seconds of clean speech with a transcript as prompted, and save to use it in **Create**. Check each model's **Model guide** for its reference rules.
-- **Import local weights**: Supported for **GPT-SoVITS** and **Qwen3-TTS-0.6B**. Tap **Import voice** in **Voices**, pick the model family first, and select the matching files: `.ckpt` and `.pth` for GPT-SoVITS V2 Pro, V2 ProPlus, V4, V5 Turbo, and V4 / V5 Turbo LoRA, or `config.json` and `.safetensors` for Qwen3-TTS-0.6B. Missing companion files are flagged in the form, and conversion runs locally on device.
-- **Browse community voices**: Install the GPT-SoVITS inference bridge and **V 2/4/5 shared resources** in **Models**, then tap the store icon in the top-right corner of **Voices** to open **Community voices**, filter by game, model, or language, and download in one tap.
+- **Clone a voice from audio**: Install the target model's components in **Models**, tap **Clone voice** in **Voices**, pick the model, name it, and add 3 to 10 seconds of clean speech with a transcript to use it in **Create**. See each model's **Model guide** for its reference rules.
+- **Import local weights**: Supported for **GPT-SoVITS** and **Qwen3-TTS-0.6B**. Tap **Import voice** in **Voices**, pick the model family, and select `.ckpt` / `.pth` or `config.json` / `.safetensors` files as prompted for on-device conversion.
+- **Browse community voices**: Install the GPT-SoVITS inference bridge and **V 2/4/5 shared resources** in **Models**, then tap the store icon in the top-right corner of **Voices** to open **Community voices** and import in one tap.
 
 ### Downloads in mainland China
 
-Download the APK directly from [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases). In-app model downloads, community assets, and updates automatically prefer CNB mirrors and ModelScope with automatic fallback; if an individual transfer fails, retry directly or import an offline bridge package from CNB in **Models**.
+Users in mainland China can download the APK directly from [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases). In-app models and voice assets use domestic mirrors automatically.
 
 <details>
 <summary><strong>One-time setup for QQ voice messages</strong></summary>

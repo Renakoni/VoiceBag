@@ -99,13 +99,13 @@ CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管�
 
 ### そのほかの始め方
 
-- **参照音声から声をクローンする**：**Models** で対象モデルの推論ブリッジと必要なクローン用リソースを入れ、必要に応じて **Voices** で公式重みもダウンロードします。**Voices** の **Clone voice** からモデルとボイス名を指定し、3〜10 秒のクリアな録音と書き起こしを案内に従って入力して保存すると **Create** から利用できます。モデル別の入力ルールは各 **Model guide** を確認してください。
-- **ローカルの重みをインポートする**：**GPT-SoVITS** と **Qwen3-TTS-0.6B** に対応しています。**Voices** の **Import voice** でモデル種別を先に選び、対応ファイルを選択します。GPT-SoVITS は V2 Pro・V2 ProPlus・V4・V5 Turbo および V4 / V5 Turbo LoRA の `.ckpt` と `.pth`、Qwen3-TTS-0.6B は対になる `config.json` と `.safetensors` に対応します。欠けている相方ファイルはフォーム上で指摘され、変換は端末内で完結します。
-- **コミュニティボイスを導入する**：**Models** で GPT-SoVITS の推論ブリッジと **V 2/4/5 shared resources** を入れたあと、**Voices** 右上のストアアイコンから **Community voices** を開くと、作品・モデル・言語で絞り込んでワンタップ導入できます。
+- **参照音声から声をクローンする**：**Models** で対象モデルのコンポーネントを入れ、**Voices** の **Clone voice** からモデルと名前を指定し、3〜10 秒のクリアな録音と書き起こしを追加して保存すると **Create** で使えます。入力ルールは各 **Model guide** を確認してください。
+- **ローカルの重みをインポートする**：**GPT-SoVITS** と **Qwen3-TTS-0.6B** に対応しています。**Voices** の **Import voice** でモデル種別を選び、案内に従って `.ckpt` / `.pth` または `config.json` / `.safetensors` を指定すると端末内で変換されます。
+- **コミュニティボイスを導入する**：**Models** で GPT-SoVITS の推論ブリッジと **V 2/4/5 shared resources** を入れたあと、**Voices** 右上のストアアイコンから **Community voices** を開いてワンタップで導入できます。
 
 ### 中国本土からのダウンロード
 
-APK は [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) から直接取得できます。アプリ内のモデル導入、コミュニティデータ、更新では CNB ミラーと ModelScope が優先利用され、失敗時は別ホストへ自動フォールバックします。個別ファイルが失敗した場合は再試行するか、CNB からオフライン用ブリッジパッケージを取得して **Models** からインポートしてください。
+中国本土からは [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) から APK を直接取得できます。アプリ内のモデルやボイスデータも国内ミラー経由でそのままダウンロードできます。
 
 <details>
 <summary><strong>QQ にボイスメッセージを送るための初回設定</strong></summary>
