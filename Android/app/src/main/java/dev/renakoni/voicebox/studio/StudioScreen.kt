@@ -8,6 +8,7 @@ import dev.renakoni.voicebox.core.i18n.UiText
 import dev.renakoni.voicebox.requiresPairedReference
 import dev.renakoni.voicebox.studio.community.CommunityReferenceInput
 import dev.renakoni.voicebox.studio.community.CommunityVoicesPage
+import dev.renakoni.voicebox.studio.storage.StoragePage
 import kotlinx.coroutines.delay
 
 import androidx.activity.compose.BackHandler
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -61,7 +63,7 @@ internal enum class StudioTab(val label: Int) : StudioDestination {
 }
 
 private enum class StudioDetail : StudioDestination {
-    PICKER, VOICE_EDITOR, CHECKPOINT_EDITOR, COMMUNITY, ABOUT,
+    PICKER, VOICE_EDITOR, CHECKPOINT_EDITOR, COMMUNITY, ABOUT, STORAGE,
 }
 
 private data class StudioPage(
@@ -84,8 +86,11 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
     }
     val appUpdate: AppUpdateViewModel = viewModel()
     var showingAbout by rememberSaveable { mutableStateOf(false) }
+    var showingStorage by rememberSaveable { mutableStateOf(false) }
     val closeAbout = { showingAbout = false; vm.tab = StudioTab.SETTINGS }
+    val closeStorage = { showingStorage = false; vm.tab = StudioTab.SETTINGS }
     val page = when {
+        showingStorage -> StudioPage(StudioDetail.STORAGE)
         showingAbout -> StudioPage(StudioDetail.ABOUT)
         vm.checkpointDraft != null -> StudioPage(StudioDetail.CHECKPOINT_EDITOR, checkpoint = vm.checkpointDraft)
         vm.draft != null -> StudioPage(StudioDetail.VOICE_EDITOR, voice = vm.draft)
@@ -93,10 +98,15 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
         vm.choosingVoice -> StudioPage(StudioDetail.PICKER)
         else -> StudioPage(vm.tab)
     }
+    val modelsVisible = page.destination == StudioTab.MODELS
+    LaunchedEffect(vm, modelsVisible) {
+        if (!modelsVisible) vm.modelNotices.leaveCatalog()
+    }
     val notice = vm.notice?.resolve(resources)
     LaunchedEffect(vm.notice, notice) { notice?.let { snackbar.showSnackbar(it); vm.clearNotice() } }
     BackHandler(page.destination != StudioTab.CREATE) {
-        if (showingAbout) closeAbout()
+        if (showingStorage) closeStorage()
+        else if (showingAbout) closeAbout()
         else if (vm.recordingMs != null) vm.cancelReferenceRecording()
         else if (vm.checkpointDraft != null) vm.closeCheckpointImport()
         else if (vm.draft != null) vm.closeEditor()
@@ -118,14 +128,20 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
                     NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
                         StudioTab.entries.forEach { tab ->
+                            val modelNotice = tab == StudioTab.MODELS && vm.modelNotices.showTabDot
                             NavigationBarItem(selected = vm.tab == tab,
                                 onClick = { focus.clearFocus(); vm.tab = tab },
+                                modifier = if (modelNotice) Modifier.semantics {
+                                    stateDescription = resources.getString(R.string.models_unread_notice)
+                                } else Modifier,
                                 icon = {
                                     val size = Modifier.size(22.dp)
                                     when (tab) {
                                         StudioTab.CREATE -> Icon(Icons.Outlined.Edit, null, size)
                                         StudioTab.VOICES -> Icon(Icons.Outlined.Face, null, size)
-                                        StudioTab.MODELS -> Icon(painterResource(R.drawable.ic_models), null, size)
+                                        StudioTab.MODELS -> BadgedBox(badge = {
+                                            if (modelNotice) Badge(containerColor = MaterialTheme.colorScheme.tertiary)
+                                        }) { Icon(painterResource(R.drawable.ic_models), null, size) }
                                         StudioTab.SETTINGS -> Icon(Icons.Outlined.Settings, null, size)
                                     }
                                 }, label = { Text(resources.getString(tab.label)) },
@@ -159,8 +175,13 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
                     StudioDetail.PICKER -> VoicePickerPage(vm, Modifier.fillMaxWidth())
                     StudioTab.CREATE -> CreatePage(vm, saveAudio, shareAudio, sendQqAudio, pickRuntimePackage, Modifier.fillMaxWidth())
                     StudioTab.VOICES -> VoicesPage(vm, Modifier.fillMaxWidth())
-                    StudioTab.SETTINGS -> SettingsPage(vm, { showingAbout = true }, { openLink(PROJECT_URL) }, Modifier.fillMaxWidth())
-                    StudioTab.MODELS -> ModelsPage(vm, Modifier.fillMaxWidth())
+                    StudioTab.SETTINGS -> SettingsPage(vm, { showingAbout = true }, { openLink(PROJECT_URL) },
+                        { showingStorage = true }, Modifier.fillMaxWidth())
+                    StudioDetail.STORAGE -> StoragePage(vm, closeStorage, {
+                        showingStorage = false
+                        vm.tab = StudioTab.VOICES
+                    })
+                    StudioTab.MODELS -> ModelsPage(vm, modelsVisible, Modifier.fillMaxWidth())
                     StudioDetail.ABOUT -> AboutPage(closeAbout, appUpdate::open, openLink, Modifier.fillMaxWidth())
                 }
             }
@@ -227,7 +248,12 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
     val official = officialModel != null
     val displayName = officialModel?.displayName(resources) ?: draft.name
     val focus = LocalFocusManager.current
-    VoiceEditorLayout(if (editing) resources.getString(R.string.edit_voice) else resources.getString(R.string.import_format_voice, draft.format.title), vm::closeCheckpointImport, enabled, modifier,
+    val title = when {
+        editing -> resources.getString(R.string.edit_voice)
+        draft.localImport -> resources.getString(R.string.import_voice)
+        else -> resources.getString(R.string.import_format_voice, draft.format.title)
+    }
+    VoiceEditorLayout(title, vm::closeCheckpointImport, enabled, modifier,
         actions = {
             StudioButton(onClick = { focus.clearFocus(); vm.importCheckpoints() }, enabled = enabled && vm.connected,
                 style = StudioButtonStyle.Quiet,
@@ -251,6 +277,17 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
             }
         }) {
         VoiceAvatarEditor(displayName, draft.avatarPath, enabled, pickAvatar, takeAvatarPhoto)
+        if (draft.localImport) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(resources.getString(R.string.voice_type), style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    vm.checkpointFormats.forEach { format ->
+                        FilterChip(selected = draft.format == format, onClick = { vm.changeCheckpointFormat(format) },
+                            label = { Text(format.title) }, enabled = enabled)
+                    }
+                }
+            }
+        }
         OutlinedTextField(displayName, vm::editCheckpointName, label = { Text(resources.getString(R.string.voice_name)) }, singleLine = true,
             enabled = enabled && !official, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
         listOf(true, false).forEach { first ->
@@ -285,19 +322,19 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
             } else {
                 ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
                     pickReference, recordReference.takeIf { references == null }) {
-                    Text(resources.getString(R.string.reference_audio), style = MaterialTheme.typography.titleMedium)
+                    Text(resources.getString(R.string.reference_audio_required), style = MaterialTheme.typography.titleMedium)
                     if (references != null && draft.audioPath.isBlank()) {
                         Text(resources.getString(R.string.community_reference_fallback),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, enabled, vm.importLanguages,
-                autoText = draft.transcript, onSelect = vm::editCheckpointLanguage)
-            OutlinedTextField(draft.transcript, vm::editCheckpointTranscript, label = { Text(resources.getString(R.string.reference_transcript)) },
+            OutlinedTextField(draft.transcript, vm::editCheckpointTranscript, label = { Text(resources.getString(R.string.reference_transcript_required)) },
                 minLines = 3, maxLines = 6,
                 enabled = enabled, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth())
+            LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, enabled, vm.importLanguages,
+                onSelect = vm::editCheckpointLanguage)
         }
     }
 }
@@ -324,16 +361,12 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StepTitle("01", resources.getString(R.string.select_base_voice))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                vm.officialModels.forEach { model ->
-                    val installed = vm.modelFor(model)
-                    FilterChip(selected = installed != null && draft.modelRef == installed.ref,
-                        onClick = { installed?.let { vm.edit(draft.copy(modelRef = it.ref)) } },
-                        label = { Text(model.displayName(resources)) }, enabled = installed != null && !vm.fileBusy && !vm.busy)
-                }
-                vm.cloneModels.filterNot { vm.isOfficial(it.ref) }.forEach { model ->
+                val official = vm.officialModels.associateBy { it.ref }
+                vm.cloneModels.forEach { model ->
                     FilterChip(selected = draft.modelRef == model.ref,
                         onClick = { vm.edit(draft.copy(modelRef = model.ref)) },
-                        label = { Text(model.displayName) }, enabled = !vm.fileBusy,
+                        label = { Text(official[model.ref]?.displayName(resources) ?: model.displayName) },
+                        enabled = !vm.fileBusy && !vm.busy,
                         leadingIcon = if (draft.modelRef == model.ref) {
                             { Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }
                         } else null)
@@ -345,12 +378,12 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
         } else {
             ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
                 pickReference, recordReference) {
-                StepTitle("02", resources.getString(if (audioOptional) R.string.reference_audio_optional else R.string.reference_audio))
+                StepTitle("02", resources.getString(if (audioOptional) R.string.reference_audio_optional else R.string.reference_audio_required))
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StepTitle("03", resources.getString(if (transcriptOptional) R.string.reference_transcript_optional else R.string.enter_transcript),
+                StepTitle("03", resources.getString(if (transcriptOptional) R.string.reference_transcript_optional else R.string.reference_transcript_required),
                     Modifier.weight(1f))
                 val enabled = draft.audioPath.isNotBlank() && draft.audioName.isNotBlank() && !vm.fileBusy && !vm.busy
                 StudioButton(onClick = {
@@ -361,17 +394,21 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
                         color = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                 }
             }
-            if (!transcriptOptional) LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, !vm.fileBusy, vm.languages(draft.modelRef),
-                autoText = draft.transcript, onSelect = { vm.edit(draft.copy(referenceLanguage = it)) })
             OutlinedTextField(draft.transcript, { vm.edit(draft.copy(transcript = it)) },
                 placeholder = {
-                    if (transcriptOptional && draft.modelRef?.requiresPairedReference == true) {
-                        Text(resources.getString(R.string.vox_default_voice_hint))
+                    if (audioOptional && draft.audioPath.isBlank()) {
+                        val hint = if (draft.modelRef?.requiresPairedReference == true) R.string.vox_default_voice_hint
+                            else R.string.direct_reading_no_reference
+                        Text(resources.getString(hint))
                     }
                 },
                 minLines = 3, maxLines = 6,
                 enabled = !vm.fileBusy, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth())
+            if (!transcriptOptional) {
+                LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, !vm.fileBusy,
+                    vm.languages(draft.modelRef), onSelect = { vm.edit(draft.copy(referenceLanguage = it)) })
+            }
         }
         vm.editorError?.let { ErrorMessage(it, vm::clearEditorError) }
         if (editing) TextButton(onClick = { confirmDelete = true }, enabled = !vm.busy && !vm.fileBusy) {

@@ -1,6 +1,6 @@
 package dev.renakoni.voicebox.bridge
 
-enum class SynthesisSettingsLayout { MING, QWEN }
+enum class SynthesisSettingsLayout { MING, QWEN, OMNIVOICE }
 
 enum class ReferenceInput { REQUIRED, OPTIONAL, NONE }
 
@@ -20,4 +20,8 @@ interface SynthesisSettingsProvider {
 /** Publishes ordered mono PCM16 fragments to GenerationContext.streamDirectory. */
 interface StreamingSynthesisProvider {
     val streamSampleRate: Int get() = 44100
+}
+
+interface BufferedStreamingSynthesisProvider : StreamingSynthesisProvider {
+    val streamPrebufferFragments: Int
 }

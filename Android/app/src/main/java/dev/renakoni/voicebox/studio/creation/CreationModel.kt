@@ -27,7 +27,7 @@ internal interface CreationModel {
 
     fun editableOptions(saved: Map<String, String>, preset: SynthesisVoicePreset?) = saved
 
-    fun hiddenOptions(variant: String?, controls: List<OptionControl>): Set<String> = emptySet()
+    fun hiddenOptions(variant: String?, controls: List<OptionControl>, streaming: Boolean): Set<String> = emptySet()
 
     fun requestOptions(editable: Map<String, String>, preset: SynthesisVoicePreset?) = editable
 
@@ -37,7 +37,12 @@ internal interface CreationModel {
 internal fun creationModel(provider: InstalledBackend?): CreationModel = when (provider?.synthesisSettingsLayout) {
     SynthesisSettingsLayout.MING -> MingCreation
     SynthesisSettingsLayout.QWEN -> QwenCreation
-    else -> if (provider?.id == "gptsovits") GptSovitsCreation else DefaultCreation
+    SynthesisSettingsLayout.OMNIVOICE -> OmniVoiceCreation
+    else -> when (provider?.id) {
+        "gptsovits" -> GptSovitsCreation
+        "cosyvoice" -> CosyVoiceCreation
+        else -> DefaultCreation
+    }
 }
 
 internal object DefaultCreation : CreationModel {
@@ -58,7 +63,7 @@ internal object DefaultCreation : CreationModel {
         if (controls.isEmpty()) return
         val changed = numericOverrides(controls, settings.options)
         val summary = if (changed > 0) LocalResources.current.getString(R.string.settings_adjusted, changed) else null
-        AdvancedSettingsPanel(summary, enabled, onReset = { settings.changeOptions(emptyMap()) }) {
+        AdvancedSettingsPanel(settings, summary, enabled, onReset = { settings.changeOptions(emptyMap()) }) {
             SheetSection(LocalResources.current.getString(R.string.settings_synthesis)) {
                 NumericSynthesisSettings(controls, settings.options, settings::changeOptions)
             }

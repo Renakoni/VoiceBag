@@ -130,14 +130,14 @@ def main():
                                          "checkpoint_rows.cpp", "cpu_features.c", "synthesis.patch", "optional-hexagon.patch")]
     for path in sorted(sources + list((ROOT / "src").rglob("*.kt")) + list((ROOT / "src").rglob("*.java"))):
         adapter_source.update(path.relative_to(ROOT).as_posix().encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n"))
-    manifest = dict(contract=CONTRACT, id="qwen3", entry="dev.renakoni.voicebox.model.qwen3.QwenEntry", code="tasks.jar",
+    manifest = dict(contract=CONTRACT, id="qwen3", version=VERSION, entry="dev.renakoni.voicebox.model.qwen3.QwenEntry", code="tasks.jar",
                     abi=ABI, minAppVersionCode=MIN_APP_VERSION_CODE, sourceCommit=UPSTREAM, adapterSourceSha256=adapter_source.hexdigest())
     files["bridge.json"] = json_bytes(manifest)
     archive = imports / f"qwen3-backend-v{VERSION}-{ABI}.zip"
     write_zip(archive, files)
     with archive.open("rb") as stream:
         revision = hashlib.file_digest(stream, "sha256").hexdigest()
-    catalog = dict(manifest, format=2, displayName="Qwen3-TTS-0.6B", version=VERSION, revision=revision,
+    catalog = dict(manifest, format=2, displayName="Qwen3-TTS-0.6B", revision=revision,
                    minSdk=30,
                    parts=[dict(url=f"{release}/{archive.name}", bytes=archive.stat().st_size, sha256=revision)],
                    files={name: len(data) for name, data in sorted(files.items())},

@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
                     },
                     saveAudio = { output ->
                         exportPath = output.path
-                        outputPicker.launch("VoiceBox-${output.voiceName}-${System.currentTimeMillis()}.wav")
+                        outputPicker.launch("${getString(R.string.app_name)}-${output.voiceName}-${System.currentTimeMillis()}.wav")
                     },
                     shareAudio = ::share,
                     sendQqAudio = { output ->

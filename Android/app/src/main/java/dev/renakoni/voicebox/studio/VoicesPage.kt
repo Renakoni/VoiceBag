@@ -1,6 +1,5 @@
 package dev.renakoni.voicebox.studio
 
-import android.text.format.Formatter
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -29,7 +28,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -51,7 +49,7 @@ private val previewOfficialVoices = listOf(
     OfficialVoice(ModelRef("gptsovits", "v2ProPlus", "official-v2proplus"), "V2 ProPlus", "model_v2_pro_plus"),
     OfficialVoice(ModelRef("gptsovits", "v5turbo", "official-v5turbo"), "V5 Turbo", "model_v5_turbo"),
     OfficialVoice(ModelRef("gptsovits", "v4", "official-v4"), "V4", "model_v4"),
-    OfficialVoice(ModelRef("qwen3", "Q4_K_M", "qwen3-tts-0.6b-base"), "Qwen3-TTS-0.6B Q4", ""),
+    OfficialVoice(ModelRef("qwen3", "Q4_K_M", "qwen3-tts-0.6b-base"), "Qwen3-TTS-0.6B", ""),
 )
 
 @Composable
@@ -82,22 +80,11 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
                 Text(resources.getString(R.string.clone_voice))
             }
             val formats = vm.checkpointFormats
-            if (vm.modelPreview || formats.isNotEmpty()) Box(Modifier.weight(1f).fillMaxHeight()) {
-                var choosingFormat by remember { mutableStateOf(false) }
-                StudioButton(onClick = {
-                    if (formats.size == 1) vm.beginCheckpointImport(formats.single()) else choosingFormat = true
-                }, enabled = formats.isNotEmpty() && vm.connected && !vm.busy && !vm.fileBusy,
-                    style = StudioButtonStyle.Secondary, modifier = Modifier.fillMaxSize().heightIn(min = 44.dp)) {
+            if (vm.modelPreview || formats.isNotEmpty()) {
+                StudioButton(onClick = vm::beginCheckpointImport, enabled = formats.isNotEmpty() && vm.connected && !vm.busy && !vm.fileBusy,
+                    style = StudioButtonStyle.Secondary, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp)) {
                     Icon(painterResource(R.drawable.ic_download), null, Modifier.size(17.dp))
                     Text(resources.getString(R.string.import_voice))
-                }
-                DropdownMenu(choosingFormat, onDismissRequest = { choosingFormat = false }) {
-                    formats.forEach { format ->
-                        DropdownMenuItem(text = { Text(format.title) }, onClick = {
-                            choosingFormat = false
-                            vm.beginCheckpointImport(format)
-                        })
-                    }
                 }
             }
         }
@@ -229,7 +216,7 @@ private fun MingOfficialVoiceRow(vm: StudioViewModel, pack: ResourcePack, voice:
             downloading -> weightTitle + (status.percent?.let { " · $it%" } ?: "")
             !installed && error != null -> error.resolve(resources)
             !installed -> resources.getString(R.string.ming_official_weights_download,
-                Formatter.formatShortFileSize(LocalContext.current, pack.downloadBytes))
+                formatStorageSize(pack.remainingBytes))
             voice == null && !vm.modelPreview -> resources.getString(R.string.shared_resources_missing)
             selected -> resources.getString(R.string.selected)
             else -> null
@@ -279,24 +266,28 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
     val qwen = model.ref.backendId == QwenModelPackage.BACKEND
-    val sharedResourcesRequired = qwen || model.ref.backendId == "voxcpm15"
-    val weightPack = if (qwen) vm.qwenVoiceWeights else null
-    val installed = (weightPack?.installed ?: (vm.modelFor(model) != null)) || vm.modelPreview
+    val weightPack = if (qwen) vm.qwenVoiceWeights else vm.officialVoiceWeights[model.ref]
+    val base = vm.modelFor(model)
+    val installed = (weightPack?.installed ?: (base != null)) || vm.modelPreview
     val ready = vm.resourcesReady(model.ref) || vm.modelPreview
     val voice = vm.voiceFor(model)
+    val canClone = base != null && vm.acceptsReference(model.ref)
+    val opensClone = canClone && (voice == null || model.ref.backendId == "gptsovits")
     val status = vm.officialDownload.takeIf { it.voice == model.ref }
     val error = status?.error
     val downloading = status?.running == true
     val selected = voice != null && voice.id == vm.selectedId
     val name = model.displayName(resources)
     val enabled = !vm.modelPreview && vm.connected && !vm.loading && !vm.busy && !vm.fileBusy
-    VoiceTile(shape, selected, enabled = installed && enabled,
+    VoiceTile(shape, selected, enabled = installed && enabled && (!ready || opensClone || voice != null),
         onClick = {
-            if (sharedResourcesRequired && !ready) vm.tab = StudioTab.MODELS
-            else if (voice != null) { vm.select(voice); vm.tab = StudioTab.CREATE }
-            else vm.editOfficial(model)
+            when {
+                !ready -> vm.tab = StudioTab.MODELS
+                opensClone -> vm.beginVoice(baseRef = model.ref)
+                voice != null -> vm.chooseVoice(voice)
+            }
         },
-        onLongClick = if (sharedResourcesRequired && !ready) null else ({ vm.editOfficial(model) }),
+        onLongClick = if (ready && voice != null && canClone) ({ vm.editOfficial(model) }) else null,
         onLongClickLabel = resources.getString(R.string.edit_named_voice, name),
         avatar = { RingedAvatar(name, voice?.avatarPath.orEmpty(), selected, dim = !installed) },
         trailing = {
@@ -309,8 +300,8 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
         val detail = when {
             downloading -> status.label?.resolve(resources).orEmpty() + (status.percent?.let { " $it%" } ?: "")
             !ready && error != null -> error.resolve(resources)
-            !installed && weightPack != null -> resources.getString(R.string.ming_official_weights_download,
-                Formatter.formatShortFileSize(LocalContext.current, weightPack.remainingBytes))
+            !installed && weightPack != null ->
+                resources.getString(R.string.ming_official_weights_download, formatStorageSize(weightPack.remainingBytes))
             !installed -> resources.getString(R.string.not_downloaded)
             !ready && qwen -> resources.getString(R.string.install_missing_model_parts, resources.getString(R.string.qwen_audio_codec))
             !ready -> resources.getString(R.string.shared_resources_missing)
@@ -339,7 +330,8 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
             }
         }
     } else {
-        VoiceDownloadAction(name, enabled, status?.running == true, status?.percent, download, cancel)
+        VoiceDownloadAction(name, enabled, status?.running == true, status?.percent, download, cancel,
+            canCancel = status?.cancelRequested != true)
     }
     if (removing) RemoveModelPartDialog(name, enabled, onDismiss = { removing = false }, onConfirm = {
         removing = false
@@ -349,11 +341,11 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
 
 @Composable
 internal fun VoiceDownloadAction(name: String, enabled: Boolean, downloading: Boolean, percent: Int?,
-    download: () -> Unit, cancel: () -> Unit) {
+    download: () -> Unit, cancel: () -> Unit, canCancel: Boolean = true) {
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
     if (downloading) {
-        IconButton(onClick = cancel) {
+        IconButton(onClick = cancel, enabled = canCancel) {
             Box(contentAlignment = Alignment.Center) {
                 if (percent == null) CircularProgressIndicator(Modifier.size(30.dp), strokeWidth = 2.dp,
                     trackColor = colors.outlineVariant)

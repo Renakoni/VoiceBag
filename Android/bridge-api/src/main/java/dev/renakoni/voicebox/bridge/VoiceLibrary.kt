@@ -14,6 +14,11 @@ data class ResourcePack(val id: String, val titleKey: String,
 
 enum class LibraryAction { DOWNLOAD_VOICE, IMPORT_ARCHIVE, IMPORT_PAIR, EDIT_REFERENCE, CLEAR_CACHE, PREVIEW_PAIR, INSTALL_RESOURCES, REMOVE_RESOURCES, IMPORT_QWEN_CHECKPOINT }
 
+/** Shows the downloadable weight package for an official voice. */
+interface OfficialVoicePackageProvider {
+    fun officialVoicePack(ref: ModelRef): ResourcePack?
+}
+
 /** Optional operations implemented by packages which supply downloadable or editable voices. */
 interface VoiceLibrary {
     fun recoverInstallations()

@@ -63,7 +63,7 @@ class LocalAdb(context: Context) : AbsAdbConnectionManager() {
     override fun getPrivateKey() = KeyFactory.getInstance("RSA").generatePrivate(
         PKCS8EncodedKeySpec(keyStore.getKey("adb", password).encoded))
     override fun getCertificate(): Certificate = keyStore.getCertificate("adb")
-    override fun getDeviceName() = "VoiceBox"
+    override fun getDeviceName() = appContext.getString(R.string.app_name)
 
     fun pairLocal(port: Int, code: String) {
         requireUi(port in 1024..65535 && code.matches(Regex("[0-9]{6}"))) { UiText(R.string.adb_pairing_input) }

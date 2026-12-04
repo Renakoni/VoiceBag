@@ -18,10 +18,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
+
+private val presetCacheLock = Mutex()
+
+internal fun clearIdlePresetDownloads(clear: () -> Unit) {
+    check(presetCacheLock.tryLock()) { "A community download is active" }
+    try { clear() } finally { presetCacheLock.unlock() }
+}
 
 internal data class CommunityDownload(
     val percent: Int? = null,
@@ -30,7 +40,7 @@ internal data class CommunityDownload(
     val error: UiText? = null,
 ) {
     fun ready(needsWeights: Boolean) =
-        archive != null || preset?.let { !needsWeights || (it.gpt != null && it.sovits != null) } == true
+        archive != null || preset?.let { !needsWeights || (it.gpt?.isFile == true && it.sovits?.isFile == true) } == true
 }
 
 internal class CommunityDownloads(context: Context, private val scope: CoroutineScope, private val session: Lazy<File>) {
@@ -72,7 +82,13 @@ internal class CommunityDownloads(context: Context, private val scope: Coroutine
                         downloadSizedFile(voice.downloadUrl, voice.bytes, zip, transfer, ::progress)
                         CommunityDownload(archive = CommunityArchive(zip, voice))
                     } else {
-                        CommunityDownload(preset = prepareCommunityPreset(voice, sharedCache, target, needsWeights, transfer, ::progress))
+                        val job = coroutineContext.job
+                        val files = transfer.onCancel { job.cancel() }.use {
+                            presetCacheLock.withLock {
+                                prepareCommunityPreset(voice, sharedCache, target, needsWeights, transfer, ::progress)
+                            }
+                        }
+                        CommunityDownload(preset = files)
                     }
                 }
                 transfer.checkCancelled()

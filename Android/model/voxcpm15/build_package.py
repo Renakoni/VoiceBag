@@ -15,7 +15,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 ANDROID = ROOT.parents[1]
 ABI = "arm64-v8a"
-RUNTIME_VERSION = 7
+RUNTIME_VERSION = 8
 MODEL_VERSION = 1
 RELEASES = "https://github.com/Renakoni/VoiceBag/releases/download"
 NATIVE_INPUTS = ("CMakeLists.txt", "audio_gpu.h", "cli.cpp", "packed_weights.h", "reference.h", "runner.cpp", "flow.h")
@@ -319,8 +319,8 @@ def main():
     args.opencl = args.opencl.resolve()
     args.ort_include = args.ort_include.resolve()
     name = f"voxcpm15-backend-v{RUNTIME_VERSION}-{ABI}.zip"
-    manifest = {"id": "voxcpm15", "entry": "dev.renakoni.voicebox.model.voxcpm15.VoxEntry",
-                "code": "tasks.jar", "abi": ABI, "contract": 1, "minAppVersionCode": 16}
+    manifest = {"id": "voxcpm15", "version": RUNTIME_VERSION, "entry": "dev.renakoni.voicebox.model.voxcpm15.VoxEntry",
+                "code": "tasks.jar", "abi": ABI, "contract": 1, "minAppVersionCode": 18}
     checkout = args.source.parent / "ref/VoxCPM.cpp"
     with tempfile.TemporaryDirectory(dir=output) as directory:
         temp = Path(directory)
@@ -351,7 +351,7 @@ def main():
         files["bridge.json"] = bridge
         archive = temp / name
         write_archive(archive, files)
-        catalog = dict(manifest, format=2, displayName="VoxCPM 1.5", version=RUNTIME_VERSION, minSdk=31,
+        catalog = dict(manifest, format=2, displayName="VoxCPM 1.5", minSdk=31,
                        parts=[{"url": f"{RELEASES}/voxcpm15-runtime-v{RUNTIME_VERSION}/{name}", "bytes": archive.stat().st_size}],
                        initialResourcePacks=[dict(id="basic", titleKey="voxcpm_basic_resources",
                                                   bytes=models["basic"]["bytes"], hexagonBytes=htp_bytes)],

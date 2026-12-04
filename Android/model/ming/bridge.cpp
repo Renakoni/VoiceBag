@@ -13,6 +13,10 @@ std::string ming_utf8(JNIEnv* env, jstring value) {
 }
 
 #ifdef BRIDGE_METHOD
+#include <filesystem>
+#include <stdexcept>
+#include "cpu_features.h"
+
 int ming_cli_main(int argc, char** argv);
 extern char** environ;
 
@@ -46,7 +50,21 @@ extern "C" JNIEXPORT jint JNICALL BRIDGE_METHOD(
     auto* out = std::cout.rdbuf(log.rdbuf());
     auto* err = std::cerr.rdbuf(log.rdbuf());
     int code;
-    try { code = ming_cli_main(static_cast<int>(values.size()), argv.data()); }
+    try {
+        if (std::getenv("MING_FLOW_QNN")) {
+            const auto features = cpu_features();
+            if (!features.neon) throw std::runtime_error("Ming packed weights require ARM64 NEON");
+            const bool bf16 = use_bf16_kernel(features);
+            const auto library = std::filesystem::path(values.front()).parent_path() /
+                (bf16 ? "libming-mmla-bf16.so" : "libming-mmla-neon.so");
+            setenv("MING_OPS_LIBRARY", library.c_str(), 1);
+            if (bf16) {
+                setenv("MING_BF16_RESIDUAL", "1", 1);
+                setenv("MING_MMLA_BATCHES", "24", 1);
+            }
+        }
+        code = ming_cli_main(static_cast<int>(values.size()), argv.data());
+    }
     catch (const std::exception& error) { log << error.what(); code = -1; }
     std::cout.rdbuf(out);
     std::cerr.rdbuf(err);

@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22)
+project(omnivoice LANGUAGES CXX)
+add_library(voicebox_omnivoice SHARED jni.cpp)
+target_compile_features(voicebox_omnivoice PRIVATE cxx_std_20)
+target_compile_options(voicebox_omnivoice PRIVATE -O3 -fno-math-errno)
+target_include_directories(voicebox_omnivoice PRIVATE "${OMNI_PORT}/third_party/onnxruntime/include")
+target_link_libraries(voicebox_omnivoice PRIVATE "${OMNI_ORT_LIBRARY}" log)
+target_link_options(voicebox_omnivoice PRIVATE "-Wl,-z,max-page-size=16384")

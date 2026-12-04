@@ -1,5 +1,10 @@
 package dev.renakoni.voicebox.studio
 
+import dev.renakoni.voicebox.studio.storage.StorageAction
+import dev.renakoni.voicebox.studio.storage.StorageInventory
+import dev.renakoni.voicebox.studio.storage.StorageItem
+import dev.renakoni.voicebox.studio.storage.StorageSnapshot
+
 import dev.renakoni.voicebox.bridge.OfficialVoice
 import dev.renakoni.voicebox.bridge.ResourcePack
 import dev.renakoni.voicebox.bridge.VoiceImport
@@ -21,6 +26,7 @@ import dev.renakoni.voicebox.studio.community.CommunityReferences
 import dev.renakoni.voicebox.studio.community.CommunitySelection
 import dev.renakoni.voicebox.VoiceBoxApplication
 import dev.renakoni.voicebox.requiresPairedReference
+import dev.renakoni.voicebox.currentModelName
 
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.BuildConfig
@@ -43,6 +49,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -75,6 +82,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import org.json.JSONObject
 
 data class VoiceDraft(val id: String = UUID.randomUUID().toString(), val name: String = "",
     val modelRef: ModelRef? = null, val audioPath: String = "", val audioName: String = "",
@@ -94,7 +102,9 @@ internal data class CheckpointDraft(val format: CheckpointFormat, val name: Stri
     val firstName: String = "", val secondName: String = "", val audioPath: String = "",
     val audioName: String = "", val transcript: String = "", val durationMs: Long = 0, val referenceLanguage: String = "auto",
     val editingRef: ModelRef? = null, val avatarPath: String = "", val communityReferences: CommunityReferences? = null,
-    val architectureHint: String? = null)
+    val architectureHint: String? = null) {
+    val localImport get() = editingRef == null && communityReferences == null
+}
 
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as VoiceBoxApplication
@@ -103,13 +113,20 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val communityReferenceRoot = File(app.noBackupFilesDir, "community-references")
     private val modelsRepository = app.backends
     private val settings = AppSettingsRepository(app)
-    val backendPackages = app.bridgePackages.packages.sortedBy { it.spec.displayName }
+    val backendPackages = app.bridgePackages.packages.sortedBy { it.spec.displayName.currentModelName() }
+    internal val modelNotices = ModelNotices(app, backendPackages.filter { it.installable }.map { it.spec.id }.toSet())
+    private val gptVocoderVersion by lazy {
+        app.assets.open("gpt-resources/official-runtime/resources.lock.json").bufferedReader()
+            .use { JSONObject(it.readText()).getInt("vocoderVersion") }
+    }
     var bridgeOffers by mutableStateOf(backendPackages.associate { it.spec.id to it.spec }); private set
     internal var bridgeOffersReady by mutableStateOf(false); private set
     var bridgeStates by mutableStateOf<Map<String, BridgeInstallState>?>(null); private set
     var resourcePacks by mutableStateOf<Map<String, List<ResourcePack>>>(emptyMap()); private set
+    internal var hasGptVocoderUpdate by mutableStateOf(false); private set
     internal var mingVoiceWeights by mutableStateOf<ResourcePack?>(null); private set
     internal var qwenVoiceWeights by mutableStateOf<ResourcePack?>(null); private set
+    internal var officialVoiceWeights by mutableStateOf<Map<ModelRef, ResourcePack>>(emptyMap()); private set
     internal val mingName get() = backendPackages.first { it.spec.id == MingModelPackage.BACKEND }.spec.displayName
     private var capabilities by mutableStateOf(emptyMap<String, BackendCapabilities>())
     private val selectedCapabilities get() = capabilities[selectedVoice?.model?.backendId]
@@ -204,7 +221,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     internal var streamPreview by mutableStateOf<StreamPlayback?>(null); private set
     private var backendModes by mutableStateOf(emptyMap<String, Set<ExecutionBackend>>())
     private val availableBackends get() = selectedVoice?.let(::modelFor)?.let { model ->
-        model.executionModes intersect backendModes[model.ref.backendId].orEmpty()
+        val modes = model.executionModes intersect backendModes[model.ref.backendId].orEmpty()
+        if (gpuEnabled) modes else modes - ExecutionBackend.WEBGPU
     }.orEmpty()
     private var accelerationMode by mutableStateOf(settings.accelerationMode)
     val gpuEnabled get() = accelerationMode != AccelerationMode.OFF
@@ -246,7 +264,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val selectedVoice get() = voices.firstOrNull { it.id == selectedId }
     val busy get() = state.busy || pendingRequest != null || importing || community.working ||
         (officialDownload.requestId != null && !officialDownload.finished) || streamPreview != null
-    val backend get() = if (gpuEnabled && ExecutionBackend.WEBGPU in availableBackends) ExecutionBackend.WEBGPU else ExecutionBackend.CPU
+    val backend get() = if (ExecutionBackend.WEBGPU in availableBackends) ExecutionBackend.WEBGPU else ExecutionBackend.CPU
+    val selectedModelNeedsGpu get() = !gpuEnabled && selectedVoice?.let(::modelFor)?.executionModes ==
+        setOf(ExecutionBackend.WEBGPU)
     val selectedRuntimeUnsupported get() = selectedVoice?.model?.let { backendModes[it.backendId]?.isEmpty() } == true &&
         runtimeReady
     val canGenerate get() = connected && !loading && !busy && !fileBusy && text.isNotBlank() && runtimeReady && availableBackends.isNotEmpty()
@@ -331,14 +351,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val bridgeStates: Map<String, BridgeInstallState>,
         val capabilities: Map<String, BackendCapabilities>, val packs: Map<String, List<ResourcePack>>,
         val presets: Map<ModelRef, List<SynthesisVoicePreset>>, val referenceInputs: Map<ModelRef, ReferenceInput>,
-        val mingVoiceWeights: ResourcePack?, val qwenVoiceWeights: ResourcePack?)
+        val mingVoiceWeights: ResourcePack?, val qwenVoiceWeights: ResourcePack?,
+        val officialVoiceWeights: Map<ModelRef, ResourcePack>, val modelUpdates: Map<String, Set<String>>,
+        val hasGptVocoderUpdate: Boolean)
 
     internal fun checkBridgeOffers(): Job {
         val previous = bridgeOfferCheck
         if (previous?.isActive == true) return previous
         return viewModelScope.launch {
             bridgeOffersReady = false
-            withContext(Dispatchers.IO) { app.bridgePackages.refreshOffers() }
+            if (withContext(Dispatchers.IO) { app.bridgePackages.refreshOffers() }) storageRevision++
             val offers = backendPackages.associate { it.spec.id to it.spec }
             if (offers != bridgeOffers) {
                 bridgeOffers = offers
@@ -352,30 +374,98 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }.also { bridgeOfferCheck = it }
     }
 
-    internal fun refreshResources() {
+    internal suspend fun measureStorage(): StorageSnapshot {
+        val scan = storageScan()
+        return withContext(Dispatchers.IO) { scan() }
+    }
+
+    internal var storageRevision by mutableIntStateOf(0)
+        private set
+
+    private fun storageScan(): () -> StorageSnapshot {
+        val installed = models
+        val catalog = officialModels
+        val saved = voices
+        val usable = bridgeStates.orEmpty().filterValues { it.usable }.keys
+        return { StorageInventory(app, installed, catalog, saved, usable).scan() }
+    }
+
+    internal fun removeStorage(item: StorageItem) {
+        val backend = service ?: return
+        if (loading || busy || fileBusy || community.downloads.activeId != null) return
+        val complete: (Result<Unit>) -> Unit = { result ->
+            fileBusy = false
+            storageRevision++
+            result.onFailure {
+                Log.w("VoiceStudio", "Storage removal failed", it)
+                notify(UiText(R.string.storage_changed))
+            }
+            if (item.action is StorageAction.FileRemoval) syncDefaults(warmup = false) else refreshResources(warmup = false)
+        }
+        val scan = storageScan()
+        val verify = {
+            val current = scan().items.singleOrNull { it.action == item.action }
+            check(current != null && current.contents.toSet() == item.contents.toSet() &&
+                current.dependents.toSet() == item.dependents.toSet())
+        }
+        fileBusy = true
+        audio.stop()
+        val accepted = when (val action = item.action) {
+            is StorageAction.Pack -> backend.removeModelPart(action.backend, action.part, complete, verify)
+            is StorageAction.Official -> backend.removeOfficialWeights(action.voice, complete, verify)
+            is StorageAction.FileRemoval -> backend.removeStorageFiles(item.contents, action, complete)
+            else -> false
+        }
+        if (!accepted) { fileBusy = false; notify(UiText(R.string.engine_busy)) }
+    }
+
+    internal fun refreshResources(warmup: Boolean = true) {
         resourceUpdates?.cancel()
+        val offers = bridgeOffers
         resourceUpdates = viewModelScope.launch {
             loading = true
             try {
                 val data = withContext(Dispatchers.IO) {
-                    val states = backendPackages.associate { it.spec.id to it.installState }
+                    val updates = mutableMapOf<String, Set<String>>()
+                    val states = backendPackages.associate { archive ->
+                        val offer = offers.getValue(archive.spec.id)
+                        val state = archive.installStateFor(offer)
+                        if (state.hasUpdate) {
+                            updates[offer.id] = setOf("${offer.id}/bridge/${offer.revision}")
+                        }
+                        offer.id to state
+                    }
                     val providers = modelsRepository.providers.filter { states[it.id]?.usable == true }
                     val qwenWeights = app.qwenModelPackage.pack(QwenModelPackage.TALKER) { ensureActive() }
-                    val catalog = providers.flatMap { it.officialVoices() }
+                    val catalog = providers.flatMap { it.officialVoices() }.map { voice ->
+                        val name = voice.name.currentModelName()
+                        if (name == voice.name) voice else voice.copy(name = name)
+                    }
+                    val voiceWeights = catalog.mapNotNull { voice ->
+                        modelsRepository.provider(voice.ref.backendId).officialVoicePack(voice.ref)?.let { voice.ref to it }
+                    }.toMap()
                     val ming = app.mingModelPackage
                     val mingWeights = if (states[MingModelPackage.BACKEND]?.usable == true || modelPreview) ming.officialPack() else null
                     val codec = app.qwenModelPackage.pack(QwenModelPackage.CODEC) { ensureActive() }
                     val discovered = app.installedVoiceModels(providers, mingWeights?.installed == true, qwenWeights.installed)
-                    val inputs = discovered.associate { it.ref to modelsRepository.provider(it).referenceInput(it) }
+                    val inputs = discovered.associate { it.ref to app.referenceInput(it) }
                     val packs = providers.associate { provider -> provider.id to provider.resourcePacks { ensureActive() } }.toMutableMap()
                     if ("gptsovits" !in packs) {
                         backendPackages.firstOrNull { it.spec.id == "gptsovits" }?.let { archive ->
                             packs["gptsovits"] = gptResourceStatus(app, archive.spec.initialResourcePacks)
                         }
                     }
+                    val vocoderUpdate = packs["gptsovits"]?.gptVocoderUpdate()
+                    if (vocoderUpdate != null && backendPackages.any { it.spec.id == "gptsovits" && it.installable }) {
+                        updates["gptsovits"] = updates["gptsovits"].orEmpty() +
+                            "gptsovits/${vocoderUpdate.id}/$gptVocoderVersion/${vocoderUpdate.downloadBytes}"
+                    }
                     packs[QwenModelPackage.BACKEND] = listOf(codec)
                     val ready = discovered.map { it.ref }.filter { ref ->
-                        packs.getValue(ref.backendId).all { it.installed || (it.variants.isNotEmpty() && ref.variant !in it.variants) }
+                        // OmniVoice reports missing cloning encoders through the runtime's resource prompt.
+                        ref.backendId == "omnivoice" || packs.getValue(ref.backendId).all {
+                            it.installed || (it.variants.isNotEmpty() && ref.variant !in it.variants)
+                        }
                     }.toSet()
                     val defaults = discovered.mapNotNull { model ->
                         val id = defaultVoiceId(model.ref)
@@ -398,7 +488,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val presets = discovered.associate { it.ref to modelsRepository.provider(it).voicePresets(it) }
                     ResourcesSnapshot(discovered, voices, ready, catalog, auxiliary, states,
                         providers.associate { it.id to it.capabilities }, packs + (MingModelPackage.BACKEND to ming.modelPacks()),
-                        presets, inputs, mingWeights, qwenWeights)
+                        presets, inputs, mingWeights, qwenWeights, voiceWeights, updates, vocoderUpdate != null)
                 }
                 models = data.models
                 referenceInputs = data.referenceInputs
@@ -409,12 +499,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 auxiliaryLimits = data.auxiliary
                 bridgeStates = data.bridgeStates
                 resourcePacks = data.packs
+                hasGptVocoderUpdate = data.hasGptVocoderUpdate
+                modelNotices.replaceAvailableUpdates(data.modelUpdates)
                 mingVoiceWeights = data.mingVoiceWeights
                 qwenVoiceWeights = data.qwenVoiceWeights
+                officialVoiceWeights = data.officialVoiceWeights
                 capabilities = data.capabilities
                 if (!canBrowseCommunity) community.close()
                 restoreVoiceSelection()
-                syncDefaults()
+                syncDefaults(warmup)
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 Log.e("VoiceStudio", "Cannot load voices", error)
@@ -502,13 +595,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         choosingVoice = false
         tab = StudioTab.CREATE
     }
-    fun beginVoice(voice: StudioVoice? = null) {
+    fun beginVoice(voice: StudioVoice? = null, baseRef: ModelRef? = null) {
         if (busy || fileBusy) return
-        editorError = null
-        draft = if (voice == null) VoiceDraft(modelRef = selectedVoice?.model?.takeIf(::acceptsReference) ?: cloneModels.firstOrNull()?.ref)
-        else VoiceDraft(voice.id, voice.name, voice.model,
+        draft = if (voice == null) {
+            val candidates = cloneModels
+            val base = if (baseRef == null) {
+                candidates.firstOrNull { it.ref == selectedVoice?.model } ?: candidates.firstOrNull()
+            } else candidates.firstOrNull { it.ref == baseRef } ?: return
+            VoiceDraft(modelRef = base?.ref)
+        } else VoiceDraft(voice.id, voice.name, voice.model,
             voice.audioPath, voice.audioName, voice.transcript, voice.durationMs, voice.referenceLanguage, voice.avatarPath,
             communityPreset = voice.communityPreset)
+        editorError = null
     }
     fun edit(value: VoiceDraft) { draft = value; editorError = null }
     fun closeEditor() {
@@ -747,6 +845,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (!canGenerate) return
         val voice = selectedVoice ?: return
         val model = modelFor(voice) ?: return
+        if (model.ref.backendId == "omnivoice" && (voice.audioPath.isBlank() || voice.transcript.isBlank())) {
+            generationError = UiText(R.string.reference_required)
+            return
+        }
         val provider = modelsRepository.provider(model)
         val options = try {
             creationSettings.requestOptions()
@@ -779,7 +881,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (creationSettings.streaming) {
             val directory = File(app.cacheDir, "synthesis-streams/${request.context.requestId}")
             val patchStreamStart = tapped.takeIf { model.ref.backendId == "voxcpm15" }
-            if (runCatching { streamAudio.start(directory, provider.streamSampleRate, patchStreamStart) }.isFailure) {
+            if (runCatching {
+                    streamAudio.start(directory, provider.streamSampleRate, patchStreamStart, provider.streamPrebufferFragments)
+                }.isFailure) {
                 generationError = UiText(R.string.generation_failed)
                 return
             }
@@ -804,6 +908,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             notify(UiText(R.string.ming_clone_resources_required))
                             tab = StudioTab.MODELS
                         }
+                        "COSYVOICE_CLONE_ENCODERS_REQUIRED" -> {
+                            notify(UiText(R.string.cosyvoice_clone_encoders_required))
+                            tab = StudioTab.MODELS
+                        }
+                        "OMNIVOICE_ENCODERS_REQUIRED" -> {
+                            notify(UiText(R.string.omnivoice_encoders_required))
+                            tab = StudioTab.MODELS
+                        }
+                        "OMNIVOICE_INVALID_REQUEST" -> generationError = UiText.literal(result.message)
+                        "OMNIVOICE_GPU_UNAVAILABLE" -> generationError = UiText(R.string.model_gpu_runtime_unavailable)
                         "EMPTY_SEMANTIC" -> generationError = UiText(R.string.generation_empty)
                         else -> generationError = UiText(R.string.generation_failed)
                     }
@@ -825,7 +939,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private fun referenceLanguage(voice: StudioVoice) = if (voice.model.backendId == QwenModelPackage.BACKEND) ""
         else ReferenceLanguage.resolve(voice.referenceLanguage, voice.transcript)
 
-    private fun syncDefaults() {
+    private fun syncDefaults(warmup: Boolean = true) {
         if (busy) return
         val backendService = service ?: return
         val voice = selectedVoice
@@ -840,7 +954,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
         backendService.setActiveDefaults(ActiveDefaults(backend, model.ref, creationSettings.outputLanguage.takeIf { creationSettings.usesOutputLanguage }.orEmpty(), voice.audioPath,
             voice.transcript, promptLanguage = referenceLanguage(voice),
-            options = options, auxiliaryReferenceAudioPaths = auxiliaryPaths), warmupEnabled)
+            options = options, auxiliaryReferenceAudioPaths = auxiliaryPaths), warmupEnabled && warmup)
     }
 
     fun importRuntimePackage(uri: Uri) {
@@ -865,9 +979,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    internal fun beginCheckpointImport(format: CheckpointFormat) {
-        if (busy || fileBusy || format !in checkpointFormats) return
+    internal fun beginCheckpointImport() {
+        if (busy || fileBusy) return
+        val format = checkpointFormats.firstOrNull() ?: return
         checkpointDraft = CheckpointDraft(format)
+        checkpointError = null
+        checkpointRecognition = null
+        importMessage = null
+    }
+
+    internal fun changeCheckpointFormat(format: CheckpointFormat) {
+        val draft = checkpointDraft ?: return
+        if (busy || fileBusy || !draft.localImport || format == draft.format || format !in checkpointFormats) return
+        checkpointDraft = draft.copy(format = format, first = null, second = null, firstName = "", secondName = "")
         checkpointError = null
         checkpointRecognition = null
         importMessage = null
@@ -1143,10 +1267,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun editOfficial(official: OfficialVoice) {
-        if (busy || fileBusy) return
+        if (busy || fileBusy || !acceptsReference(official.ref)) return
         val model = modelFor(official) ?: return
         val voice = voiceFor(official)
-        if (official.ref.backendId in setOf(QwenModelPackage.BACKEND, "voxcpm15")) {
+        if (official.ref.backendId in setOf(QwenModelPackage.BACKEND, "voxcpm15", "omnivoice")) {
             voice?.let(::beginEditVoice)
             return
         }
@@ -1218,17 +1342,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 fileBusy = false
                 return@launch
             }
-            checkpointDraft?.let { value ->
-                checkpointDraft = if (first) value.copy(first = uri, firstName = filename) else {
-                    val genericName = format == CheckpointFormat.QWEN && filename.equals("model.safetensors", ignoreCase = true)
-                    val name = if (genericName) value.name else value.name.ifBlank { filename.substringBeforeLast('.').take(80) }
-                    value.copy(second = uri, secondName = filename, name = name, architectureHint = null)
-                }
+            val previous = checkpointDraft
+            if (previous == null || previous.format != format) {
+                fileBusy = false
+                return@launch
             }
+            val selected = if (first) previous.copy(first = uri, firstName = filename) else {
+                val genericName = format == CheckpointFormat.QWEN && filename.equals("model.safetensors", ignoreCase = true)
+                val name = if (genericName) previous.name else previous.name.ifBlank { filename.substringBeforeLast('.').take(80) }
+                previous.copy(second = uri, secondName = filename, name = name, architectureHint = null)
+            }
+            checkpointDraft = selected
             checkpointError = null
-            val selected = checkpointDraft
-            checkpointRecognition = null
-            if (format == CheckpointFormat.GPT && selected?.first != null && selected.second != null) {
+            if (format != CheckpointFormat.GPT || selected.first == null || selected.second == null) {
+                checkpointRecognition = null
+            } else if (!first || previous.first == null || checkpointRecognition == null) {
                 checkpointRecognition = UiText(R.string.model_identifying)
                 checkpointRecognition = withContext(Dispatchers.IO) {
                     runCatching { importProvider?.let { service?.previewCheckpoint(it.id, selected.second) } }
@@ -1243,8 +1371,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val value = checkpointDraft ?: return
         if (busy || fileBusy) return
         val editing = value.editingRef != null
-        if (value.name.isBlank() || (!editing && (value.first == null || value.second == null))) {
-            checkpointError = UiText(R.string.checkpoint_fields_required, value.format.firstExtension, value.format.secondExtension)
+        val firstFile = if (value.format == CheckpointFormat.QWEN) "config.json" else value.format.firstExtension
+        val missingInput = when {
+            !editing && value.first == null && value.second == null ->
+                UiText(R.string.checkpoint_fields_required, firstFile, value.format.secondExtension)
+            !editing && value.first == null -> UiText(R.string.checkpoint_file_required, firstFile)
+            !editing && value.second == null -> UiText(R.string.checkpoint_file_required, value.format.secondExtension)
+            value.name.isBlank() -> UiText(R.string.voice_name_required)
+            else -> null
+        }
+        if (missingInput != null) {
+            checkpointError = missingInput
             return
         }
         val editedModel = value.editingRef

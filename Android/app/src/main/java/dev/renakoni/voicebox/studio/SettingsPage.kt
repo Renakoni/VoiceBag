@@ -35,7 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun SettingsPage(vm: StudioViewModel, openAbout: () -> Unit, openProject: () -> Unit, modifier: Modifier) {
+internal fun SettingsPage(vm: StudioViewModel, openAbout: () -> Unit, openProject: () -> Unit,
+    openStorage: () -> Unit, modifier: Modifier) {
     val resources = LocalResources.current
     Column(modifier.fillMaxHeight()) {
         PageHeader(stringResource(R.string.settings))
@@ -44,6 +45,12 @@ internal fun SettingsPage(vm: StudioViewModel, openAbout: () -> Unit, openProjec
             verticalArrangement = Arrangement.spacedBy(20.dp)) {
             SettingsGroup(stringResource(R.string.settings_general)) {
                 ThemeSetting(vm.theme, vm::changeTheme)
+                Row(Modifier.fillMaxWidth().clickable(onClick = openStorage).heightIn(min = 56.dp)
+                    .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.storage_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable(onClick = openAbout).heightIn(min = 56.dp).padding(start = 16.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

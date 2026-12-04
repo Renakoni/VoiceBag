@@ -14,6 +14,7 @@ internal object WorkerProtocol {
     const val PROBE = 7
     const val LIBRARY = 8
     const val CANCEL = 9
+    const val GENERIC_FAILURE = "BACKEND_ERROR"
 }
 
 internal fun GenerationRequest.encode() = Bundle().apply {
@@ -66,7 +67,7 @@ internal fun UiText.encodeKey(): Bundle? {
 }
 
 internal fun Bundle.workerFailure(message: String): BackendFailure {
-    val code = getString("code") ?: "BACKEND_ERROR"
+    val code = getString("code") ?: WorkerProtocol.GENERIC_FAILURE
     val localized = getBundle("localized") ?: return BackendFailure(code, message)
     val args = requireNotNull(localized.getBundle("args"))
     val ui = UiText(requireNotNull(localized.getString("key")), *Array(args.size()) { requireNotNull(args.get(it.toString())) })

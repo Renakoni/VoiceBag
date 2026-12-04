@@ -14,16 +14,18 @@ import org.json.JSONObject
 
 /** Runs inside the shared private worker, using the task classes from this package. */
 internal class MingBackendRuntime(private val context: Context, override val backend: ExecutionBackend,
-    private val directory: File, private val work: File, private val allowNpu: Boolean) : BackendRuntime {
+    private val directory: File, private val work: File, private val allowNpu: Boolean,
+    private val t2sThreads: Int, private val vocoderThreads: Int) : BackendRuntime {
     private var usingHtp = false
     override val runtimeLabel get() = "Ming-TTS · ${if (usingHtp) "CPU + GPU + NPU" else backend.label}"
 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         val resources = MingModelResources(context)
         requireUi(request.auxiliaryReferenceAudioPaths.isEmpty()) { UiText("ming_unsupported_options") }
+        usingHtp = false
         callbacks.onStage(GenerationStage.PREPARING_FEATURES, UiText("ming_preparing").resolve(context.resources))
         val bundle = File(work, "bundle").also { check(it.mkdir()) }
-        directory.listFiles().orEmpty().filter { it.extension == "so" || it.name == "qnn" }.forEach {
+        directory.listFiles().orEmpty().filter { it.extension == "so" }.forEach {
             Files.createSymbolicLink(File(bundle, it.name).toPath(), it.toPath())
         }
         for (name in listOf("models", "reference", "voice")) {
@@ -33,6 +35,7 @@ internal class MingBackendRuntime(private val context: Context, override val bac
         val gpu = backend == ExecutionBackend.WEBGPU
         val htp = if (gpu && allowNpu) resources.htp else null
         if (htp != null) {
+            Files.createSymbolicLink(File(bundle, "qnn").toPath(), MingHtp.runtimeDirectory(context).toPath())
             val cached = MingHtp.contextGraph(context, directory, htp, work)
             Files.createSymbolicLink(File(bundle, "flow-context.onnx").toPath(), cached.toPath())
             val htpBundle = File(bundle, "htp").also { check(it.mkdir()) }
@@ -42,8 +45,8 @@ internal class MingBackendRuntime(private val context: Context, override val bac
             for (name in listOf("time.onnx", "time.data")) {
                 Files.createSymbolicLink(File(htpBundle, name).toPath(), File(resources.directory, "models/$name").toPath())
             }
-            usingHtp = true
         }
+        usingHtp = htp != null
         val useReference = MingSynthesisOptions.usesReference(request.options)
         val reference = File(request.referenceAudioPath)
         val default = if (useReference) resources.reference() else null
@@ -66,11 +69,16 @@ internal class MingBackendRuntime(private val context: Context, override val bac
         val input = File(work, "request.json").apply { writeText(task.toString()) }
         val output = File(work, "output")
         val mode = if (usingHtp) "htp" else if (gpu) "webgpu" else "cpu"
-        val threads = if (mode == "webgpu") "6" else "4"
+        val processors = Runtime.getRuntime().availableProcessors()
+        val autoThreads = if (mode == "webgpu") 6 else 4
+        val autoAudioThreads = if (usingHtp) 6 else 2
+        val threads = (t2sThreads.takeIf { it > 0 } ?: autoThreads).coerceAtMost(minOf(processors, 16))
+        val audioThreads = (vocoderThreads.takeIf { it > 0 } ?: autoAudioThreads).coerceAtMost(minOf(processors, 8))
         callbacks.onStage(GenerationStage.RUNNING_INFERENCE, UiText("ming_generating").resolve(context.resources))
         val entry = javaClass.classLoader!!.loadClass("dev.ming.local.Synthesis").getMethod("run", Array<String>::class.java)
         try {
-            val arguments = listOf(bundle.absolutePath, input.absolutePath, output.absolutePath, mode, threads)
+            val arguments = listOf(bundle.absolutePath, input.absolutePath, output.absolutePath, mode,
+                threads.toString(), audioThreads.toString())
             entry.invoke(null, (arguments + listOfNotNull(request.context.streamDirectory)).toTypedArray())
         } catch (error: java.lang.reflect.InvocationTargetException) {
             if (error.targetException.message == "MING_CLONE_RESOURCES_REQUIRED") {

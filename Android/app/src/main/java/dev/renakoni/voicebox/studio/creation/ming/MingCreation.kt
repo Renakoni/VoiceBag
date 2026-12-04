@@ -29,7 +29,7 @@ internal object MingCreation : CreationModel {
         // "use_reference" only qualifies the instruction, so it is not a separate adjustment.
         val changed = options.keys.count { it != "use_reference" } + (if (language.isNotEmpty()) 1 else 0)
         val summary = if (changed > 0) LocalResources.current.getString(R.string.settings_adjusted, changed) else null
-        AdvancedSettingsPanel(summary, enabled, onReset = settings::resetOptionsAndLanguage) {
+        AdvancedSettingsPanel(settings, summary, enabled, onReset = settings::resetOptionsAndLanguage) {
             MingSynthesisSettings(
                 options = options, presetActive = settings.preset != null,
                 outputLanguage = language,

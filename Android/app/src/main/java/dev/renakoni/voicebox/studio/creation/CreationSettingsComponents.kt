@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -23,7 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -40,11 +44,14 @@ import androidx.compose.ui.unit.sp
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.bridge.OptionControl
 import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.studio.GuideDialog
+import dev.renakoni.voicebox.studio.GuideTopic
 import dev.renakoni.voicebox.studio.LanguageMenu
 import dev.renakoni.voicebox.studio.StudioButton
 import dev.renakoni.voicebox.studio.StudioButtonStyle
 import dev.renakoni.voicebox.studio.StudioCard
 import dev.renakoni.voicebox.studio.StudioSlider
+import dev.renakoni.voicebox.studio.hasGuide
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -146,42 +153,68 @@ internal fun ChoiceChips(choices: List<Pair<String, String>>, selected: String?,
  * sheet so the writing surface stays calm; the row only reports what has been changed.
  */
 @Composable
-internal fun AdvancedSettingsPanel(summary: String?, enabled: Boolean, onReset: () -> Unit,
+internal fun AdvancedSettingsPanel(settings: CreationSettings, summary: String?, enabled: Boolean, onReset: () -> Unit,
     content: @Composable ColumnScope.() -> Unit) {
+    val context = LocalContext.current
     val resources = LocalResources.current
     var open by rememberSaveable { mutableStateOf(false) }
+    var showingGuide by rememberSaveable { mutableStateOf(false) }
     val title = resources.getString(R.string.advanced_settings)
-    SettingsEntryRow(title,
-        summary ?: resources.getString(R.string.settings_default), highlighted = summary != null, enabled = enabled) { open = true }
-    LaunchedEffect(enabled) { if (!enabled) open = false }
-    if (open && enabled) SettingsSheet(title, canReset = summary != null, onReset = onReset,
-        onDismiss = { open = false }, content = content)
-}
-
-@Composable
-private fun SettingsEntryRow(title: String, value: String, highlighted: Boolean, enabled: Boolean,
-    onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val backendId = settings.backendId
+    val canShowGuide = remember(backendId) { backendId != null && hasGuide(context, GuideTopic.PARAMS, backendId) }
     StudioCard(Modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f)) {
-        Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 60.dp).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerHigh),
-                contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_tune), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
-            }
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            Text(value, Modifier.widthIn(max = 180.dp), style = MaterialTheme.typography.bodyMedium,
-                color = if (highlighted) colors.primary else colors.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        SettingsEntryRow(title, summary ?: resources.getString(R.string.settings_default),
+            highlighted = summary != null, enabled = enabled) { open = true }
+    }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            showingGuide = false
+            open = false
         }
+    }
+    if (open && enabled) {
+        SettingsSheet(title, canReset = summary != null, onReset = onReset,
+            onHelp = if (canShowGuide) ({ showingGuide = true }) else null,
+            onDismiss = {
+                showingGuide = false
+                open = false
+            }, content = content)
+    }
+    if (open && enabled && showingGuide && backendId != null) {
+        GuideDialog(
+            title = resources.getString(R.string.parameter_guide),
+            subtitle = settings.backendDisplayName,
+            topic = GuideTopic.PARAMS,
+            backendId = backendId,
+            backDescription = resources.getString(R.string.back_advanced_settings),
+            activeConditions = settings.parameterGuideConditions,
+            onBack = { showingGuide = false },
+        )
     }
 }
 
 @Composable
-private fun SettingsSheet(title: String, canReset: Boolean, onReset: () -> Unit, onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsEntryRow(title: String, value: String, highlighted: Boolean, enabled: Boolean,
+    onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .heightIn(min = 60.dp).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceContainerHigh),
+            contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_tune), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        }
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        Text(value, Modifier.widthIn(max = 180.dp), style = MaterialTheme.typography.bodyMedium,
+            color = if (highlighted) colors.primary else colors.onSurfaceVariant,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun SettingsSheet(title: String, canReset: Boolean, onReset: () -> Unit, onDismiss: () -> Unit,
+    onHelp: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -192,12 +225,23 @@ private fun SettingsSheet(title: String, canReset: Boolean, onReset: () -> Unit,
                 .clip(CircleShape).background(colors.outlineVariant))
         }) {
         val focus = LocalFocusManager.current
+        val resources = LocalResources.current
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleLarge.copy(letterSpacing = (-0.2).sp))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, Modifier.weight(1f, fill = false).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge.copy(letterSpacing = (-0.2).sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onHelp != null) {
+                    IconButton(onClick = { focus.clearFocus(force = true); onHelp() }, modifier = Modifier.size(40.dp)) {
+                        Icon(painterResource(R.drawable.ic_help), resources.getString(R.string.parameter_guide),
+                            Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                    }
+                }
+            }
             StudioButton(onClick = { focus.clearFocus(force = true); onReset() }, enabled = canReset, style = StudioButtonStyle.Quiet) {
-                Text(LocalResources.current.getString(R.string.reset_defaults))
+                Text(resources.getString(R.string.reset_defaults))
             }
         }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -230,6 +274,29 @@ internal fun ControlLabel(text: String, trailing: String? = null) {
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurface)
     }
+}
+
+@Composable
+internal fun SynthesisInstructionField(value: String, label: String, hint: String, onChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val style = MaterialTheme.typography.bodyLarge
+    val shape = RoundedCornerShape(12.dp)
+    var focused by remember { mutableStateOf(false) }
+    val edge by animateColorAsState(if (focused) colors.primary else colors.outlineVariant.copy(alpha = 0f),
+        tween(160), label = "instruction edge")
+    BasicTextField(
+        value, { if (it.length <= 1024) onChange(it) },
+        Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+        textStyle = style.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
+        minLines = 3, maxLines = 6,
+        decorationBox = { input ->
+            Box(Modifier.fillMaxWidth().clip(shape).background(colors.surfaceContainerHigh)
+                .border(1.dp, edge, shape).padding(14.dp)) {
+                if (value.isEmpty()) Text(hint, style = style, color = colors.onSurfaceVariant)
+                input()
+            }
+        },
+    )
 }
 
 // ---------------------------------------------------------------------------------------------

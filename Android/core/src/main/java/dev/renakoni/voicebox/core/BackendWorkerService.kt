@@ -61,6 +61,10 @@ class BackendWorkerService : Service() {
     private fun execute(what: Int, data: Bundle, reply: Messenger, active: GenerationContext?) {
         fun send(type: Int, contents: Bundle) {
             contents.putString("request", data.getString("request"))
+            runtime?.let {
+                contents.putString("runtime", it.runtimeLabel)
+                contents.putString("resolvedBackend", it.backend.name)
+            }
             reply.send(Message.obtain(null, type).apply { this.data = contents })
         }
         val result = Bundle()
@@ -129,14 +133,13 @@ class BackendWorkerService : Service() {
                 }
                 else -> error("Unknown worker operation")
             }
-            runtime?.let { result.putString("runtime", it.runtimeLabel) }
         } catch (error: Throwable) {
             Log.e("VoiceBoxWorker", "Backend operation failed", error)
             val text = error.userText()
             result.putBundle("localized", text?.encodeKey())
             val message = runCatching { text?.resolve(resources) }.getOrNull() ?: error.message ?: error.javaClass.simpleName
             result.putString("error", message.take(4096))
-            result.putString("code", (error as? BackendFailure)?.code ?: "BACKEND_ERROR")
+            result.putString("code", (error as? BackendFailure)?.code ?: WorkerProtocol.GENERIC_FAILURE)
         }
         runCatching { send(WorkerProtocol.RESULT, result) }.onFailure { terminate() }
     }

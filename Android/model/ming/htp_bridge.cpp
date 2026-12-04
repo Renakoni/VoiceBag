@@ -17,7 +17,7 @@ static void initialize_htp(const std::string& directory) {
 
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_renakoni_voicebox_model_ming_MingHtp_probe(
     JNIEnv* env, jclass, jstring runtime, jstring graph) {
-    if (!use_bf16_kernel(cpu_features(), false)) return JNI_FALSE;
+    if (!cpu_features().neon) return JNI_FALSE;
     try {
         initialize_htp(ming_utf8(env, runtime));
         Ort::Env environment(ORT_LOGGING_LEVEL_WARNING, "ming-htp-probe");

@@ -29,10 +29,6 @@ final class Native {
             env.put("MING_HTP_MODE", "burst");
             env.put("MING_PARK_HTP", "1");
             env.put("MING_BATCH_PARK_BETWEEN_FLOW", "1");
-            env.put("MING_AUDIO_THREADS", "6");
-            env.put("MING_OPS_LIBRARY", bundle.resolve("libming-mmla-bf16.so").toString());
-            env.put("MING_BF16_RESIDUAL", "1");
-            env.put("MING_MMLA_BATCHES", "24");
             env.put("MING_PREPACK", "1");
             env.put("MING_ARENA", "1");
         }

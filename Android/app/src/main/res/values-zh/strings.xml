@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="cosyvoice_official_voice">CosyVoice3-0.5B</string>
+    <string name="cosyvoice_instruction">合成指令</string>
+    <string name="cosyvoice_instruction_hint">例如，用轻松一点的语气慢慢念。</string>
+    <string name="cosyvoice_clone_encoders">克隆编码器</string>
+    <string name="cosyvoice_clone_encoders_required">请先在模型页安装 CosyVoice 克隆编码器。</string>
+    <string name="cosyvoice_q4">CosyVoice3 Q4</string>
+    <string name="cosyvoice_generating">正在使用 %1$s 合成</string>
     <string name="app_name">VoiceBag</string>
     <string name="prototype_idle_status">待命</string>
     <string name="prototype_generation_error">生成失败：%1$s</string>
@@ -37,13 +44,13 @@
     <string name="vocoder_converting">正在转换声码器</string>
     <string name="download_verified">校验完成，正在转换</string>
     <string name="model_incomplete">模型文件不完整，请重新下载。</string>
-    <string name="reference_size_limit">请选择不超过 32 MB 的参考音频。</string>
+    <string name="reference_size_limit">请选择不超过 33.55 MB 的参考音频。</string>
     <string name="resource_root_failed">无法创建应用资源目录。</string>
     <string name="resource_staging_failed">无法创建资源导入临时目录。</string>
     <string name="resource_invalid_path">资源包内的所有文件必须位于 RuntimeAssets/ 目录下，且路径必须有效。</string>
     <string name="resource_duplicate_files">资源包文件重复或数量过多。</string>
     <string name="resource_directory_failed">无法创建资源目录。</string>
-    <string name="resource_extraction_limit">资源包解压内容超过 4 GiB 限制。</string>
+    <string name="resource_extraction_limit">资源包解压内容超过 4.29 GB 限制。</string>
     <string name="resource_missing_files">资源包缺少文件：%1$s</string>
     <string name="voice_version_unsupported">不支持此音色版本。</string>
     <string name="voice_directory_invalid">无效的音色目录。</string>
@@ -51,7 +58,7 @@
     <string name="voice_name_length">请填写 1 至 80 字的音色名称。</string>
     <string name="reference_required">请选择参考音频并填写原文。</string>
     <string name="transcript_required">请填写参考音频对应的原文。</string>
-    <string name="reference_file_invalid">请选择有效的参考音频，文件不能超过 32 MB。</string>
+    <string name="reference_file_invalid">请选择有效的参考音频，文件不能超过 33.55 MB。</string>
     <string name="reference_extension_missing">参考音频缺少有效的文件扩展名。</string>
     <string name="model_directory_failed">无法创建模型目录。</string>
     <string name="reading_gpt">读取 GPT 权重</string>
@@ -62,7 +69,7 @@
     <string name="converting_weights">转换权重 %1$d/%2$d</string>
     <string name="installing_optimized_model">安装优化模型</string>
     <string name="saving_reference">保存音色参考</string>
-    <string name="checkpoint_size_limit">单个权重文件不能超过 2 GB。请选择导出的模型权重。</string>
+    <string name="checkpoint_size_limit">单个权重文件不能超过 2.15 GB。请选择导出的模型权重。</string>
     <string name="checkpoint_empty">权重文件为空或已损坏。</string>
     <string name="checkpoint_zip_required">请选择 PyTorch ZIP 格式的 .ckpt / .pth 权重。</string>
     <string name="checkpoint_format_unsupported">不支持此权重文件格式。</string>
@@ -177,12 +184,12 @@
     <string name="update_current">已是最新版本。</string>
     <string name="update_check_failed">检查更新失败。</string>
     <string name="update_retry">重试</string>
-    <string name="update_github">前往 GitHub</string>
+    <string name="update_release_page">查看发布页</string>
     <string name="update_available">发现新版本</string>
     <string name="update_release_notes">更新日志</string>
     <string name="update_no_release">暂无可用的新版本。</string>
     <string name="update_no_notes">此版本未提供更新日志。</string>
-    <string name="update_notes_on_github">可前往 GitHub 查看完整更新日志。</string>
+    <string name="update_notes_on_release_page">可在发布页查看完整更新日志。</string>
     <string name="update_manual">手动下载</string>
     <string name="update_later">稍后再说</string>
     <string name="update_close">关闭</string>
@@ -324,8 +331,7 @@
     <string name="language_english">英语</string>
     <string name="language_chinese">中文</string>
     <string name="language_auto_detect">自动识别</string>
-    <string name="language_auto">按原文 · %1$s</string>
-    <string name="language_from_transcript">按参考原文判断</string>
+    <string name="reference_language_auto">自动</string>
     <string name="language_selection_description">%1$s：%2$s</string>
     <string name="save_audio">保存音频</string>
     <string name="share">分享</string>
@@ -335,6 +341,7 @@
     <string name="voices_custom">自建音色</string>
     <string name="clone_voice">克隆音色</string>
     <string name="import_voice">导入音色</string>
+    <string name="voice_type">音色类型</string>
     <string name="import_format_voice">导入 %1$s 音色</string>
     <string name="qwen_config">模型配置 · config.json</string>
     <string name="qwen_language_unsupported">千问不支持所选语言。</string>
@@ -362,10 +369,9 @@
     <string name="awaiting_import">待导入</string>
     <string name="reference_audio">参考音频</string>
     <string name="reference_language">参考语言</string>
-    <string name="reference_transcript">参考文字</string>
     <string name="voice_name_hint">给这个声音起个名字</string>
     <string name="select_base_voice">选择基础音色</string>
-    <string name="enter_transcript">填写对应原文</string>
+    <string name="reference_transcript_required">对应原文（必填）</string>
     <string name="delete_voice">删除音色</string>
     <string name="delete_voice_confirmation">删除“%1$s”？</string>
     <string name="delete">删除</string>
@@ -414,7 +420,9 @@
     <string name="model_identifying">正在识别…</string>
     <string name="model_identify_on_import">导入时识别</string>
     <string name="model_identify_failed">无法识别，请检查权重文件。</string>
-    <string name="checkpoint_fields_required">请填写音色名称，并选择配套的 %1$s 和 %2$s 文件。</string>
+    <string name="checkpoint_fields_required">请选择配套的 %1$s 和 %2$s 文件。</string>
+    <string name="checkpoint_file_required">请选择配套的 %1$s 文件。</string>
+    <string name="voice_name_required">请填写音色名称。</string>
     <string name="checkpoint_replace_pair">更换权重时，请同时选择配套的 .ckpt 和 .pth。</string>
     <string name="checkpoint_reference_required">请选择配套的参考音频，并填写音频中的原文。</string>
     <string name="voice_saving">正在保存音色</string>
@@ -452,12 +460,16 @@
     <string name="model_parts_ready">已安装 %1$d / %2$d 项</string>
     <string name="model_remaining">待下载 %1$s</string>
     <string name="model_gpu_runtime_unavailable">GPU 无法运行此模型</string>
+    <string name="model_enable_gpu_acceleration">开启 GPU 加速后可生成</string>
     <string name="model_requires_abi">此模型需要 %1$s 架构。</string>
     <string name="model_requires_sdk">此模型需要 Android API %1$d 或更高版本。当前设备运行 Android %2$s。</string>
     <string name="model_device_unsupported">本设备不支持</string>
     <string name="model_bridge">推理桥接</string>
     <string name="model_install_part">安装%1$s</string>
     <string name="model_update_available">可升级</string>
+    <string name="models_unread_notice">有未查看的模型提醒</string>
+    <string name="model_unread_new">新增模型</string>
+    <string name="model_unread_update">有未查看的更新</string>
     <string name="model_update_part">更新%1$s</string>
     <string name="model_remove_part">卸载%1$s</string>
     <string name="model_remove_confirmation">卸载“%1$s”？</string>
@@ -487,8 +499,10 @@
     <string name="install_missing_model_parts">请在模型页安装%1$s</string>
     <string name="reference_transcript_optional">参考音频原文（选填）</string>
     <string name="vox_default_voice_hint">两项都留空时，使用 VoxCPM 默认音色。</string>
+    <string name="direct_reading_no_reference">参考音频和原文都留空时，直接朗读。</string>
     <string name="use_audio_filename">识别文件名</string>
     <string name="reference_audio_optional">参考音频（选填）</string>
+    <string name="reference_audio_required">参考音频（必填）</string>
     <string name="transcript_needs_audio">请添加与原文对应的参考音频，或将原文留空。</string>
     <string name="qwen_talker">主模型</string>
     <string name="qwen_subtalker">子模型（声学编码预测）</string>
@@ -503,6 +517,7 @@
     <string name="settings_acoustic">声学合成</string>
     <string name="sampling_steps">采样步数</string>
     <string name="voxcpm_cfg">引导强度（CFG）</string>
+    <string name="voxcpm_generation_limit">VoxCPM 未能读完这段文字，请分成更短的段落后重试。</string>
     <string name="model_v4">V4</string>
     <string name="model_v4_lora">V4 LoRA</string>
     <string name="pack_gpt_v4_vocoder">V4 声码器</string>
@@ -515,4 +530,23 @@
     <string name="merging_lora_weights">正在合并并转换权重（%1$d/%2$d）…</string>
     <string name="lora_base_required">合并此 LoRA 权重需要对应的底模。</string>
     <string name="lora_structure_unsupported">LoRA 权重与模型的注意力层不匹配，请检查模型版本和 A/B 权重是否配套。</string>
+    <string name="omnivoice_clone_encoders">OmniVoice 音色克隆编码器</string>
+    <string name="omnivoice_encoders_required">生成前，请在模型页安装 OmniVoice 音色克隆编码器。</string>
+    <string name="omnivoice_position_temperature">位置温度</string>
+    <string name="omnivoice_duration">目标时长（秒）</string>
+    <string name="omnivoice_duration_auto">自动</string>
+    <string name="omnivoice_duration_hint">留空时按语速估算。裁剪和补静音也会影响最终音频时长。</string>
+    <string name="omnivoice_duration_positive">请输入大于 0 的秒数。</string>
+    <string name="omnivoice_duration_capacity">请缩短文本或参考音频，或将目标时长调至 %1$.2f 秒以内。</string>
+    <string name="omnivoice_split_failed">OmniVoice 无法按当前设置完成分段。请缩短文本或参考音频，或调整目标时长。</string>
+    <string name="omnivoice_trim_silence">裁剪长静音</string>
+    <string name="omnivoice_voice_design">音色设计</string>
+    <string name="omnivoice_voice_attributes">音色属性</string>
+    <string name="omnivoice_instruct_help">用逗号分隔属性。性别、年龄、音高、风格、口音或方言各最多选一项。口音用于英语，方言用于中文。</string>
+    <string name="omnivoice_instruct_example">女，青年，高音调，四川话</string>
+    <string name="model_guide">模型说明</string>
+    <string name="model_guide_for">%1$s 模型说明</string>
+    <string name="parameter_guide">参数说明</string>
+    <string name="back_models">返回模型</string>
+    <string name="back_advanced_settings">返回高级设置</string>
 </resources>

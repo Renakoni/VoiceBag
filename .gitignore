@@ -107,6 +107,8 @@ tests/parity/.tmp/
 /tools/*
 !/tools/verify_backend_boundaries.py
 !/tools/build_community_catalog.py
+!/tools/build_cnb_indexes.py
+!/tools/build_cnb_avatars.py
 !/tools/build_ort_webgpu.ps1
 !/tools/package_ort_runtime.py
 !/tools/ort-build-requirements.txt

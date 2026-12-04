@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.renakoni.voicebox.bridge.ModelRef
 import dev.renakoni.voicebox.bridge.SynthesisVoicePreset
 import dev.renakoni.voicebox.core.BackendRegistry
+import dev.renakoni.voicebox.currentModelName
 import dev.renakoni.voicebox.studio.StudioStore
 
 /** Session choices and persisted settings for the currently selected model. */
@@ -19,6 +20,8 @@ internal class CreationSettings(
 ) {
     private val provider get() = selectedModel()?.let { backends.provider(it.backendId) }
     val model get() = creationModel(provider)
+    val backendId get() = selectedModel()?.backendId
+    val backendDisplayName get() = provider?.displayName?.currentModelName()
 
     private var languagesByBackend by mutableStateOf(backends.providers.associate { it.id to store.outputLanguage(it.id) })
     private var optionsByBackend by mutableStateOf(backends.providers.associate { it.id to store.options(it.id) })
@@ -39,20 +42,38 @@ internal class CreationSettings(
     val usesOutputLanguage get() = provider?.usesOutputLanguage(options) ?: true
     val sampleLanguage get() = if (usesOutputLanguage) outputLanguage.ifBlank { preset?.language.orEmpty() } else ""
     private val allControls get() = provider?.controls.orEmpty()
-    private val hiddenOptions get() = model.hiddenOptions(selectedModel()?.variant, allControls)
+    private fun hiddenOptions(streaming: Boolean) = model.hiddenOptions(selectedModel()?.variant, allControls, streaming)
+    private val hiddenOptions get() = hiddenOptions(streaming)
     val optionControls get() = hiddenOptions.let { hidden -> allControls.filterNot { it.name in hidden } }
     val presets get() = presetsFor(selectedModel())
     fun presetsFor(ref: ModelRef?) = presetsByModel[ref].orEmpty()
     val preset get() = presets.firstOrNull { it.id == presetSelections[selectedModel()] }
-    val options get() = model.editableOptions(optionsByBackend[selectedModel()?.backendId].orEmpty() - hiddenOptions, preset)
+    val options get() = editableOptions(hiddenOptions)
+    private fun editableOptions(hidden: Set<String>) =
+        model.editableOptions(optionsByBackend[selectedModel()?.backendId].orEmpty() - hidden, preset)
     val supportsStreaming get() = provider?.supportsStreaming == true
     val streaming get() = supportsStreaming && preferStreaming
+    val parameterGuideConditions: Set<String> get() = buildSet {
+        if (optionControls.any { it.name == "samplingSteps" }) add("sampling_steps")
+        if (preset == null) add("custom_voice") else add("official_preset")
+        if (usesOutputLanguage) add("output_language")
+        val duration = options["duration"].orEmpty()
+        val fixedDuration = backendId == "omnivoice" && duration.isNotBlank() && optionError("duration", duration) == null
+        if (optionControls.any { it.name == "speed" } && !fixedDuration) add("speed")
+    }
 
     fun requestOptions() = provider?.studioOptions(optionValues()).orEmpty()
 
+    fun optionError(name: String, value: String): String? = try {
+        provider?.validateOptions(mapOf(name to value))
+        null
+    } catch (error: IllegalArgumentException) {
+        error.message
+    }
+
     fun defaultOptions(): Map<String, String> {
         val backend = provider ?: return emptyMap()
-        val values = optionValues()
+        val values = model.requestOptions(editableOptions(hiddenOptions(streaming = false)), preset)
         // UI defaults from model-specific controls are validated when the API submits a request.
         return if (backend.synthesisSettingsLayout != null) values else backend.studioOptions(values)
     }

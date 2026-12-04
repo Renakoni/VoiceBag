@@ -1,6 +1,5 @@
 package dev.renakoni.voicebox.studio
 
-import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -46,6 +45,7 @@ import dev.renakoni.voicebox.core.BridgeInstallState
 import dev.renakoni.voicebox.core.BridgePackage
 import dev.renakoni.voicebox.core.DeviceFacts
 import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.currentModelName
 
 private val Tabular = "tnum"
 private val PartMarkSize = 28.dp
@@ -55,8 +55,13 @@ private enum class ModelPartState { MISSING, CURRENT, UPDATE }
 private const val GPT_VOCODERS = "v4-v5-vocoder"
 
 @Composable
-internal fun ModelsPage(vm: StudioViewModel, modifier: Modifier) {
-    LaunchedEffect(vm) { vm.checkBridgeOffers() }
+internal fun ModelsPage(vm: StudioViewModel, visible: Boolean, modifier: Modifier) {
+    LaunchedEffect(vm, visible) {
+        if (visible) {
+            vm.modelNotices.showCatalog()
+            vm.checkBridgeOffers()
+        }
+    }
     Column(modifier.fillMaxHeight()) {
         PageHeader(stringResource(R.string.models))
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
@@ -67,15 +72,15 @@ internal fun ModelsPage(vm: StudioViewModel, modifier: Modifier) {
                     Text(stringResource(R.string.model_reload))
                 }
             }
-            vm.backendPackages.forEach { archive -> ModelFamily(vm, archive, vm.bridgeOffersReady) }
+            vm.backendPackages.forEach { archive -> ModelFamily(vm, archive, visible, vm.bridgeOffersReady) }
         }
     }
 }
 
 @Composable
-private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady: Boolean) {
+private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, visible: Boolean, offersReady: Boolean) {
     val spec = vm.bridgeOffers.getValue(archive.spec.id)
-    val name = spec.displayName
+    val name = spec.displayName.currentModelName()
     val colors = MaterialTheme.colorScheme
     val states = vm.bridgeStates
     val resources = LocalResources.current
@@ -83,9 +88,9 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val bridgeState = states?.get(spec.id)
     val bridgeReady = bridgeState == BridgeInstallState.CURRENT
     val canDownload = bridgeReady || archive.installable
-    val bridgePart = when (bridgeState) {
-        BridgeInstallState.UPDATE_AVAILABLE, BridgeInstallState.UPDATE_REQUIRED -> ModelPartState.UPDATE
-        BridgeInstallState.CURRENT, BridgeInstallState.INCOMPATIBLE -> ModelPartState.CURRENT
+    val bridgePart = when {
+        bridgeState.hasUpdate -> ModelPartState.UPDATE
+        bridgeReady || bridgeState == BridgeInstallState.INCOMPATIBLE -> ModelPartState.CURRENT
         else -> ModelPartState.MISSING
     }
     val ming = spec.id == MingModelPackage.BACKEND
@@ -95,13 +100,12 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val individualPacks = vm.resourcePacks[spec.id] ?: spec.initialResourcePacks
     val packs = (if (gpt) groupGptVocoders(individualPacks) else individualPacks) +
         listOfNotNull(vm.qwenVoiceWeights?.takeIf { qwen && !bridgeReady && unsupported && it.installed })
-    val hasVocoder = gpt && individualPacks.any { it.isGptVocoder && it.installed }
     val packStates = packs.associate { pack -> pack.id to when {
         pack.installed -> ModelPartState.CURRENT
-        pack.id == GPT_VOCODERS && hasVocoder -> ModelPartState.UPDATE
+        pack.id == GPT_VOCODERS && vm.hasGptVocoderUpdate -> ModelPartState.UPDATE
         else -> ModelPartState.MISSING
     } }
-    val partStates = listOf(bridgePart) + packs.map { packStates.getValue(it.id) }
+    val partStates = listOf(bridgePart) + packStates.values
     val ready = partStates.count { it != ModelPartState.MISSING }
     val total = partStates.size
     val hasUpdate = ModelPartState.UPDATE in partStates
@@ -109,39 +113,71 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val download = vm.officialDownload.takeIf { it.packageId == spec.id }
     val enabled = !vm.modelPreview && !vm.loading && vm.connected && !vm.busy && !vm.fileBusy
     var expanded by rememberSaveable(spec.id) { mutableStateOf(false) }
+    var acknowledgingExpansion by rememberSaveable(spec.id) { mutableStateOf(false) }
+    var showingGuide by rememberSaveable(spec.id) { mutableStateOf(false) }
+    val hasModelGuide = remember(spec.id) { hasGuide(context, GuideTopic.MODEL, spec.id) }
     val expansion = stringResource(if (expanded) R.string.expanded else R.string.collapsed)
+    val unreadUpdates = vm.modelNotices.unreadUpdates(spec.id)
+    val cardNotice = when {
+        unreadUpdates.isNotEmpty() -> stringResource(R.string.model_unread_update)
+        vm.modelNotices.isNew(spec.id) -> stringResource(R.string.model_unread_new)
+        else -> null
+    }
     val complete = ready == total
     val canExpand = !unsupported || ready > 0
+    val detailsVisible = visible && expanded && canExpand && states != null
+    LaunchedEffect(visible, detailsVisible, offersReady, acknowledgingExpansion) {
+        if (!visible) {
+            acknowledgingExpansion = false
+        } else if (detailsVisible && offersReady && acknowledgingExpansion) {
+            vm.modelNotices.acknowledgeUpdates(unreadUpdates)
+            acknowledgingExpansion = false
+        }
+    }
     val status = when {
         unsupported || states == null || download?.running == true -> null
         hasUpdate -> stringResource(R.string.model_update_available)
         complete -> stringResource(R.string.backend_installed)
-        expanded && remaining > 0 -> stringResource(R.string.model_remaining, Formatter.formatShortFileSize(context, remaining))
+        expanded && remaining > 0 -> stringResource(R.string.model_remaining, formatStorageSize(remaining))
         else -> stringResource(R.string.model_parts_ready, ready, total)
     }
     val chevron by animateFloatAsState(if (expanded) 180f else 0f, tween(220), label = "chevron")
     StudioCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clickable(enabled = canExpand, role = Role.Button) { expanded = !expanded }
-            .semantics { stateDescription = expansion }
+        Row(Modifier.fillMaxWidth().clickable(enabled = canExpand, role = Role.Button) {
+            expanded = !expanded
+            acknowledgingExpansion = expanded
+        }.semantics { stateDescription = if (cardNotice != null) "$expansion · $cardNotice" else expansion }
             .heightIn(min = 72.dp).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GlyphTile {
                 Icon(painterResource(R.drawable.ic_models), null, Modifier.size(20.dp))
+                if (cardNotice != null) {
+                    Badge(Modifier.align(Alignment.TopStart).padding(4.dp), containerColor = colors.tertiary)
+                }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (status != null) Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (hasUpdate || complete) {
-                        val indicator = if (hasUpdate) colors.tertiary else colors.primary
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(indicator))
+                    if (complete && !hasUpdate) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(colors.primary))
                     }
                     Text(status, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Tabular),
                         color = if (hasUpdate) colors.tertiary else colors.onSurfaceVariant)
                 }
             }
-            if (canExpand) Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(chevron), tint = colors.onSurfaceVariant)
+            if (hasModelGuide || canExpand) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (hasModelGuide) {
+                        IconButton(onClick = { showingGuide = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(painterResource(R.drawable.ic_book), stringResource(R.string.model_guide_for, name),
+                                Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+                        }
+                    }
+                    if (canExpand) Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(chevron), tint = colors.onSurfaceVariant)
+                }
+            }
         }
         if (!unsupported && states != null && download?.running != true && total > 1) {
             val segmentColors = partStates.map { part -> when (part) {
@@ -161,11 +197,13 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                     modifier = Modifier.fillMaxWidth().padding(end = 8.dp).clip(CircleShape),
                     trackColor = track, gapSize = 0.dp, drawStopIndicator = {})
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val message = download.label?.resolve(resources).orEmpty()
-                    Text(listOfNotNull(message, percent?.let { "$it%" }).joinToString(" · "), Modifier.weight(1f),
+                    val message = download.label?.resolve(resources)?.let { label ->
+                        listOfNotNull(label, percent?.let { "$it%" }).joinToString(" · ")
+                    }.orEmpty()
+                    Text(message, Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = Tabular),
                         color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    StudioButton(vm::cancelOfficialDownload, style = StudioButtonStyle.Quiet) {
+                    StudioButton(vm::cancelOfficialDownload, enabled = !download.cancelRequested, style = StudioButtonStyle.Quiet) {
                         Text(stringResource(R.string.cancel))
                     }
                 }
@@ -200,7 +238,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                             val state = packStates.getValue(pack.id)
                             val actionEnabled = if (state == ModelPartState.CURRENT) !gpt || bridgeState?.usable == true
                                 else offersReady && canDownload
-                            ModelPart(title, if (state == ModelPartState.UPDATE) pack.remainingBytes else pack.downloadBytes,
+                            ModelPart(title, if (pack.installed) pack.downloadBytes else pack.remainingBytes,
                                 state, enabled && actionEnabled,
                                 remove = { vm.removeModelPart(spec.id, pack.id) },
                                 install = { vm.installModelParts(spec.id, pack.id) })
@@ -226,15 +264,23 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                 modifier = actionModifier) {
                 Icon(painterResource(R.drawable.ic_model_download), null, Modifier.size(16.dp))
                 Text(stringResource(R.string.model_download_all))
-                if (remaining > 0) Text(Formatter.formatShortFileSize(context, remaining),
+                if (remaining > 0) Text(formatStorageSize(remaining),
                     style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = Tabular),
                     color = LocalContentColor.current.copy(alpha = .62f))
             }
         }
     }
+    if (showingGuide) {
+        GuideDialog(
+            title = stringResource(R.string.model_guide),
+            subtitle = name,
+            topic = GuideTopic.MODEL,
+            backendId = spec.id,
+            backDescription = stringResource(R.string.back_models),
+            onBack = { showingGuide = false },
+        )
+    }
 }
-
-private val ResourcePack.isGptVocoder get() = id == "v4-vocoder" || id == "v5-vocoder"
 
 private fun groupGptVocoders(packs: List<ResourcePack>): List<ResourcePack> {
     val vocoders = packs.filter { it.isGptVocoder }
@@ -262,7 +308,7 @@ private fun ModelPart(title: String, bytes: Long, state: ModelPartState, enabled
         val muted = colors.onSurface.copy(alpha = .55f)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, color = if (state == ModelPartState.MISSING) muted else colors.onSurface)
-            if (bytes > 0) Text(Formatter.formatShortFileSize(LocalContext.current, bytes),
+            if (bytes > 0) Text(stringResource(R.string.storage_download_size, formatStorageSize(bytes)),
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = Tabular),
                 color = if (state == ModelPartState.MISSING) muted else colors.onSurfaceVariant)
         }

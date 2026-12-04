@@ -12,6 +12,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.renakoni.voicebox.core.DownloadSources
 import dev.renakoni.voicebox.core.community.CommunityVoice
 import dev.renakoni.voicebox.studio.VoiceAvatar
 import kotlinx.coroutines.CancellationException
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -78,45 +80,15 @@ internal class CommunityAvatarCache(cacheDir: File, private val scope: Coroutine
             if (target.isFile) return@withContext target.absolutePath
             try {
                 downloads.withPermit {
-                    val connection = URL(url).openConnection() as HttpsURLConnection
-                    connection.connectTimeout = 8_000
-                    connection.readTimeout = 8_000
-                    connection.setRequestProperty("Accept", "image/webp,image/png,image/jpeg")
-                    val data = try {
-                        if (connection.responseCode != 200 ||
-                            connection.contentType?.substringBefore(';') !in setOf("image/webp", "image/png", "image/jpeg") ||
-                            connection.contentLengthLong > MAX_IMAGE_BYTES) return@withPermit ""
-                        connection.inputStream.use { input ->
-                            val output = ByteArrayOutputStream()
-                            val bytes = ByteArray(16 * 1024)
-                            while (true) {
-                                ensureActive()
-                                val count = input.read(bytes)
-                                if (count < 0) break
-                                if (output.size() + count > MAX_IMAGE_BYTES) return@withPermit ""
-                                output.write(bytes, 0, count)
-                            }
-                            output.toByteArray()
-                        }
-                    } finally {
-                        connection.disconnect()
-                    }
-                    ensureActive()
-                    val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { decoder, info, _ ->
-                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        val size = info.size
-                        val scale = minOf(1.0, 160.0 / maxOf(size.width, size.height))
-                        decoder.setTargetSize((size.width * scale).roundToInt().coerceAtLeast(1),
-                            (size.height * scale).roundToInt().coerceAtLeast(1))
-                    }
+                    val path = url.removePrefix("https://")
+                    val bytes = thumbnailBytes("${DownloadSources.cnbIndex}/avatars/$path.webp", preSized = true)
+                        ?: thumbnailBytes(url, preSized = false) ?: return@withPermit ""
+                    check(directory.isDirectory || directory.mkdirs() || directory.isDirectory)
+                    val temporary = File.createTempFile("avatar-", ".webp", directory)
                     try {
-                        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory)
-                        val temporary = File.createTempFile("avatar-", ".webp", directory)
-                        try {
-                            temporary.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, it)) }
-                            Files.move(temporary.toPath(), target.toPath(), REPLACE_EXISTING)
-                        } finally { temporary.delete() }
-                    } finally { bitmap.recycle() }
+                        temporary.writeBytes(bytes)
+                        Files.move(temporary.toPath(), target.toPath(), REPLACE_EXISTING)
+                    } finally { temporary.delete() }
                     target.absolutePath
                 }
             } catch (error: CancellationException) {
@@ -125,7 +97,52 @@ internal class CommunityAvatarCache(cacheDir: File, private val scope: Coroutine
                 ""
             }
         }
+
+    private suspend fun thumbnailBytes(url: String, preSized: Boolean): ByteArray? {
+        try {
+            val connection = URL(url).openConnection() as HttpsURLConnection
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 8_000
+            connection.setRequestProperty("Accept", "image/webp,image/png,image/jpeg")
+            val data = try {
+                if (connection.responseCode != 200 || connection.contentLengthLong > MAX_IMAGE_BYTES ||
+                    connection.contentType?.substringBefore(';') !in imageTypes) return null
+                connection.inputStream.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > MAX_IMAGE_BYTES) return null
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+            } finally { connection.disconnect() }
+            val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val size = info.size
+                if (preSized) require(info.mimeType == "image/webp" && maxOf(size.width, size.height) <= 160)
+                val scale = minOf(1.0, 160.0 / maxOf(size.width, size.height))
+                decoder.setTargetSize((size.width * scale).roundToInt().coerceAtLeast(1),
+                    (size.height * scale).roundToInt().coerceAtLeast(1))
+            }
+            return try {
+                if (preSized) data else ByteArrayOutputStream().use { output ->
+                    check(bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 88, output))
+                    output.toByteArray()
+                }
+            } finally { bitmap.recycle() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            return null
+        }
+    }
+
     private companion object {
+        val imageTypes = setOf("image/webp", "image/png", "image/jpeg")
         const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
     }
 }
