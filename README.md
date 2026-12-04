@@ -40,12 +40,13 @@ VoiceBag integrates multiple open-source speech models into one offline Android 
 > VoiceBag is specifically tuned for Qualcomm Snapdragon chips; use a Snapdragon device for the full experience. As for MediaTek Dimensity—godspeed. I simply can't afford a Dimensity phone to optimize for it.
 
 <p align="center">
-  <img src=".github/assets/screenshots/en/create.webp" width="205" alt="Create speech screen">
-  <img src=".github/assets/screenshots/en/models.webp" width="205" alt="Models screen">
-  <img src=".github/assets/screenshots/en/voices.webp" width="205" alt="My voices screen">
-  <img src=".github/assets/screenshots/en/community.webp" width="205" alt="Community voices screen">
+  <img src=".github/assets/screenshots/en/create.webp" width="195" alt="Create speech screen">
+  <img src=".github/assets/screenshots/en/models.webp" width="195" alt="Models screen">
+  <img src=".github/assets/screenshots/en/voices.webp" width="195" alt="My voices screen">
+  <img src=".github/assets/screenshots/en/community.webp" width="195" alt="Community voices screen">
+  <br>
+  <sub>Create speech · Models · My voices · Community voices</sub>
 </p>
-<p align="center"><sub>Create speech · Models · My voices · Community voices</sub></p>
 
 ## Models and Roadmap
 
@@ -78,7 +79,9 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 ## Getting Started
 
-Download **VoiceBag 1.2.5** from [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) or the [CNB mirror](https://cnb.cool/Renakoni/VoiceBag/-/releases) for ARM64 devices running Android 11 or later. VoxCPM 1.5, CosyVoice3-0.5B, and OmniVoice require Android 12+, and OmniVoice also requires Snapdragon QNN GPU. CosyVoice3-0.5B, OmniVoice, storage management, in-app guides, and in-app CNB mirrors are currently available in the [1.3.0 pre-release](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0). For mainland China network tips, see [Downloads in mainland China](#downloads-in-mainland-china).
+Download **VoiceBag 1.2.5** from [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) or the [CNB mirror](https://cnb.cool/Renakoni/VoiceBag/-/releases) for ARM64 devices running Android 11 or later. VoxCPM 1.5, CosyVoice3-0.5B, and OmniVoice require Android 12+, and OmniVoice also requires Snapdragon QNN GPU.
+
+CosyVoice3-0.5B, OmniVoice, in-app guides, storage management, and in-app CNB mirrors are currently available in the [1.3.0 pre-release](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0).
 
 > [!WARNING]
 > Versions 1.2.0 and later cannot be installed over releases prior to 1.2.0. If you are upgrading from an older pre-1.2.0 build, uninstall it first. When upgrading from 1.2.0–1.2.5, download the latest APK in a browser and install it over the existing app to keep your local models and voices.
@@ -96,15 +99,13 @@ Per-model setup steps, reference rules, and synthesis parameters are available i
 
 ### Other ways to get started
 
-- **Clone a voice from audio**: In **Models**, install the target model's inference bridge and any cloning resource pack it needs, then download its official weights under **Voices** if required by that model. Tap **Clone voice** in **Voices**, choose the model, name the voice, record or import 3 to 10 seconds of clean speech, and add the matching transcript as prompted. Save it, then select it in **Create**. Check each model's **Model guide** for its reference audio and transcript rules.
-- **Import local weights**: Supported for **GPT-SoVITS** and **Qwen3-TTS-0.6B**. In **Voices**, tap **Import voice**, pick the model family first, and fill the file slots: GPT-SoVITS accepts `.ckpt` and `.pth` files for V2 Pro, V2 ProPlus, V4, V5 Turbo, and V4 / V5 Turbo LoRA; Qwen3-TTS-0.6B accepts matching `config.json` and `.safetensors` files. Missing companion files are flagged right in the form. Conversion runs locally on your phone, and the voice shows up ready to use in **Create**.
+- **Clone a voice from audio**: In **Models**, install the target model's inference bridge and any required cloning resources, and download its official weights under **Voices** if needed. Tap **Clone voice** in **Voices**, select the model, name the voice, record or import 3 to 10 seconds of clean speech with a transcript as prompted, and save to use it in **Create**. Check each model's **Model guide** for its reference rules.
+- **Import local weights**: Supported for **GPT-SoVITS** and **Qwen3-TTS-0.6B**. Tap **Import voice** in **Voices**, pick the model family first, and select the matching files: `.ckpt` and `.pth` for GPT-SoVITS V2 Pro, V2 ProPlus, V4, V5 Turbo, and V4 / V5 Turbo LoRA, or `config.json` and `.safetensors` for Qwen3-TTS-0.6B. Missing companion files are flagged in the form, and conversion runs locally on device.
 - **Browse community voices**: Install the GPT-SoVITS inference bridge and **V 2/4/5 shared resources** in **Models**, then tap the store icon in the top-right corner of **Voices** to open **Community voices**, filter by game, model, or language, and download in one tap.
 
 ### Downloads in mainland China
 
-- **APK downloads**: Download the APK directly from [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases).
-- **In-app downloads and updates**: Inference bridges, official weights, shared resources, accelerator packs, community shared assets, thumbnails, and app updates are mirrored on CNB. The app selects an available route automatically and falls back to another host if a transfer stalls.
-- **Community archives and offline import**: Main community voice archives are hosted on ModelScope and are directly accessible from mainland China. If an individual file fails due to network conditions, retry directly or download an offline bridge package from CNB Releases and import it in **Models**.
+Download the APK directly from [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases). In-app model downloads, community assets, and updates automatically prefer CNB mirrors and ModelScope with automatic fallback; if an individual transfer fails, retry directly or import an offline bridge package from CNB in **Models**.
 
 <details>
 <summary><strong>One-time setup for QQ voice messages</strong></summary>

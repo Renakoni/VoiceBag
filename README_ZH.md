@@ -40,12 +40,13 @@ VoiceBag 将多个主流开源语音模型集成到一个 Android 本地应用�
 > 本项目对高通骁龙平台做了专门优化，使用骁龙平台以获得更完整的优化体验；至于联发科天玑，我祝他一切顺利——单纯是因为作者没钱买天玑手机，没法做针对性优化。
 
 <p align="center">
-  <img src=".github/assets/screenshots/zh/create.webp" width="205" alt="声音创作页">
-  <img src=".github/assets/screenshots/zh/models.webp" width="205" alt="模型页">
-  <img src=".github/assets/screenshots/zh/voices.webp" width="205" alt="我的音色页">
-  <img src=".github/assets/screenshots/zh/community.webp" width="205" alt="社区音色页">
+  <img src=".github/assets/screenshots/zh/create.webp" width="195" alt="声音创作页">
+  <img src=".github/assets/screenshots/zh/models.webp" width="195" alt="模型页">
+  <img src=".github/assets/screenshots/zh/voices.webp" width="195" alt="我的音色页">
+  <img src=".github/assets/screenshots/zh/community.webp" width="195" alt="社区音色页">
+  <br>
+  <sub>声音创作 · 模型 · 我的音色 · 社区音色</sub>
 </p>
-<p align="center"><sub>声音创作 · 模型 · 我的音色 · 社区音色</sub></p>
 
 ## 支持模型与计划
 
@@ -78,7 +79,9 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 ## 快速上手
 
-从 [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) 或 [CNB 镜像](https://cnb.cool/Renakoni/VoiceBag/-/releases) 下载 **VoiceBag 1.2.5**，需要 Android 11 及以上 ARM64 设备。VoxCPM 1.5、CosyVoice3-0.5B 与 OmniVoice 需要 Android 12 及以上，其中 OmniVoice 需高通骁龙 QNN GPU。CosyVoice3-0.5B、OmniVoice、存储管理、应用内模型指南与应用内 CNB 镜像源目前包含在 [1.3.0 预发布版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) 中。大陆网络环境可先看 [中国大陆下载说明](#中国大陆下载说明)。
+从 [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) 或 [CNB 镜像](https://cnb.cool/Renakoni/VoiceBag/-/releases) 下载 **VoiceBag 1.2.5**，需要 Android 11 及以上 ARM64 设备。VoxCPM 1.5、CosyVoice3-0.5B 与 OmniVoice 需要 Android 12 及以上，其中 OmniVoice 需高通骁龙 QNN GPU。
+
+CosyVoice3-0.5B、OmniVoice 以及应用内指南、存储管理与 CNB 镜像源目前包含在 [1.3.0 预发布版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) 中。
 
 > [!WARNING]
 > 1.2.0 及以上版本不支持从 1.2.0 之前的旧版本覆盖安装。如仍在使用 1.2.0 之前的旧版，请先卸载再安装。从 1.2.0–1.2.5 升级时，请在浏览器下载新版 APK 后覆盖安装，以保留本地模型和音色。
@@ -96,22 +99,20 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 ### 其他起步方式
 
-- **用参考音频克隆音色**：先在 **模型** 页安装目标模型的推理桥接与克隆所需组件，再按需在 **音色** 页下载对应官方权重。接着在 **音色** 页点 **克隆音色**，选定模型、填好音色名称，录制或导入一段 3 到 10 秒清晰人声并按表单提示填写对应原文。保存后回到 **创作** 页选中该音色即可生成。不同模型对参考音频与原文的必填规则可在对应卡片的 **模型说明** 中查看。
-- **导入本地训练权重**：目前支持 **GPT-SoVITS** 与 **Qwen3-TTS-0.6B**。在 **音色** 页点 **导入音色**，先选模型家族，再按文件槽位选入权重：GPT-SoVITS 支持 V2 Pro、V2 ProPlus、V4、V5 Turbo 以及 V4 / V5 Turbo LoRA 的 `.ckpt` 与 `.pth`，Qwen3-TTS-0.6B 支持配套的 `config.json` 与 `.safetensors`。漏选配套文件时表单会直接指出，确认后在手机本地完成转换，转完即可在 **创作** 页使用。
-- **一键导入社区音色**：在 **模型** 页装好 GPT-SoVITS 推理桥接与 **V 2/4/5 通用资源** 后，点 **音色** 页右上角的商店图标进入 **社区音色**，可按作品、模型或语种筛选并一键下载导入。
+- **用参考音频克隆音色**：在 **模型** 页安装目标模型的推理桥接与克隆所需组件，按需在 **音色** 页下载官方权重。点击 **音色** 页的 **克隆音色**，选择模型并填写音色名称，录制或导入 3 到 10 秒清晰人声并按提示填写原文，保存后即可在 **创作** 页选用。各模型的参考音频与原文必填规则见对应 **模型说明**。
+- **导入本地训练权重**：支持 **GPT-SoVITS** 与 **Qwen3-TTS-0.6B**。点击 **音色** 页的 **导入音色**，先选模型家族再按槽位选入文件：GPT-SoVITS 支持 V2 Pro、V2 ProPlus、V4、V5 Turbo 及 V4 / V5 Turbo LoRA 的 `.ckpt` 与 `.pth`，Qwen3-TTS-0.6B 支持配套的 `config.json` 与 `.safetensors`。缺少配套文件时表单会直接提示，确认后在本地完成转换即可使用。
+- **一键导入社区音色**：在 **模型** 页安装 GPT-SoVITS 推理桥接与 **V 2/4/5 通用资源** 后，点击 **音色** 页右上角商店图标进入 **社区音色**，按作品、模型或语种筛选并一键导入。
 
 ### 中国大陆下载说明
 
-- **获取 APK**：中国大陆用户可直接通过 [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) 下载安装包。
-- **应用内下载与更新**：推理桥接、官方模型权重、共享资源、加速包、社区共享资源、角色缩略图与应用更新均已同步至 CNB 镜像。下载时应用会自动选择当前可达线路，传输中断时自动切换备用源重试，无需手动切换下载源。
-- **社区与离线导入**：社区角色主体归档托管在 ModelScope，国内可直连。如个别文件因网络波动失败，可直接重试，也可从 CNB Releases 下载离线桥接包后在 **模型** 页本地导入。
+APK 可直接通过 [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) 获取。应用内下载模型组件、社区资源与更新时会自动优先使用 CNB 镜像与 ModelScope，中断时自动切换备用源；如个别文件受网络波动影响，直接重试或从 CNB 下载离线包在 **模型** 页导入即可。
 
 <details>
 <summary><strong>发 QQ 语音条前的一次性设置</strong></summary>
 
 1. 在系统「开发者选项」里打开「无线调试」。
-2. 在 VoiceBag 的 **发送 QQ 语音** 页点 **连接**，按提示输入系统给出的六位配对码并点 **配对并连接**。配对一次即可。
-3. 之后点 **选择联系人并发送**，在 QQ 里打开目标会话，VoiceBag 会自动完成录制占位、替换和发送。过程中请不要操作 QQ。
+2. 在 VoiceBag 的 **发送 QQ 语音** 页点击 **连接**，按提示输入系统给出的六位配对码并点击 **配对并连接**。配对一次即可。
+3. 之后点击 **选择联系人并发送**，在 QQ 里打开目标会话，VoiceBag 会自动完成录制占位、替换和发送。过程中请不要操作 QQ。
 
 单条语音需短于 60 秒。
 

@@ -40,12 +40,13 @@ VoiceBag は、複数のオープンソース音声合成・声質クローン�
 > 本プロジェクトは Qualcomm Snapdragon 向けに特化して最適化しています。本来のパフォーマンスを引き出すなら Snapdragon 端末がおすすめです。MediaTek Dimensity については……ご武運をお祈りします。単純に作者に Dimensity 端末を買うお金がなく、個別最適化できないだけです。
 
 <p align="center">
-  <img src=".github/assets/screenshots/en/create.webp" width="205" alt="音声作成画面">
-  <img src=".github/assets/screenshots/en/models.webp" width="205" alt="モデル画面">
-  <img src=".github/assets/screenshots/en/voices.webp" width="205" alt="ボイス画面">
-  <img src=".github/assets/screenshots/en/community.webp" width="205" alt="コミュニティボイス画面">
+  <img src=".github/assets/screenshots/en/create.webp" width="195" alt="音声作成画面">
+  <img src=".github/assets/screenshots/en/models.webp" width="195" alt="モデル画面">
+  <img src=".github/assets/screenshots/en/voices.webp" width="195" alt="ボイス画面">
+  <img src=".github/assets/screenshots/en/community.webp" width="195" alt="コミュニティボイス画面">
+  <br>
+  <sub>Create speech · Models · My voices · Community voices</sub>
 </p>
-<p align="center"><sub>Create speech · Models · My voices · Community voices</sub></p>
 
 ## 対応モデルとロードマップ
 
@@ -78,7 +79,9 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 ## 使い方
 
-[GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) または [CNB ミラー](https://cnb.cool/Renakoni/VoiceBag/-/releases) から **VoiceBag 1.2.5** をダウンロードします。Android 11 以降の ARM64 端末が必要です。VoxCPM 1.5・CosyVoice3-0.5B・OmniVoice には Android 12 以降が必要で、OmniVoice には Snapdragon QNN GPU も必要です。CosyVoice3-0.5B・OmniVoice・ストレージ管理・アプリ内ガイド・アプリ内 CNB ミラーは現在 [1.3.0 プレリリース](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) に含まれています。中国本土からの取得については [中国本土からのダウンロード](#中国本土からのダウンロード) を参照してください。なお、現在のアプリ画面は英語と中国語表示に対応しているため、以下の画面名・ボタン名は英語 UI 基準で記載しています。
+[GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) または [CNB ミラー](https://cnb.cool/Renakoni/VoiceBag/-/releases) から **VoiceBag 1.2.5** をダウンロードします。Android 11 以降の ARM64 端末が必要です。VoxCPM 1.5・CosyVoice3-0.5B・OmniVoice には Android 12 以降が必要で、OmniVoice には Snapdragon QNN GPU も必要です。
+
+CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管理、アプリ内 CNB ミラーは現在 [1.3.0 プレリリース](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) に含まれています。現在のアプリ画面は英語と中国語表示に対応しているため、以下の画面名・ボタン名は英語 UI 基準で記載しています。
 
 > [!WARNING]
 > 1.2.0 以降のバージョンは、1.2.0 より前の旧バージョンへの上書きインストールができません。旧バージョンをお使いの場合は、一度アンインストールしてから導入してください。1.2.0–1.2.5 から更新する場合は、ブラウザーで最新の APK をダウンロードして上書きインストールすると、ローカルのモデルとボイスを保持できます。
@@ -96,15 +99,13 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 ### そのほかの始め方
 
-- **参照音声から声をクローンする**：**Models** で対象モデルの推論ブリッジと必要なクローン用リソースを入れ、必要なモデルでは **Voices** で公式重みもダウンロードします。次に **Voices** の **Clone voice** をタップしてモデルを選び、ボイス名を入力したうえで、3〜10 秒のクリアな録音と対応する書き起こしをフォームの案内に従って入力します。保存後、**Create** でそのボイスを選べば合成できます。モデルごとの必須・任意ルールは各カードの **Model guide** を確認してください。
-- **ローカルの重みをインポートする**：**GPT-SoVITS** と **Qwen3-TTS-0.6B** に対応しています。**Voices** で **Import voice** をタップしてモデル種別を先に選び、表示されるスロットへファイルを選択します。GPT-SoVITS は V2 Pro・V2 ProPlus・V4・V5 Turbo および V4 / V5 Turbo LoRA の `.ckpt` と `.pth`、Qwen3-TTS-0.6B は対になる `config.json` と `.safetensors` に対応します。必要な相方ファイルが欠けている場合はフォーム上でそのまま指摘され、選択後は端末内で変換されて **Create** からすぐ使えるようになります。
+- **参照音声から声をクローンする**：**Models** で対象モデルの推論ブリッジと必要なクローン用リソースを入れ、必要に応じて **Voices** で公式重みもダウンロードします。**Voices** の **Clone voice** からモデルとボイス名を指定し、3〜10 秒のクリアな録音と書き起こしを案内に従って入力して保存すると **Create** から利用できます。モデル別の入力ルールは各 **Model guide** を確認してください。
+- **ローカルの重みをインポートする**：**GPT-SoVITS** と **Qwen3-TTS-0.6B** に対応しています。**Voices** の **Import voice** でモデル種別を先に選び、対応ファイルを選択します。GPT-SoVITS は V2 Pro・V2 ProPlus・V4・V5 Turbo および V4 / V5 Turbo LoRA の `.ckpt` と `.pth`、Qwen3-TTS-0.6B は対になる `config.json` と `.safetensors` に対応します。欠けている相方ファイルはフォーム上で指摘され、変換は端末内で完結します。
 - **コミュニティボイスを導入する**：**Models** で GPT-SoVITS の推論ブリッジと **V 2/4/5 shared resources** を入れたあと、**Voices** 右上のストアアイコンから **Community voices** を開くと、作品・モデル・言語で絞り込んでワンタップ導入できます。
 
 ### 中国本土からのダウンロード
 
-- **APK の取得**：[CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) から APK を直接ダウンロードできます。
-- **アプリ内ダウンロードと更新**：推論ブリッジ、公式モデル重み、共有リソース、加速パック、コミュニティ共有ファイル、サムネイル、およびアプリ更新は CNB ミラーにも配置しています。利用可能な経路を自動で選び、途中で切れた場合は別ホストへ自動フォールバックします。
-- **コミュニティアーカイブとオフライン導入**：コミュニティボイスの本体アーカイブは ModelScope 上にあり中国本土から直接取得できます。回線状況により個別ファイルが失敗した場合は再試行するか、CNB Releases からオフライン用ブリッジパッケージを取得して **Models** からインポートしてください。
+APK は [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) から直接取得できます。アプリ内のモデル導入、コミュニティデータ、更新では CNB ミラーと ModelScope が優先利用され、失敗時は別ホストへ自動フォールバックします。個別ファイルが失敗した場合は再試行するか、CNB からオフライン用ブリッジパッケージを取得して **Models** からインポートしてください。
 
 <details>
 <summary><strong>QQ にボイスメッセージを送るための初回設定</strong></summary>
