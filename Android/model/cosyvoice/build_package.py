@@ -99,12 +99,12 @@ def stage_releases(args, imports, catalog, models, archive, htp_archive, model_c
         shutil.copyfile(htp_archive, runtime / htp_archive.name)
     shutil.copyfile(catalog, runtime / catalog.name)
     work = args.source / ".work"
-    source_files = {f"Voicebox/Android/model/cosyvoice/{path.relative_to(ROOT).as_posix()}": path for path in sources}
+    source_files = {f"VoiceBag/Android/model/cosyvoice/{path.relative_to(ROOT).as_posix()}": path for path in sources}
     for module in ("bridge-api", "core"):
         root = ANDROID / module
         paths = [root / "build.gradle.kts", *(p for p in (root / "src/main").rglob("*") if p.is_file())]
-        source_files.update({f"Voicebox/Android/{path.relative_to(ANDROID).as_posix()}": path for path in paths})
-    source_files["Voicebox/LICENSE"] = ANDROID.parent / "LICENSE"
+        source_files.update({f"VoiceBag/Android/{path.relative_to(ANDROID).as_posix()}": path for path in paths})
+    source_files["VoiceBag/LICENSE"] = ANDROID.parent / "LICENSE"
     source_files.update(tracked_sources(work / "cosyvoice.cpp", "cosyvoice.cpp"))
     source_files.update(tracked_sources(work / "cosyvoice.cpp/vendor/pcre2", "cosyvoice.cpp/vendor/pcre2"))
     source_files.update(tracked_sources(work / "ggml", "ggml"))

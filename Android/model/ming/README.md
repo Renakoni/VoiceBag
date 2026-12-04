@@ -5,14 +5,14 @@ their ONNX Runtime dependency, and a four-value ReLU graph for a strict WebGPU p
 reference encoders, reference audio or voice caches. Model downloads belong to the
 existing voice/model flow, using official sources or mirrors separately from Releases.
 
-Voicebox reuses `BackendRuntime`, `GenerationRequest`, `GeneratedAudioFile`,
+VoiceBag reuses `BackendRuntime`, `GenerationRequest`, `GeneratedAudioFile`,
 `GenerationContext`, `BackendApiContract`, verified downloads and the service request
 gate. Ming and GPT-SoVITS use the same voice list, generation, playback, export and HTTP
 API. There is no new public synthesis interface. Settings → Models shows the verified installation and offers the backend download.
 
 ## Build the backend Release asset
 
-From the Voicebox repository on Windows:
+From the VoiceBag repository on Windows:
 
 ```powershell
 python Android/model/ming/build_package.py `

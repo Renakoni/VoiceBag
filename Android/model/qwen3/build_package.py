@@ -1,4 +1,4 @@
-"""Build the Q4 VoiceBox bridge using the 0.2.0 qwen3-android experiment.
+"""Build the Q4 VoiceBag bridge using the 0.2.0 qwen3-android experiment.
 
 Apply optional-hexagon.patch in a clean qwen3-android source checkout, run its
 tools/build_android_htp.sh and pass the resulting jni/arm64-v8a directory with --accelerated-dir.
