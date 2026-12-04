@@ -283,7 +283,7 @@ def main():
 
     revision = digest(archive)
     encoder_bytes = sum(item["bytes"] for item in models["packs"]["encoders"]["files"].values())
-    catalog = dict(manifest, format=2, displayName="Fun-CosyVoice3-0.5B", revision=revision,
+    catalog = dict(manifest, format=2, displayName="CosyVoice3-0.5B", revision=revision,
                    parts=[dict(url=f"{args.release_url.rstrip('/')}/{archive.name}",
                                bytes=archive.stat().st_size, sha256=revision)], files=sizes,
                    initialResourcePacks=[dict(id="encoders", titleKey="cosyvoice_clone_encoders", bytes=encoder_bytes)])

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="cosyvoice_official_voice">Fun-CosyVoice3-0.5B Q4</string>
-    <string name="cosyvoice_official_q4_download">Official Q4 · %1$s</string>
+    <string name="cosyvoice_official_voice">CosyVoice3-0.5B</string>
     <string name="cosyvoice_instruction">Synthesis instruction</string>
     <string name="cosyvoice_instruction_hint">For example, read slowly in a cheerful tone.</string>
     <string name="cosyvoice_clone_encoders">Cloning encoders</string>
@@ -343,8 +342,7 @@
     <string name="language_english">English</string>
     <string name="language_chinese">Chinese</string>
     <string name="language_auto_detect">Auto-detect</string>
-    <string name="language_auto">Auto · %1$s</string>
-    <string name="language_from_transcript">Detect from transcript</string>
+    <string name="reference_language_auto">Auto</string>
     <string name="language_selection_description">%1$s: %2$s</string>
     <string name="save_audio">Save audio</string>
     <string name="share">Share</string>
@@ -354,6 +352,7 @@
     <string name="voices_custom">Your voices</string>
     <string name="clone_voice">Clone voice</string>
     <string name="import_voice">Import voice</string>
+    <string name="voice_type">Voice type</string>
     <string name="import_format_voice">Import %1$s voice</string>
     <string name="qwen_config">Model configuration · config.json</string>
     <string name="qwen_language_unsupported">Qwen3-TTS does not support this language.</string>
@@ -381,10 +380,9 @@
     <string name="awaiting_import">Awaiting import</string>
     <string name="reference_audio">Reference audio</string>
     <string name="reference_language">Reference language</string>
-    <string name="reference_transcript">Reference transcript</string>
     <string name="voice_name_hint">Name this voice</string>
     <string name="select_base_voice">Select a base voice</string>
-    <string name="enter_transcript">Enter the transcript</string>
+    <string name="reference_transcript_required">Reference transcript (required)</string>
     <string name="delete_voice">Delete voice</string>
     <string name="delete_voice_confirmation">Delete “%1$s”?</string>
     <string name="delete">Delete</string>
@@ -419,6 +417,7 @@
     <string name="recording_filename">Recording.m4a</string>
     <string name="recording_minimum">Record at least half a second of speech.</string>
     <string name="voice_fields_required">Enter a voice name and select a base voice.</string>
+    <string name="voice_name_required">Enter a voice name.</string>
     <string name="voice_name_exists">This voice name is already in use. Choose another name.</string>
     <string name="voice_saved">Voice saved. You can now use it to create speech.</string>
     <string name="voice_save_failed">Could not save the voice. Check available storage and try again.</string>
@@ -433,7 +432,8 @@
     <string name="model_identifying">Identifying model…</string>
     <string name="model_identify_on_import">To be identified on import</string>
     <string name="model_identify_failed">Could not identify the model. Check the weight file.</string>
-    <string name="checkpoint_fields_required">Enter a voice name and select the matching %1$s and %2$s files.</string>
+    <string name="checkpoint_fields_required">Select the matching %1$s and %2$s files.</string>
+    <string name="checkpoint_file_required">Select the matching %1$s file.</string>
     <string name="checkpoint_replace_pair">To replace weights, select both matching .ckpt and .pth files.</string>
     <string name="checkpoint_reference_required">Select matching reference audio and enter the words spoken in it.</string>
     <string name="voice_saving">Saving voice</string>
@@ -507,8 +507,11 @@
     <string name="install_missing_model_parts">Install %1$s from Models</string>
     <string name="reference_transcript_optional">Reference transcript (optional)</string>
     <string name="vox_default_voice_hint">Leave both fields empty to use the default VoxCPM voice.</string>
+    <string name="direct_reading_no_reference">Leave the audio and transcript empty to read without a reference.</string>
+    <string name="clone_with_reference">Add a reference to clone a voice</string>
     <string name="use_audio_filename">Use filename</string>
     <string name="reference_audio_optional">Reference audio (optional)</string>
+    <string name="reference_audio_required">Reference audio (required)</string>
     <string name="transcript_needs_audio">Add the audio that matches the transcript, or leave the transcript blank.</string>
     <string name="npu_device_detected">NPU detected</string>
     <string name="npu_hexagon_version">Hexagon v%1$d</string>

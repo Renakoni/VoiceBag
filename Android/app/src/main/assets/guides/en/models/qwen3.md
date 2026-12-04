@@ -2,7 +2,7 @@ From the Qwen team, [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) pairs a com
 
 ## Voices and usage
 
-- **Direct reading**: Download **Qwen3-TTS-0.6B Q4** to speak right away with no reference audio, reaching first audio in about 0.3 seconds.
+- **Direct reading**: Download **Qwen3-TTS-0.6B** to speak right away with no reference audio, reaching first audio in about 0.3 seconds.
 - **Zero-shot cloning**: Reference audio and transcript are both optional, though entering a transcript requires matching audio. Same-language audio and transcript run full in-context cloning; audio alone or cross-lingual output extracts speaker timbre without carrying over the reference language.
 - **Local checkpoint import**: Imports matching `config.json` and `.safetensors` files and converts them locally to Q4. Base checkpoints accept optional references; CustomVoice checkpoints use their trained speaker directly with no reference audio.
 
@@ -10,7 +10,7 @@ Supports Chinese, English, Japanese, Korean, German, French, Russian, Portuguese
 
 ## Quick start
 
-1. On **Models**, install the **Qwen3-TTS-0.6B** components, and download **Qwen3-TTS-0.6B Q4** on **Voices**.
+1. On **Models**, install the **Qwen3-TTS-0.6B** components, and download **Qwen3-TTS-0.6B** on **Voices**.
 2. Tap the official voice directly, or tap **Clone voice** to add a reference recording.
 3. On **Create**, select the output language, choose **Full audio** or **Stream**, enter text, and generate.
 

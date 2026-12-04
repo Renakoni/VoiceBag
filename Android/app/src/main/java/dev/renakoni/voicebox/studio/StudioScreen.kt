@@ -237,7 +237,12 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
     val official = officialModel != null
     val displayName = officialModel?.displayName(resources) ?: draft.name
     val focus = LocalFocusManager.current
-    VoiceEditorLayout(if (editing) resources.getString(R.string.edit_voice) else resources.getString(R.string.import_format_voice, draft.format.title), vm::closeCheckpointImport, enabled, modifier,
+    val title = when {
+        editing -> resources.getString(R.string.edit_voice)
+        draft.localImport -> resources.getString(R.string.import_voice)
+        else -> resources.getString(R.string.import_format_voice, draft.format.title)
+    }
+    VoiceEditorLayout(title, vm::closeCheckpointImport, enabled, modifier,
         actions = {
             StudioButton(onClick = { focus.clearFocus(); vm.importCheckpoints() }, enabled = enabled && vm.connected,
                 style = StudioButtonStyle.Quiet,
@@ -261,6 +266,17 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
             }
         }) {
         VoiceAvatarEditor(displayName, draft.avatarPath, enabled, pickAvatar, takeAvatarPhoto)
+        if (draft.localImport) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(resources.getString(R.string.voice_type), style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    vm.checkpointFormats.forEach { format ->
+                        FilterChip(selected = draft.format == format, onClick = { vm.changeCheckpointFormat(format) },
+                            label = { Text(format.title) }, enabled = enabled)
+                    }
+                }
+            }
+        }
         OutlinedTextField(displayName, vm::editCheckpointName, label = { Text(resources.getString(R.string.voice_name)) }, singleLine = true,
             enabled = enabled && !official, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
         listOf(true, false).forEach { first ->
@@ -295,19 +311,19 @@ private fun CheckpointImportPage(vm: StudioViewModel, draft: CheckpointDraft, pi
             } else {
                 ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
                     pickReference, recordReference.takeIf { references == null }) {
-                    Text(resources.getString(R.string.reference_audio), style = MaterialTheme.typography.titleMedium)
+                    Text(resources.getString(R.string.reference_audio_required), style = MaterialTheme.typography.titleMedium)
                     if (references != null && draft.audioPath.isBlank()) {
                         Text(resources.getString(R.string.community_reference_fallback),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, enabled, vm.importLanguages,
-                autoText = draft.transcript, onSelect = vm::editCheckpointLanguage)
-            OutlinedTextField(draft.transcript, vm::editCheckpointTranscript, label = { Text(resources.getString(R.string.reference_transcript)) },
+            OutlinedTextField(draft.transcript, vm::editCheckpointTranscript, label = { Text(resources.getString(R.string.reference_transcript_required)) },
                 minLines = 3, maxLines = 6,
                 enabled = enabled, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth())
+            LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, enabled, vm.importLanguages,
+                onSelect = vm::editCheckpointLanguage)
         }
     }
 }
@@ -351,12 +367,12 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
         } else {
             ReferenceAudioInput(vm, draft.audioPath, draft.audioName, draft.durationMs,
                 pickReference, recordReference) {
-                StepTitle("02", resources.getString(if (audioOptional) R.string.reference_audio_optional else R.string.reference_audio))
+                StepTitle("02", resources.getString(if (audioOptional) R.string.reference_audio_optional else R.string.reference_audio_required))
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StepTitle("03", resources.getString(if (transcriptOptional) R.string.reference_transcript_optional else R.string.enter_transcript),
+                StepTitle("03", resources.getString(if (transcriptOptional) R.string.reference_transcript_optional else R.string.reference_transcript_required),
                     Modifier.weight(1f))
                 val enabled = draft.audioPath.isNotBlank() && draft.audioName.isNotBlank() && !vm.fileBusy && !vm.busy
                 StudioButton(onClick = {
@@ -367,17 +383,21 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
                         color = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                 }
             }
-            if (!transcriptOptional) LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, !vm.fileBusy, vm.languages(draft.modelRef),
-                autoText = draft.transcript, onSelect = { vm.edit(draft.copy(referenceLanguage = it)) })
             OutlinedTextField(draft.transcript, { vm.edit(draft.copy(transcript = it)) },
                 placeholder = {
-                    if (transcriptOptional && draft.modelRef?.requiresPairedReference == true) {
-                        Text(resources.getString(R.string.vox_default_voice_hint))
+                    if (audioOptional && draft.audioPath.isBlank()) {
+                        val hint = if (draft.modelRef?.requiresPairedReference == true) R.string.vox_default_voice_hint
+                            else R.string.direct_reading_no_reference
+                        Text(resources.getString(hint))
                     }
                 },
                 minLines = 3, maxLines = 6,
                 enabled = !vm.fileBusy, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth())
+            if (!transcriptOptional) {
+                LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, !vm.fileBusy,
+                    vm.languages(draft.modelRef), onSelect = { vm.edit(draft.copy(referenceLanguage = it)) })
+            }
         }
         vm.editorError?.let { ErrorMessage(it, vm::clearEditorError) }
         if (editing) TextButton(onClick = { confirmDelete = true }, enabled = !vm.busy && !vm.fileBusy) {

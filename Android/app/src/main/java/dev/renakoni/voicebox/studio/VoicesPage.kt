@@ -49,7 +49,7 @@ private val previewOfficialVoices = listOf(
     OfficialVoice(ModelRef("gptsovits", "v2ProPlus", "official-v2proplus"), "V2 ProPlus", "model_v2_pro_plus"),
     OfficialVoice(ModelRef("gptsovits", "v5turbo", "official-v5turbo"), "V5 Turbo", "model_v5_turbo"),
     OfficialVoice(ModelRef("gptsovits", "v4", "official-v4"), "V4", "model_v4"),
-    OfficialVoice(ModelRef("qwen3", "Q4_K_M", "qwen3-tts-0.6b-base"), "Qwen3-TTS-0.6B Q4", ""),
+    OfficialVoice(ModelRef("qwen3", "Q4_K_M", "qwen3-tts-0.6b-base"), "Qwen3-TTS-0.6B", ""),
 )
 
 @Composable
@@ -80,22 +80,11 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
                 Text(resources.getString(R.string.clone_voice))
             }
             val formats = vm.checkpointFormats
-            if (vm.modelPreview || formats.isNotEmpty()) Box(Modifier.weight(1f).fillMaxHeight()) {
-                var choosingFormat by remember { mutableStateOf(false) }
-                StudioButton(onClick = {
-                    if (formats.size == 1) vm.beginCheckpointImport(formats.single()) else choosingFormat = true
-                }, enabled = formats.isNotEmpty() && vm.connected && !vm.busy && !vm.fileBusy,
-                    style = StudioButtonStyle.Secondary, modifier = Modifier.fillMaxSize().heightIn(min = 44.dp)) {
+            if (vm.modelPreview || formats.isNotEmpty()) {
+                StudioButton(onClick = vm::beginCheckpointImport, enabled = formats.isNotEmpty() && vm.connected && !vm.busy && !vm.fileBusy,
+                    style = StudioButtonStyle.Secondary, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 44.dp)) {
                     Icon(painterResource(R.drawable.ic_download), null, Modifier.size(17.dp))
                     Text(resources.getString(R.string.import_voice))
-                }
-                DropdownMenu(choosingFormat, onDismissRequest = { choosingFormat = false }) {
-                    formats.forEach { format ->
-                        DropdownMenuItem(text = { Text(format.title) }, onClick = {
-                            choosingFormat = false
-                            vm.beginCheckpointImport(format)
-                        })
-                    }
                 }
             }
         }
@@ -277,26 +266,26 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
     val qwen = model.ref.backendId == QwenModelPackage.BACKEND
-    val weightsOnly = model.ref.backendId == "omnivoice"
-    val sharedResourcesRequired = qwen || model.ref.backendId == "voxcpm15"
     val weightPack = if (qwen) vm.qwenVoiceWeights else vm.officialVoiceWeights[model.ref]
     val installed = (weightPack?.installed ?: (vm.modelFor(model) != null)) || vm.modelPreview
     val ready = vm.resourcesReady(model.ref) || vm.modelPreview
     val voice = vm.voiceFor(model)
+    val canClone = vm.cloneModels.any { it.ref == model.ref }
     val status = vm.officialDownload.takeIf { it.voice == model.ref }
     val error = status?.error
     val downloading = status?.running == true
     val selected = voice != null && voice.id == vm.selectedId
     val name = model.displayName(resources)
     val enabled = !vm.modelPreview && vm.connected && !vm.loading && !vm.busy && !vm.fileBusy
-    VoiceTile(shape, selected, enabled = installed && enabled && !weightsOnly,
+    VoiceTile(shape, selected, enabled = installed && enabled && (!ready || voice != null || canClone),
         onClick = {
-            if (sharedResourcesRequired && !ready) vm.tab = StudioTab.MODELS
-            else if (voice != null) { vm.select(voice); vm.tab = StudioTab.CREATE }
-            else vm.editOfficial(model)
+            when {
+                !ready -> vm.tab = StudioTab.MODELS
+                voice != null -> vm.chooseVoice(voice)
+                canClone -> vm.beginVoice(baseRef = model.ref)
+            }
         },
-        onLongClick = if (weightsOnly || !vm.acceptsReference(model.ref) || (sharedResourcesRequired && !ready)) null
-            else ({ vm.editOfficial(model) }),
+        onLongClick = if (ready && voice != null && canClone) ({ vm.editOfficial(model) }) else null,
         onLongClickLabel = resources.getString(R.string.edit_named_voice, name),
         avatar = { RingedAvatar(name, voice?.avatarPath.orEmpty(), selected, dim = !installed) },
         trailing = {
@@ -309,14 +298,12 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
         val detail = when {
             downloading -> status.label?.resolve(resources).orEmpty() + (status.percent?.let { " $it%" } ?: "")
             !ready && error != null -> error.resolve(resources)
-            !installed && weightPack != null -> {
-                val label = if (model.ref.backendId == "cosyvoice") R.string.cosyvoice_official_q4_download
-                    else R.string.ming_official_weights_download
-                resources.getString(label, formatStorageSize(weightPack.remainingBytes))
-            }
+            !installed && weightPack != null ->
+                resources.getString(R.string.ming_official_weights_download, formatStorageSize(weightPack.remainingBytes))
             !installed -> resources.getString(R.string.not_downloaded)
             !ready && qwen -> resources.getString(R.string.install_missing_model_parts, resources.getString(R.string.qwen_audio_codec))
             !ready -> resources.getString(R.string.shared_resources_missing)
+            voice == null && canClone -> resources.getString(R.string.clone_with_reference)
             else -> null
         }
         detail?.let { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),

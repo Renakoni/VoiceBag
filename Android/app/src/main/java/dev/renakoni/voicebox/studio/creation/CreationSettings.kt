@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.renakoni.voicebox.bridge.ModelRef
 import dev.renakoni.voicebox.bridge.SynthesisVoicePreset
 import dev.renakoni.voicebox.core.BackendRegistry
+import dev.renakoni.voicebox.currentModelName
 import dev.renakoni.voicebox.studio.StudioStore
 
 /** Session choices and persisted settings for the currently selected model. */
@@ -20,7 +21,7 @@ internal class CreationSettings(
     private val provider get() = selectedModel()?.let { backends.provider(it.backendId) }
     val model get() = creationModel(provider)
     val backendId get() = selectedModel()?.backendId
-    val backendDisplayName get() = provider?.displayName
+    val backendDisplayName get() = provider?.displayName?.currentModelName()
 
     private var languagesByBackend by mutableStateOf(backends.providers.associate { it.id to store.outputLanguage(it.id) })
     private var optionsByBackend by mutableStateOf(backends.providers.associate { it.id to store.options(it.id) })

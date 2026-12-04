@@ -10,7 +10,7 @@
   "adapterSourceSha256": "0fa7b9213a0f460585219994ef25cf199ac2abc1ca3f5fba2de9d04bb82153c1",
   "ggmlSourceCommit": "d9fe7bff3d2bf4d077e25c654486d02c321734aa",
   "format": 2,
-  "displayName": "Fun-CosyVoice3-0.5B",
+  "displayName": "CosyVoice3-0.5B",
   "version": 7,
   "revision": "8ed3cd3759349ec3f1c8cf51667295c0ac04c53ed80daffdb76dd6342f1affaf",
   "parts": [

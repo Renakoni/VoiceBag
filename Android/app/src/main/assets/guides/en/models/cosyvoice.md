@@ -1,15 +1,15 @@
-Fun-CosyVoice3-0.5B brings FunAudioLLM's third-generation [CosyVoice](https://github.com/FunAudioLLM/CosyVoice) release, CosyVoice3-0.5B-2512, to mobile with a strong balance of naturalness, speed, and multilingual cloning. Its `0.5B` Q4 weights run faster than real time on GPU across 9 languages, with streaming playback, automatic long-text splitting, an official voice, and custom cloning.
+CosyVoice3-0.5B brings FunAudioLLM's third-generation [CosyVoice](https://github.com/FunAudioLLM/CosyVoice) release, CosyVoice3-0.5B-2512, to mobile with a strong balance of naturalness, speed, and multilingual cloning. Its `0.5B` Q4 weights run faster than real time on GPU across 9 languages, with streaming playback, automatic long-text splitting, an official voice, and custom cloning.
 
 ## Voices and usage
 
-- **Official voice**: **Fun-CosyVoice3-0.5B Q4** bundles an official reference voice so you can tap and generate right away.
+- **Official voice**: **CosyVoice3-0.5B** bundles an official reference voice so you can tap and generate right away.
 - **Zero-shot cloning**: Tap **Clone voice** and provide reference audio with its matching transcript to clone a voice. The first run with a new recording extracts and caches speaker features for reuse.
 
 Supports Chinese, English, Japanese, Korean, German, Spanish, French, Italian, and Russian.
 
 ## Quick start
 
-1. On **Models**, install the **Fun-CosyVoice3-0.5B** components, and download **Fun-CosyVoice3-0.5B Q4** on **Voices**.
+1. On **Models**, install the **CosyVoice3-0.5B** components, and download **CosyVoice3-0.5B** on **Voices**.
 2. Tap the official voice directly, or tap **Clone voice** to add reference audio and its transcript.
 3. On **Create**, enter text, choose **Full audio** or **Stream**, and generate.
 

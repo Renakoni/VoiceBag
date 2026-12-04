@@ -14,6 +14,12 @@ import java.io.File
 
 internal val ModelRef.requiresPairedReference: Boolean get() = backendId == "voxcpm15" || backendId == "omnivoice"
 
+internal fun String.currentModelName(): String = when (this) {
+    "Fun-CosyVoice3-0.5B", "Fun-CosyVoice3-0.5B Q4" -> "CosyVoice3-0.5B"
+    "Qwen3-TTS-0.6B Q4" -> "Qwen3-TTS-0.6B"
+    else -> this
+}
+
 class VoiceBoxApplication : Application() {
     val bridgePackages by lazy { BridgePackages(this) }
     internal val sharedRuntime by lazy { SharedRuntimePackage(this) }
@@ -52,6 +58,9 @@ class VoiceBoxApplication : Application() {
                     provider.discoverCharacterModels().filterNot { it.ref == official }
                 }
             } else provider.discoverCharacterModels().filter { provider.inspect(it).isComplete }
+        }.map { model ->
+            val name = model.displayName.currentModelName()
+            if (name == model.displayName) model else model.copy(displayName = name)
         }
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(UiLanguageContext(base))

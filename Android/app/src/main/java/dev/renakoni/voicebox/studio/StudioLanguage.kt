@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.core.LanguageTags
-import dev.renakoni.voicebox.core.ReferenceLanguage
 
 internal fun languageName(resources: Resources, value: String) = when (LanguageTags.normalize(value)) {
     "japanese" -> resources.getString(R.string.language_japanese)
@@ -31,23 +30,23 @@ internal fun communityLanguageName(resources: Resources, value: String) =
 
 @Composable
 internal fun LanguageChoice(title: String, value: String, enabled: Boolean,
-    languages: List<String>, autoText: String? = null, onSelect: (String) -> Unit) {
+    languages: List<String>, onSelect: (String) -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LanguageMenu(title, value, enabled, languages, autoText, onSelect = onSelect)
+        LanguageMenu(title, value, enabled, languages, referenceAuto = true, onSelect = onSelect)
     }
 }
 
 @Composable
 internal fun LanguageMenu(title: String, value: String, enabled: Boolean,
-    languages: List<String>, autoText: String? = null, onSelect: (String) -> Unit) {
+    languages: List<String>, referenceAuto: Boolean = false, onSelect: (String) -> Unit) {
     val resources = LocalResources.current
     var expanded by remember { mutableStateOf(false) }
+    val automatic = resources.getString(R.string.reference_language_auto)
     val label = when {
-        value == "auto" && autoText != null -> resources.getString(R.string.language_auto,
-            languageName(resources, ReferenceLanguage.resolve(value, autoText)))
+        value == "auto" && referenceAuto -> automatic
         value.isBlank() -> title
         else -> languageName(resources, value)
     }
@@ -58,9 +57,9 @@ internal fun LanguageMenu(title: String, value: String, enabled: Boolean,
             Icon(Icons.Default.ArrowDropDown, null)
         }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            if (autoText != null) DropdownMenuItem(text = { Text(resources.getString(R.string.language_from_transcript)) },
+            if (referenceAuto) DropdownMenuItem(text = { Text(automatic) },
                 onClick = { onSelect("auto"); expanded = false })
-            languages.forEach { language ->
+            languages.filterNot { referenceAuto && it == "auto" }.forEach { language ->
                 DropdownMenuItem(text = { Text(languageName(resources, language)) },
                     onClick = { onSelect(language); expanded = false })
             }

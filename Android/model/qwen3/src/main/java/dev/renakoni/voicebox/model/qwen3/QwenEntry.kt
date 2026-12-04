@@ -27,7 +27,7 @@ private class QwenProvider(private val context: Context, private val directory: 
     SynthesisSettingsProvider {
     override val id = "qwen3"
     private val model = CharacterModel(ModelRef(id, "Q4_K_M", "qwen3-tts-0.6b-base"),
-        "Qwen3-TTS-0.6B Q4", "qwen3-model")
+        "Qwen3-TTS-0.6B", "qwen3-model")
     private val resources = QwenResources(context)
     private val imported = QwenCheckpointVoices(context, directory)
     override val capabilities = BackendCapabilities(languages.keys.toList(), setOf(VoiceImport.QWEN_SAFETENSORS))

@@ -11,6 +11,7 @@ import dev.renakoni.voicebox.bridge.CharacterModel
 import dev.renakoni.voicebox.bridge.ModelRef
 import dev.renakoni.voicebox.bridge.OfficialVoice
 import dev.renakoni.voicebox.core.fileStamp
+import dev.renakoni.voicebox.currentModelName
 import dev.renakoni.voicebox.studio.StudioVoice
 import dev.renakoni.voicebox.studio.displayName
 import dev.renakoni.voicebox.studio.formatStorageSize
@@ -121,7 +122,7 @@ internal class StorageInventory(
         for (archive in app.bridgePackages.packages) {
             val id = archive.spec.id
             val files = safeChildren(File(privateRoot, "model-runtimes/$id")).filterNot { it.name == ".lock" }
-            val name = archive.spec.displayName
+            val name = archive.spec.displayName.currentModelName()
             val downloadSize = archive.installedDownloadBytes?.let { app.getString(R.string.storage_download_size, formatStorageSize(it)) }
             add(StorageGroup.BRIDGES, name, files, downloadSize.orEmpty(), StorageAction.Pack(id, VoiceBoxBackendService.BRIDGE_PART), refs(id))
             for ((release, sources) in archive.offlineArchives(archiveCandidates)) {

@@ -19,7 +19,7 @@ private class CosyProvider(private val context: Context, private val directory: 
     override val id = "cosyvoice"
     private val resources = CosyResources(context, directory)
     private val base = CharacterModel(ModelRef(id, "Q4", "cosyvoice3-0.5b-base"),
-        "Fun-CosyVoice3-0.5B Q4", "cosyvoice/weights")
+        "CosyVoice3-0.5B", "cosyvoice/weights")
     private val example = CharacterModel(ModelRef(id, "reference", "cosyvoice3-reference"),
         UiText("cosyvoice_official_voice").resolve(context.resources), "cosyvoice/reference")
     private val official = OfficialVoice(example.ref, example.displayName, "")

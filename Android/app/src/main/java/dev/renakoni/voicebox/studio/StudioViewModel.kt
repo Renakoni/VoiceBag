@@ -26,6 +26,7 @@ import dev.renakoni.voicebox.studio.community.CommunityReferences
 import dev.renakoni.voicebox.studio.community.CommunitySelection
 import dev.renakoni.voicebox.VoiceBoxApplication
 import dev.renakoni.voicebox.requiresPairedReference
+import dev.renakoni.voicebox.currentModelName
 
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.BuildConfig
@@ -100,7 +101,9 @@ internal data class CheckpointDraft(val format: CheckpointFormat, val name: Stri
     val firstName: String = "", val secondName: String = "", val audioPath: String = "",
     val audioName: String = "", val transcript: String = "", val durationMs: Long = 0, val referenceLanguage: String = "auto",
     val editingRef: ModelRef? = null, val avatarPath: String = "", val communityReferences: CommunityReferences? = null,
-    val architectureHint: String? = null)
+    val architectureHint: String? = null) {
+    val localImport get() = editingRef == null && communityReferences == null
+}
 
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as VoiceBoxApplication
@@ -109,7 +112,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val communityReferenceRoot = File(app.noBackupFilesDir, "community-references")
     private val modelsRepository = app.backends
     private val settings = AppSettingsRepository(app)
-    val backendPackages = app.bridgePackages.packages.sortedBy { it.spec.displayName }
+    val backendPackages = app.bridgePackages.packages.sortedBy { it.spec.displayName.currentModelName() }
     var bridgeOffers by mutableStateOf(backendPackages.associate { it.spec.id to it.spec }); private set
     internal var bridgeOffersReady by mutableStateOf(false); private set
     var bridgeStates by mutableStateOf<Map<String, BridgeInstallState>?>(null); private set
@@ -417,7 +420,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val states = backendPackages.associate { it.spec.id to it.installState }
                     val providers = modelsRepository.providers.filter { states[it.id]?.usable == true }
                     val qwenWeights = app.qwenModelPackage.pack(QwenModelPackage.TALKER) { ensureActive() }
-                    val catalog = providers.flatMap { it.officialVoices() }
+                    val catalog = providers.flatMap { it.officialVoices() }.map { voice ->
+                        val name = voice.name.currentModelName()
+                        if (name == voice.name) voice else voice.copy(name = name)
+                    }
                     val voiceWeights = catalog.mapNotNull { voice ->
                         modelsRepository.provider(voice.ref.backendId).officialVoicePack(voice.ref)?.let { voice.ref to it }
                     }.toMap()
@@ -565,16 +571,18 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         choosingVoice = false
         tab = StudioTab.CREATE
     }
-    fun beginVoice(voice: StudioVoice? = null) {
+    fun beginVoice(voice: StudioVoice? = null, baseRef: ModelRef? = null) {
         if (busy || fileBusy) return
-        editorError = null
         draft = if (voice == null) {
             val candidates = cloneModels
-            val base = candidates.firstOrNull { it.ref == selectedVoice?.model } ?: candidates.firstOrNull()
+            val base = if (baseRef == null) {
+                candidates.firstOrNull { it.ref == selectedVoice?.model } ?: candidates.firstOrNull()
+            } else candidates.firstOrNull { it.ref == baseRef } ?: return
             VoiceDraft(modelRef = base?.ref)
         } else VoiceDraft(voice.id, voice.name, voice.model,
             voice.audioPath, voice.audioName, voice.transcript, voice.durationMs, voice.referenceLanguage, voice.avatarPath,
             communityPreset = voice.communityPreset)
+        editorError = null
     }
     fun edit(value: VoiceDraft) { draft = value; editorError = null }
     fun closeEditor() {
@@ -947,9 +955,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    internal fun beginCheckpointImport(format: CheckpointFormat) {
-        if (busy || fileBusy || format !in checkpointFormats) return
+    internal fun beginCheckpointImport() {
+        if (busy || fileBusy) return
+        val format = checkpointFormats.firstOrNull() ?: return
         checkpointDraft = CheckpointDraft(format)
+        checkpointError = null
+        checkpointRecognition = null
+        importMessage = null
+    }
+
+    internal fun changeCheckpointFormat(format: CheckpointFormat) {
+        val draft = checkpointDraft ?: return
+        if (busy || fileBusy || !draft.localImport || format == draft.format || format !in checkpointFormats) return
+        checkpointDraft = draft.copy(format = format, first = null, second = null, firstName = "", secondName = "")
         checkpointError = null
         checkpointRecognition = null
         importMessage = null
@@ -1325,8 +1343,17 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val value = checkpointDraft ?: return
         if (busy || fileBusy) return
         val editing = value.editingRef != null
-        if (value.name.isBlank() || (!editing && (value.first == null || value.second == null))) {
-            checkpointError = UiText(R.string.checkpoint_fields_required, value.format.firstExtension, value.format.secondExtension)
+        val firstFile = if (value.format == CheckpointFormat.QWEN) "config.json" else value.format.firstExtension
+        val missingInput = when {
+            !editing && value.first == null && value.second == null ->
+                UiText(R.string.checkpoint_fields_required, firstFile, value.format.secondExtension)
+            !editing && value.first == null -> UiText(R.string.checkpoint_file_required, firstFile)
+            !editing && value.second == null -> UiText(R.string.checkpoint_file_required, value.format.secondExtension)
+            value.name.isBlank() -> UiText(R.string.voice_name_required)
+            else -> null
+        }
+        if (missingInput != null) {
+            checkpointError = missingInput
             return
         }
         val editedModel = value.editingRef

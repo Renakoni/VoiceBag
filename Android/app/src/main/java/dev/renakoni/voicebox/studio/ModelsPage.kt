@@ -45,6 +45,7 @@ import dev.renakoni.voicebox.core.BridgeInstallState
 import dev.renakoni.voicebox.core.BridgePackage
 import dev.renakoni.voicebox.core.DeviceFacts
 import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.currentModelName
 
 private val Tabular = "tnum"
 private val PartMarkSize = 28.dp
@@ -74,7 +75,7 @@ internal fun ModelsPage(vm: StudioViewModel, modifier: Modifier) {
 @Composable
 private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady: Boolean) {
     val spec = vm.bridgeOffers.getValue(archive.spec.id)
-    val name = spec.displayName
+    val name = spec.displayName.currentModelName()
     val colors = MaterialTheme.colorScheme
     val states = vm.bridgeStates
     val resources = LocalResources.current
