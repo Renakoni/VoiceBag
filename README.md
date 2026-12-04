@@ -5,7 +5,7 @@
 <h1 align="center">VoiceBag</h1>
 
 <p align="center">
-  <strong>On-device multi-model speech workstation for Android</strong> · <sub>formerly Voicebox</sub><br>
+  <strong>On-device multi-model speech workstation for Android</strong><br>
   Run open-source TTS and voice cloning models offline on your phone, with no cloud or desktop GPU required
 </p>
 
@@ -34,7 +34,7 @@
   · <a href="https://github.com/Renakoni/VoiceBag/issues">Issues</a>
 </p>
 
-VoiceBag, formerly **Voicebox**, packs multiple open-source speech models into one offline Android app for voice cloning, delivery controls, streaming playback, and local API calls. Hand it roughly 5 seconds of reference audio with a matching transcript and your phone is ready to talk.
+VoiceBag packs multiple open-source speech models into one offline Android app for voice cloning, delivery controls, streaming playback, and local API calls. Hand it roughly 5 seconds of reference audio with a matching transcript and your phone is ready to talk.
 
 > [!NOTE]
 > VoiceBag is specifically tuned for Qualcomm Snapdragon chips; use a Snapdragon device for the full experience. As for MediaTek Dimensity—godspeed. I simply can't afford a Dimensity phone to optimize for it.
@@ -49,7 +49,7 @@ VoiceBag, formerly **Voicebox**, packs multiple open-source speech models into o
 
 https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
-<sub>▶ 33-second demo with sound and Chinese captions, recorded before the rename. Every Roxy line was generated on a Xiaomi 14 running Voicebox.</sub>
+<sub>▶ 33-second demo with sound and Chinese captions. Every Roxy line was generated on a Xiaomi 14 running VoiceBag.</sub>
 
 ## Models and Roadmap
 
@@ -81,7 +81,7 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 Download **VoiceBag 1.2.5** from [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) or the [CNB mirror](https://cnb.cool/Renakoni/VoiceBag/-/releases) for ARM64 devices running Android 11 or later. CosyVoice3-0.5B, OmniVoice, storage management, in-app guides, and in-app CNB mirrors are currently available in the [1.3.0 pre-release](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0). For mainland China network tips, see [Downloads in mainland China](#downloads-in-mainland-china).
 
 > [!WARNING]
-> Versions 1.2.0 and later cannot be installed over releases prior to 1.2.0. If you are upgrading from an older pre-1.2.0 build, uninstall it first. On Voicebox 1.2.0–1.2.5, download the VoiceBag APK in a browser and install it over the existing app to keep your local models and voices.
+> Versions 1.2.0 and later cannot be installed over releases prior to 1.2.0. If you are upgrading from an older pre-1.2.0 build, uninstall it first. When upgrading from 1.2.0–1.2.5, download the latest APK in a browser and install it over the existing app to keep your local models and voices.
 
 ### First synthesis
 
@@ -185,7 +185,7 @@ Waveform error compares phone GPU + NPU output against official PyTorch FP32 und
 | V4 (4-step) | — | — | — | 100.00% / 100.00% | 100.00% / 99.21% |
 | V5 Turbo | 1.4489% | 0.6537% | 99.25% | 99.72% | 99.62% |
 
-- **V4 (4-step) notes**: Measured on Voicebox 1.2.4 with GPT-SoVITS runtime v10 (custom ONNX Runtime) and official V4 weights, outputting 48 kHz mono 16-bit PCM WAV (`3.904 ± 0.222 s` / `4.104 ± 0.222 s` short, `22.676 ± 1.115 s` / `22.320 ± 0.873 s` long for GPU / GPU + NPU). Under GPU + NPU, each acoustic chunk runs 3 Hexagon HTP steps and 1 WebGPU step, lowering short RTF by **36.4%** (`1.992 → 1.267`) and long RTF by **49.1%** (`1.822 → 0.927`, faster than real time). Across all 40 formal clips, 0 PCM samples clipped, skin temperature stayed `32.9–44.0 °C` at request start (`44.6 °C` peak), and Android thermal status remained `0`.
+- **V4 (4-step) notes**: Measured on VoiceBag 1.2.4 with GPT-SoVITS runtime v10 (custom ONNX Runtime) and official V4 weights, outputting 48 kHz mono 16-bit PCM WAV (`3.904 ± 0.222 s` / `4.104 ± 0.222 s` short, `22.676 ± 1.115 s` / `22.320 ± 0.873 s` long for GPU / GPU + NPU). Under GPU + NPU, each acoustic chunk runs 3 Hexagon HTP steps and 1 WebGPU step, lowering short RTF by **36.4%** (`1.992 → 1.267`) and long RTF by **49.1%** (`1.822 → 0.927`, faster than real time). Across all 40 formal clips, 0 PCM samples clipped, skin temperature stayed `32.9–44.0 °C` at request start (`44.6 °C` peak), and Android thermal status remained `0`.
 - **Relative RMS error**: `RMS(phone − official) ÷ RMS(official) × 100%`; lower means closer numerical match to FP32.
 - See [Architecture and Optimizations](docs/METHODS_EN.md) for model analysis and scheduling details.
 
@@ -213,7 +213,7 @@ Repeated runs used the official Chinese preset `灵小柔`, outputting 44.1 kHz 
 <details>
 <summary><strong>Qwen3-TTS-0.6B detailed benchmarks</strong></summary>
 
-Measured on Voicebox 1.2.3 with the official Qwen3 runtime v6 and `Qwen3-TTS-0.6B-Base Q4_K_M` weights in the foreground (screen on), performing ICL voice cloning with the same 4.325 s Chinese reference clip (`seed 42`, sampling enabled), outputting 24 kHz mono float32 WAV.
+Measured on VoiceBag 1.2.3 with the official Qwen3 runtime v6 and `Qwen3-TTS-0.6B-Base Q4_K_M` weights in the foreground (screen on), performing ICL voice cloning with the same 4.325 s Chinese reference clip (`seed 42`, sampling enabled), outputting 24 kHz mono float32 WAV.
 
 | Execution Path | Passage | Audio Length (s) | End-to-End Time (s) | Core Inference (s) | First PCM (s) | Inference RTF | ASR Agreement |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -223,7 +223,7 @@ Measured on Voicebox 1.2.3 with the official Qwen3 runtime v6 and `Qwen3-TTS-0.6
 | GPU + NPU | Long | 23.68 ± 0.00 | 16.85 ± 0.62 | 16.74 ± 0.62 | 1.48 ± 0.01 | 0.707 ± 0.026 | 100.00% |
 
 - **Backend and NPU speedup**: Talker runs on 4 CPU threads (`int8mm` kernel), the codec runs on Vulkan (`Vulkan0`), and GPU + NPU offloads DAC layers to Hexagon v75 (`HTP0`). Enabling NPU lowers short-sentence RTF from `1.105` to `0.991` (faster than real time) and long-passage RTF by **9.5%** (`0.781 → 0.707`).
-- **v6 runtime improvement**: Compared with Voicebox 1.2.2 / Qwen3 runtime v5 on the same device and inputs, v6 cuts inference RTF by **11.2%** (GPU short), **9.6%** (GPU long), **14.9%** (GPU + NPU short), and **15.5%** (GPU + NPU long), with 10/10 bit-exact sample parity against v5 across all four configurations.
+- **v6 runtime improvement**: Compared with VoiceBag 1.2.2 / Qwen3 runtime v5 on the same device and inputs, v6 cuts inference RTF by **11.2%** (GPU short), **9.6%** (GPU long), **14.9%** (GPU + NPU short), and **15.5%** (GPU + NPU long), with 10/10 bit-exact sample parity against v5 across all four configurations.
 - **Cold start and direct synthesis**: In single-run short-sentence checks, fresh-process first cloning (reusing disk cache) takes `10.89 s` (`1.148 s` load, `4.946 s` first PCM, RTF `1.889`) on GPU and `7.87 s` (`1.067 s` load, `3.559 s` first PCM, RTF `1.498`) on GPU + NPU. Warm reference-free synthesis starts streaming in `0.320 s` / `0.307 s` with total time `4.61 s` / `3.76 s` and RTF `0.799` / `0.651` (GPU / GPU + NPU).
 - **Additional checks**: Across all 44 generated clips (40 warm + 4 single-run checks), SenseVoice ASR edit distance was `0` (`100.00%` agreement), peak amplitude stayed at `0.5474` with `0` clipped samples, and skin temperature remained `31.8–43.7 °C` with Android thermal status `0`.
 
@@ -232,7 +232,7 @@ Measured on Voicebox 1.2.3 with the official Qwen3 runtime v6 and `Qwen3-TTS-0.6
 <details>
 <summary><strong>VoxCPM 1.5 detailed benchmarks</strong></summary>
 
-Measured on Voicebox 1.2.4 (integration build) with VoxCPM 1.5 runtime v7 and `Q8_0` weights (`4` CPU threads, CFG `2.0`, `10` sampling steps, `seed 12345`), performing foreground whole-utterance voice cloning with the same 4.325 s Chinese reference clip and transcript, outputting 44.1 kHz mono 16-bit PCM WAV.
+Measured on VoiceBag 1.2.4 (integration build) with VoxCPM 1.5 runtime v7 and `Q8_0` weights (`4` CPU threads, CFG `2.0`, `10` sampling steps, `seed 12345`), performing foreground whole-utterance voice cloning with the same 4.325 s Chinese reference clip and transcript, outputting 44.1 kHz mono 16-bit PCM WAV.
 
 | Execution Path | Passage | Audio Length (s) | End-to-End Time (s) | Core Inference (s) | First PCM (s) | Inference RTF | ASR Agreement |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -251,7 +251,7 @@ Measured on Voicebox 1.2.4 (integration build) with VoxCPM 1.5 runtime v7 and `Q
 <details>
 <summary><strong>CosyVoice3-0.5B detailed benchmarks</strong></summary>
 
-Measured on Voicebox 1.2.6 (versionCode 18) with CosyVoice3 runtime v7 and published `0.5B Q4` weights (`seed 1986`, Top-K `25`, Top-P `0.8`, speed `1.0`), performing foreground whole-utterance voice cloning with the same 4.325 s Chinese reference clip and transcript, outputting 24 kHz mono float32 WAV.
+Measured on VoiceBag 1.2.6 (versionCode 18) with CosyVoice3 runtime v7 and published `0.5B Q4` weights (`seed 1986`, Top-K `25`, Top-P `0.8`, speed `1.0`), performing foreground whole-utterance voice cloning with the same 4.325 s Chinese reference clip and transcript, outputting 24 kHz mono float32 WAV.
 
 | Execution Path | Passage | Audio Length (s) | End-to-End Time (s) | Core Inference (s) | First PCM (s) | Inference RTF | ASR Agreement |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -269,7 +269,7 @@ Measured on Voicebox 1.2.6 (versionCode 18) with CosyVoice3 runtime v7 and publi
 <details>
 <summary><strong>OmniVoice detailed benchmarks</strong></summary>
 
-Measured on Voicebox 1.2.6 (`faa7c0f`) with OmniVoice runtime v6, official `FP16` weights and clone encoders v1, and shared QNN/ORT v1 (`32` steps, speed `1.0×`, guidance `2.0`, position temperature `5.0`, `seed 42`, post-processing on, auto duration), performing Chinese zero-shot voice cloning via the local API with the same 4.325 s reference clip and transcript, outputting 24 kHz mono 16-bit PCM WAV.
+Measured on VoiceBag 1.2.6 (`faa7c0f`) with OmniVoice runtime v6, official `FP16` weights and clone encoders v1, and shared QNN/ORT v1 (`32` steps, speed `1.0×`, guidance `2.0`, position temperature `5.0`, `seed 42`, post-processing on, auto duration), performing Chinese zero-shot voice cloning via the local API with the same 4.325 s reference clip and transcript, outputting 24 kHz mono 16-bit PCM WAV.
 
 | Execution Path | Passage | Audio Length (s) | Request Time (s) | Inference Time (s) | Inference RTF | ASR Agreement |
 |---|---|---:|---:|---:|---:|---:|
