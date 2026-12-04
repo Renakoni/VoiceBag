@@ -5,12 +5,12 @@ Fun-CosyVoice3-0.5B is a fast multilingual model that runs faster than real time
 | Where and what | Size | Purpose |
 |---|---:|---|
 | Models · Inference bridge | ~13.3 MB | Required |
-| Models · Cloning encoders | ~998 MB | Required for extracting features from cloned reference recordings |
+| Models · Cloning encoders | ~998 MB | Required for both the official voice and cloned voices |
 | Voices · Fun-CosyVoice3-0.5B Q4 | Official Q4 weights | Required; bundles an official reference voice so you can test right away |
 
 ## Voice modes and reference input
 
-- **Official voice**: After downloading **Fun-CosyVoice3-0.5B Q4**, tap it to generate immediately using the bundled official reference. This entry does not accept custom reference edits.
+- **Official voice**: Once all required parts are installed, tap **Fun-CosyVoice3-0.5B Q4** to generate with the bundled reference. This entry does not accept custom reference edits.
 - **Zero-shot cloning**: Tap **Clone voice**, choose Fun-CosyVoice3-0.5B Q4 as the base, and supply both reference audio and its matching transcript. The first run with a new recording extracts and caches speaker features; later runs reuse the cache.
 - **Synthesis instruction**: Open **Advanced settings** on the Create tab and write a short style instruction, such as "read slowly in a cheerful tone".
 

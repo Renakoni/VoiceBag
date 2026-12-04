@@ -8,7 +8,7 @@ Generates the primary speech sequence, directly affecting pacing, phrasing, and 
 Default `On`.
 
 - **On**: Samples randomly using Temperature, Top-K, and Top-P below for natural inflection.
-- **Off**: Switches to deterministic greedy decoding and collapses those three sliders. Output becomes repeatable and less likely to drift, though slightly flatter; **Repetition penalty** still applies.
+- **Off**: The main model uses greedy decoding and hides those three sliders. **Repetition penalty** still applies. The acoustic code predictor can still vary the audio if its own sampling switch is on.
 
 ### Temperature
 Default `0.90`, range 0.01 to 2.00.
