@@ -65,7 +65,7 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 
 ## Features
 
-- **On-demand model packs**: The app shell and inference backends stay separate. Download or uninstall individual model runtimes and packs inside the app, and manage disk usage under **Settings → Storage management** to keep the APK small.
+- **On-demand model packs**: The app shell and inference backends stay separate to keep the APK small. Download or uninstall individual model runtimes and packs inside the app, and manage disk usage under **Settings → Storage management**.
 - **Offline hardware acceleration**: Inference runs entirely on device once assets are ready, with no cloud calls or desktop GPU. Supports WebGPU, Vulkan, OpenCL, and QNN GPU acceleration, plus Qualcomm QNN and Hexagon HTP hybrid acceleration on compatible Snapdragon phones.
 - **Official voices, cloning, and local weights**: Use built-in official voices, import community voices in one tap, or clone a speaker across languages from a short recording. Supported models add emotion, dialect, reading-instruction, and streaming controls, plus on-device conversion for local `.ckpt`, `.pth`, and `.safetensors` weights.
 - **Native QQ voice messages**: Send generated audio as native, tap-to-play QQ voice messages rather than plain audio attachments. [Watch QQ demo](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
@@ -91,7 +91,7 @@ CosyVoice3-0.5B, OmniVoice, in-app guides, storage management, and in-app CNB mi
 The walkthrough below uses **Qwen3-TTS-0.6B** as an example. It runs on Android 11+, supports 10 languages, and generates speech directly without a reference recording.
 
 1. Install and open **VoiceBag**, go to **Models**, expand **Qwen3-TTS-0.6B**, and install the inference bridge and **Audio codec**.
-2. Go to **Voices**, find **Qwen3-TTS-0.6B** under **Official**, download it, and tap it to select it.
+2. Go to **Voices**, find **Qwen3-TTS-0.6B** under **Official**, download it, and tap to select.
 3. Go to **Create**, select the output language if needed, enter text or tap **Sample**, choose **Full audio** or **Stream**, and tap **Generate speech**.
 4. Once the clip appears under **Latest audio**, tap Play to listen, then save, share, or send it to QQ.
 
@@ -99,13 +99,13 @@ Per-model setup steps, reference rules, and synthesis parameters are available i
 
 ### Other ways to get started
 
-- **Clone a voice from audio**: Install the target model's components in **Models**, tap **Clone voice** in **Voices**, pick the model, name it, and add 3 to 10 seconds of clean speech with a transcript to use it in **Create**. See each model's **Model guide** for its reference rules.
+- **Clone a voice from audio**: Install the target model's components in **Models**, tap **Clone voice** in **Voices**, pick the model, name the voice, add 3 to 10 seconds of clean speech with a transcript, and save to use it in **Create**. See each model's **Model guide** for its reference rules.
 - **Import local weights**: Supported for **GPT-SoVITS** and **Qwen3-TTS-0.6B**. Tap **Import voice** in **Voices**, pick the model family, and select `.ckpt` / `.pth` or `config.json` / `.safetensors` files as prompted for on-device conversion.
 - **Browse community voices**: Install the GPT-SoVITS inference bridge and **V 2/4/5 shared resources** in **Models**, then tap the store icon in the top-right corner of **Voices** to open **Community voices** and import in one tap.
 
 ### Downloads in mainland China
 
-Users in mainland China can download the APK directly from [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases). In-app models and voice assets use domestic mirrors automatically.
+Users in mainland China can download the APK directly from [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases). In-app models and voice assets use mainland China mirrors automatically.
 
 <details>
 <summary><strong>One-time setup for QQ voice messages</strong></summary>

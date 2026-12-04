@@ -97,7 +97,7 @@ CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管�
 
 各モデルの導入手順、参照音声の入力ルール、合成パラメーターの説明はアプリ内から確認できます。**Models** の各カードにある本アイコンから **Model guide** を、**Create → Advanced settings** のヘルプアイコンから **Parameter guide** を開けます。
 
-### そのほかの始め方
+### そのほかの使い方
 
 - **参照音声から声をクローンする**：**Models** で対象モデルのコンポーネントを入れ、**Voices** の **Clone voice** からモデルと名前を指定し、3〜10 秒のクリアな録音と書き起こしを追加して保存すると **Create** で使えます。入力ルールは各 **Model guide** を確認してください。
 - **ローカルの重みをインポートする**：**GPT-SoVITS** と **Qwen3-TTS-0.6B** に対応しています。**Voices** の **Import voice** でモデル種別を選び、案内に従って `.ckpt` / `.pth` または `config.json` / `.safetensors` を指定すると端末内で変換されます。
@@ -105,7 +105,7 @@ CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管�
 
 ### 中国本土からのダウンロード
 
-中国本土からは [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) から APK を直接取得できます。アプリ内のモデルやボイスデータも国内ミラー経由でそのままダウンロードできます。
+中国本土からは [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) から APK を直接取得でき、アプリ内のモデルやボイスデータも中国本土向けミラー経由でダウンロードされます。
 
 <details>
 <summary><strong>QQ にボイスメッセージを送るための初回設定</strong></summary>
