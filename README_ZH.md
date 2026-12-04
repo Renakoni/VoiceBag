@@ -5,7 +5,7 @@
 <h1 align="center">VoiceBag</h1>
 
 <p align="center">
-  <strong>Android 本地多模型语音工作站</strong> <sub>（原名 Voicebox）</sub><br>
+  <strong>Android 本地多模型语音工作站</strong> · <sub>原名 Voicebox</sub><br>
   无需云端与显卡，在手机上离线运行开源语音合成与音色克隆模型
 </p>
 
@@ -26,6 +26,7 @@
 
 <p align="center">
   <a href="https://github.com/Renakoni/VoiceBag/releases/latest"><strong>下载 APK</strong></a>
+  · <a href="https://cnb.cool/Renakoni/VoiceBag/-/releases">CNB 镜像</a>
   · <a href="#支持模型与计划">支持模型</a>
   · <a href="#快速上手">快速上手</a>
   · <a href="#性能与质量">性能与质量</a>
@@ -33,14 +34,22 @@
   · <a href="https://github.com/Renakoni/VoiceBag/issues">反馈问题</a>
 </p>
 
-VoiceBag（原名 **Voicebox**）将多个主流开源语音模型带到 Android 手机上，在一个本地应用中统一提供音色克隆、声音表现控制、流式播放与外部接口调用。只需约 5 秒参考录音和对应原文，就能在手机上克隆音色。
+VoiceBag 原名 **Voicebox**，把多个主流开源语音模型装进一个 Android 本地应用，离线完成音色克隆、声音表现控制、流式播放与本地接口调用。挑一段约 5 秒的参考录音配上原文，手机就能直接开嗓。
 
 > [!NOTE]
 > 本项目对高通骁龙平台做了专门优化，使用骁龙平台以获得更完整的优化体验；至于联发科天玑，我祝他一切顺利——单纯是因为作者没钱买天玑手机，没法做针对性优化。
 
+<p align="center">
+  <img src=".github/assets/screenshots/zh/create.webp" width="205" alt="声音创作页">
+  <img src=".github/assets/screenshots/zh/models.webp" width="205" alt="模型页">
+  <img src=".github/assets/screenshots/zh/voices.webp" width="205" alt="我的音色页">
+  <img src=".github/assets/screenshots/zh/community.webp" width="205" alt="社区音色页">
+</p>
+<p align="center"><sub>声音创作 · 模型 · 我的音色 · 社区音色</sub></p>
+
 https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
-<sub>▶ 改名前录制的演示（33 秒，有声音）。Roxy 的语音均由小米 14 上的 Voicebox 生成。</sub>
+<sub>▶ 改名前录制的 33 秒有声演示。视频里的 Roxy 语音均由小米 14 上的 Voicebox 本地生成。</sub>
 
 ## 支持模型与计划
 
@@ -59,32 +68,63 @@ VoiceBag 采用插件化后端架构，各模型的运行库与资源包均在�
 
 ## 核心特性
 
-- **多模型按需扩展**：应用本体与推理后端分离，各模型运行库和资源包可在软件内按需下载、校验或卸载，不让安装包过度膨胀。
-- **全离线与硬件加速**：模型就绪后全程本地运行，无需联网与云端显卡。面向支持 GPU 加速（WebGPU / Vulkan / OpenCL / QNN GPU）的移动设备设计，兼容的高通骁龙机型可进一步启用 NPU 混合加速（QNN / Hexagon HTP）。
-- **零样本克隆与声音控制**：GPT-SoVITS 支持 V2 Pro、V2 Pro Plus、V4 与 V5 Turbo，支持跨语种克隆与社区音色浏览；Ming-TTS 0.5B 内置 93 个官方音色，支持单音频克隆、语速音高音量调节、情感与方言控制、朗读指令及边生成边播放；Qwen3-TTS-0.6B 支持 10 种语言、零样本克隆与无参考直接朗读、流式播放及主/子模型采样参数控制；VoxCPM 1.5 支持中英双语 44.1 kHz 合成、零样本克隆与内置默认音色及流式播放；CosyVoice3-0.5B 支持 9 种语言、零样本克隆、朗读指令与流式播放；OmniVoice 支持 9 种语言、零样本克隆及音色属性、口音与方言指令。
-- **原生 QQ 语音条发送**：生成后可直接发送为 QQ 聊天中的原生可播放语音消息，支持一键对接目标会话。[查看 QQ 发送演示](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
-- **本地 HTTP 服务**：内置轻量 `127.0.0.1` HTTP 接口，方便「阅读」等听书软件、Tasker 或其他客户端调度合成，PC 端也可通过 ADB 端口转发调用。
-- **应用内更新校验**：支持检查 GitHub 最新版本，下载后自动核对文件大小、SHA-256 与包名版本。
+- **多模型按需扩展**：应用本体与推理后端分离，各模型运行库和资源包在软件内按需下载、校验或卸载，省得把安装包撑成砖头。
+- **全离线与硬件加速**：模型就绪后全程本地推理，不走云端，也不用桌面显卡。支持 WebGPU、Vulkan、OpenCL 与 QNN GPU 加速，兼容的高通骁龙机型可再启用 Qualcomm QNN 或 Hexagon HTP 异构加速。
+- **官方音色、克隆与微调权重通吃**：既能直接选用官方音色或一键导入社区角色，也能拿一段参考录音做零样本与跨语种克隆，按模型支持情感、方言、朗读指令和流式播放，并可在手机上直接导入转换 `.ckpt`、`.pth` 与 `.safetensors` 权重。
+- **存储管理与安全清理**：在 **设置 → 存储管理** 按类别查看模型、推理桥接包、共享资源和缓存占用，共享文件只统计一次。空间紧张时可单独清理可重建缓存、旧版离线包或生成音频，不影响已保存音色与导出副本。
+- **原生 QQ 语音条发送**：生成后可直接发送为 QQ 聊天中的原生可播放语音消息，不再只是冷冰冰的音频附件。[查看 QQ 发送演示](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
+- **本地 HTTP 服务**：内置轻量 `127.0.0.1` 接口，方便「阅读」等听书软件、Tasker 或其他客户端调度合成，电脑端也可经 ADB 端口转发调用。
+- **双源更新与校验**：应用内并发检查 GitHub 与 CNB 发布源，下载后自动核对文件大小、SHA-256、包名与版本号。
 
 ## 快速上手
 
-下载 [最新稳定版 APK](https://github.com/Renakoni/VoiceBag/releases/latest)，需 Android 11 及以上的 ARM64 设备。Qwen3-TTS-0.6B 需 Android 12+，且 GPU 支持 Vulkan 1.2 和 16 位存储缓冲区。VoxCPM 1.5 需 Android 12+。
-
-CosyVoice3-0.5B 和 OmniVoice 可在 [1.3.0 预发布版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) 中使用，均需 Android 12+。OmniVoice 还需要高通骁龙 QNN GPU。
+从 [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) 或 [CNB 镜像](https://cnb.cool/Renakoni/VoiceBag/-/releases) 下载 **VoiceBag 1.2.5**，需要 Android 11 及以上 ARM64 设备。CosyVoice3-0.5B、OmniVoice、存储管理、应用内模型指南与应用内 CNB 镜像源目前包含在 [1.3.0 预发布版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) 中。大陆网络环境可先看 [中国大陆下载说明](#中国大陆下载说明)。
 
 > [!WARNING]
-> 1.2.0 及以上版本不支持从 1.2.0 之前的旧版本覆盖安装。如仍在使用 1.2.0 之前的旧版，请先卸载再安装。使用 Voicebox 1.2.0–1.2.5 时，请在浏览器下载 VoiceBag APK 后覆盖安装，以保留本地模型和音色。
+> 1.2.0 及以上版本不支持从 1.2.0 之前的旧版本覆盖安装。如仍在使用 1.2.0 之前的旧版，请先卸载再安装。从 Voicebox 1.2.0–1.2.5 升级时，请在浏览器下载 VoiceBag APK 后覆盖安装，以保留本地模型和音色。
 
-1. **安装模型**：进入模型页，按需安装 **GPT-SoVITS**、**Ming-TTS 0.5B**、**Qwen3-TTS-0.6B**、**VoxCPM 1.5**、**CosyVoice3-0.5B** 或 **OmniVoice**。
-2. **准备音色**：进入音色页，选用官方音色、进入社区浏览并导入音色（需先安装 GPT-SoVITS 通用资源），或录制、导入参考音频并填写原文来克隆音色；使用 GPT-SoVITS 时可直接导入本地 `.ckpt` 与 `.pth` 权重，使用 Qwen3-TTS-0.6B 时可直接导入 `.safetensors` 与 `config.json` 权重。
-3. **生成与输出**：进入创作页，选好音色与参数，输入文字即可生成。完成后可试听、保存、分享或发送为 QQ 语音。
+### 第一次成功合成
+
+刚装好软件别急着把所有模型全勾一遍，挑一个开箱就能出声的 **Qwen3-TTS-0.6B** 跑通第一句最快。它兼容 Android 11 及以上系统，无需先录参考音频。
+
+1. 安装并打开 **VoiceBag**，切到底部 **模型** 页，展开 **Qwen3-TTS-0.6B**，安装推理桥接与 **音频编解码器**。
+2. 切到底部 **音色** 页，在 **官方音色** 列表里下载 **Qwen3-TTS-0.6B**，完成后点一下设为当前音色。
+3. 切到底部 **创作** 页，按需选好输出语言，输入一段文字或直接点 **示例**，选 **整段** 或 **流式**，再点 **生成语音**。
+4. 音频出现在 **最近生成** 后直接点播放试听。满意的话可以保存、分享，或直接发成 QQ 语音条。
+
+跑通之后想换其他模型，请对照 [各模型要求与内置说明](#各模型要求与内置说明) 挑选。
+
+### 其他起步方式
+
+- **用参考音频克隆音色**：先在 **模型** 页安装目标模型的推理桥接与克隆所需组件，再按需在 **音色** 页下载对应官方权重。接着在 **音色** 页点 **克隆音色**，选定模型、填好音色名称，录制或导入一段 3 到 10 秒清晰人声并按表单提示填写对应原文。保存后回到 **创作** 页选中该音色即可生成。各模型对参考音频和原文的必填规则见下表。
+- **导入本地训练权重**：目前支持 **GPT-SoVITS** 与 **Qwen3-TTS-0.6B**。在 **音色** 页点 **导入音色**，先选模型家族，再按文件槽位选入权重：GPT-SoVITS 支持 V2 Pro、V2 ProPlus、V4、V5 Turbo 以及 V4 / V5 Turbo LoRA 的 `.ckpt` 与 `.pth`，Qwen3-TTS-0.6B 支持配套的 `config.json` 与 `.safetensors`。漏选配套文件时表单会直接指出，确认后在手机本地完成转换，转完即可在 **创作** 页使用。
+- **一键导入社区音色**：在 **模型** 页装好 GPT-SoVITS 推理桥接与 **V 2/4/5 通用资源** 后，点 **音色** 页右上角的商店图标进入 **社区音色**，可按作品、模型或语种筛选并一键下载导入。
+
+### 各模型要求与内置说明
+
+| 模型 | 系统与硬件 | 直接发声 | 克隆输入要求 | 本地权重导入 | 流式播放 |
+|---|---|---|---|---|---|
+| GPT-SoVITS | Android 11+ ARM64 | 否，需克隆或社区音色 | 参考音频与原文必填，参考语种须与录音一致 | `.ckpt` + `.pth`、V4 / V5 Turbo LoRA | 否 |
+| Ming-TTS 0.5B | Android 11+ ARM64 | 是，内置 93 个官方音色 | 需装 **克隆推理资源**；提供音频与原文，或留空改用朗读指令 | 否 | 是 |
+| Qwen3-TTS-0.6B | Android 11+ ARM64，Vulkan 加速建议 12+，支持 CPU 回退 | 是，无参考直接朗读 | 音频与原文皆选填；填写原文时须配对应音频 | `config.json` + `.safetensors` | 是 |
+| VoxCPM 1.5 | Android 12+ ARM64 | 是，内置默认音色 | 音频与原文成对填写；两项留空则用默认音色 | 否 | 是 |
+| CosyVoice3-0.5B | Android 12+ ARM64，1.3.0 预发布 | 是，内置官方音色 | 需装 **克隆编码器**；提供音频与原文 | 否 | 是 |
+| OmniVoice | Android 12+ ARM64 + 骁龙 QNN GPU，须开启 GPU 加速，1.3.0 预发布 | 否，需克隆，可配合音色设计 | 需装 **OmniVoice 音色克隆编码器**；提供音频与原文 | 否 | 否 |
+
+各模型的详细上手步骤、首次缓存耗时与每个采样参数的作用都已内置在应用里：在 **模型** 页点卡片上的书本图标可打开 **模型说明**，在 **创作 → 高级设置** 点问号图标可查看 **参数说明**。
+
+### 中国大陆下载说明
+
+- **获取 APK**：可直接使用 [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases) 下载安装包，免得第一步就和 GitHub 拼网速。
+- **应用内下载**：推理桥接、官方模型权重、共享资源、加速包、社区共享资源与角色缩略图均已同步至 CNB 镜像。下载时应用会自动并发测速并选择当前可达线路，传输中断时会自动切换备用源重试，无需手动折腾节点。
+- **社区与备用方案**：社区角色主体归档托管在 ModelScope，国内可直连。如个别文件遇网络波动，直接重试即可，也可从 CNB Releases 下载离线桥接包后在 **模型** 页本地导入。
 
 <details>
 <summary><strong>发 QQ 语音条前的一次性设置</strong></summary>
 
 1. 在系统「开发者选项」里打开「无线调试」。
-2. 在 VoiceBag 的「发送 QQ 语音」页点「连接」，按提示输入系统给出的六位配对码。配对一次即可。
-3. 之后点「选择联系人并发送」，在 QQ 里打开目标会话，VoiceBag 会自动完成录制占位、替换和发送。过程中请不要操作 QQ。
+2. 在 VoiceBag 的 **发送 QQ 语音** 页点 **连接**，按提示输入系统给出的六位配对码并点 **配对并连接**。配对一次即可。
+3. 之后点 **选择联系人并发送**，在 QQ 里打开目标会话，VoiceBag 会自动完成录制占位、替换和发送。过程中请不要操作 QQ。
 
 单条语音需短于 60 秒。
 
