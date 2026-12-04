@@ -47,6 +47,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -97,6 +98,10 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
         vm.choosingVoice -> StudioPage(StudioDetail.PICKER)
         else -> StudioPage(vm.tab)
     }
+    val modelsVisible = page.destination == StudioTab.MODELS
+    LaunchedEffect(vm, modelsVisible) {
+        if (!modelsVisible) vm.modelNotices.leaveCatalog()
+    }
     val notice = vm.notice?.resolve(resources)
     LaunchedEffect(vm.notice, notice) { notice?.let { snackbar.showSnackbar(it); vm.clearNotice() } }
     BackHandler(page.destination != StudioTab.CREATE) {
@@ -123,14 +128,20 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
                     NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
                         StudioTab.entries.forEach { tab ->
+                            val modelNotice = tab == StudioTab.MODELS && vm.modelNotices.showTabDot
                             NavigationBarItem(selected = vm.tab == tab,
                                 onClick = { focus.clearFocus(); vm.tab = tab },
+                                modifier = if (modelNotice) Modifier.semantics {
+                                    stateDescription = resources.getString(R.string.models_unread_notice)
+                                } else Modifier,
                                 icon = {
                                     val size = Modifier.size(22.dp)
                                     when (tab) {
                                         StudioTab.CREATE -> Icon(Icons.Outlined.Edit, null, size)
                                         StudioTab.VOICES -> Icon(Icons.Outlined.Face, null, size)
-                                        StudioTab.MODELS -> Icon(painterResource(R.drawable.ic_models), null, size)
+                                        StudioTab.MODELS -> BadgedBox(badge = {
+                                            if (modelNotice) Badge(containerColor = MaterialTheme.colorScheme.tertiary)
+                                        }) { Icon(painterResource(R.drawable.ic_models), null, size) }
                                         StudioTab.SETTINGS -> Icon(Icons.Outlined.Settings, null, size)
                                     }
                                 }, label = { Text(resources.getString(tab.label)) },
@@ -170,7 +181,7 @@ fun StudioScreen(vm: StudioViewModel, pickReference: () -> Unit, pickRuntimePack
                         showingStorage = false
                         vm.tab = StudioTab.VOICES
                     })
-                    StudioTab.MODELS -> ModelsPage(vm, Modifier.fillMaxWidth())
+                    StudioTab.MODELS -> ModelsPage(vm, modelsVisible, Modifier.fillMaxWidth())
                     StudioDetail.ABOUT -> AboutPage(closeAbout, appUpdate::open, openLink, Modifier.fillMaxWidth())
                 }
             }

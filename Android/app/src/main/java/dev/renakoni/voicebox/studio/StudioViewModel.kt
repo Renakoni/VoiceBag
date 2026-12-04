@@ -82,6 +82,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import org.json.JSONObject
 
 data class VoiceDraft(val id: String = UUID.randomUUID().toString(), val name: String = "",
     val modelRef: ModelRef? = null, val audioPath: String = "", val audioName: String = "",
@@ -113,6 +114,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val modelsRepository = app.backends
     private val settings = AppSettingsRepository(app)
     val backendPackages = app.bridgePackages.packages.sortedBy { it.spec.displayName.currentModelName() }
+    internal val modelNotices = ModelNotices(app, backendPackages.filter { it.installable }.map { it.spec.id }.toSet())
+    private val gptVocoderVersion by lazy {
+        app.assets.open("gpt-resources/official-runtime/resources.lock.json").bufferedReader()
+            .use { JSONObject(it.readText()).getInt("vocoderVersion") }
+    }
     var bridgeOffers by mutableStateOf(backendPackages.associate { it.spec.id to it.spec }); private set
     internal var bridgeOffersReady by mutableStateOf(false); private set
     var bridgeStates by mutableStateOf<Map<String, BridgeInstallState>?>(null); private set
@@ -345,7 +351,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val capabilities: Map<String, BackendCapabilities>, val packs: Map<String, List<ResourcePack>>,
         val presets: Map<ModelRef, List<SynthesisVoicePreset>>, val referenceInputs: Map<ModelRef, ReferenceInput>,
         val mingVoiceWeights: ResourcePack?, val qwenVoiceWeights: ResourcePack?,
-        val officialVoiceWeights: Map<ModelRef, ResourcePack>)
+        val officialVoiceWeights: Map<ModelRef, ResourcePack>, val modelUpdates: Map<String, Set<String>>)
 
     internal fun checkBridgeOffers(): Job {
         val previous = bridgeOfferCheck
@@ -417,7 +423,15 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             loading = true
             try {
                 val data = withContext(Dispatchers.IO) {
-                    val states = backendPackages.associate { it.spec.id to it.installState }
+                    val updates = mutableMapOf<String, Set<String>>()
+                    val states = backendPackages.associate { archive ->
+                        val offer = archive.spec
+                        val state = archive.installState
+                        if (state.hasUpdate && archive.spec === offer) {
+                            updates[offer.id] = setOf("${offer.id}/bridge/${offer.revision}")
+                        }
+                        offer.id to state
+                    }
                     val providers = modelsRepository.providers.filter { states[it.id]?.usable == true }
                     val qwenWeights = app.qwenModelPackage.pack(QwenModelPackage.TALKER) { ensureActive() }
                     val catalog = providers.flatMap { it.officialVoices() }.map { voice ->
@@ -436,6 +450,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     if ("gptsovits" !in packs) {
                         backendPackages.firstOrNull { it.spec.id == "gptsovits" }?.let { archive ->
                             packs["gptsovits"] = gptResourceStatus(app, archive.spec.initialResourcePacks)
+                        }
+                    }
+                    if (backendPackages.any { it.spec.id == "gptsovits" && it.installable }) {
+                        packs["gptsovits"]?.gptVocoderUpdate()?.let { pack ->
+                            updates["gptsovits"] = updates["gptsovits"].orEmpty() +
+                                "gptsovits/${pack.id}/$gptVocoderVersion/${pack.downloadBytes}"
                         }
                     }
                     packs[QwenModelPackage.BACKEND] = listOf(codec)
@@ -466,7 +486,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val presets = discovered.associate { it.ref to modelsRepository.provider(it).voicePresets(it) }
                     ResourcesSnapshot(discovered, voices, ready, catalog, auxiliary, states,
                         providers.associate { it.id to it.capabilities }, packs + (MingModelPackage.BACKEND to ming.modelPacks()),
-                        presets, inputs, mingWeights, qwenWeights, voiceWeights)
+                        presets, inputs, mingWeights, qwenWeights, voiceWeights, updates)
                 }
                 models = data.models
                 referenceInputs = data.referenceInputs
@@ -477,6 +497,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 auxiliaryLimits = data.auxiliary
                 bridgeStates = data.bridgeStates
                 resourcePacks = data.packs
+                modelNotices.replaceAvailableUpdates(data.modelUpdates)
                 mingVoiceWeights = data.mingVoiceWeights
                 qwenVoiceWeights = data.qwenVoiceWeights
                 officialVoiceWeights = data.officialVoiceWeights
