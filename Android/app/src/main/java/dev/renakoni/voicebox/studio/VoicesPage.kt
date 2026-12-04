@@ -272,18 +272,19 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
     val ready = vm.resourcesReady(model.ref) || vm.modelPreview
     val voice = vm.voiceFor(model)
     val canClone = base != null && vm.acceptsReference(model.ref)
+    val opensClone = canClone && (voice == null || model.ref.backendId == "gptsovits")
     val status = vm.officialDownload.takeIf { it.voice == model.ref }
     val error = status?.error
     val downloading = status?.running == true
     val selected = voice != null && voice.id == vm.selectedId
     val name = model.displayName(resources)
     val enabled = !vm.modelPreview && vm.connected && !vm.loading && !vm.busy && !vm.fileBusy
-    VoiceTile(shape, selected, enabled = installed && enabled && (!ready || voice != null || canClone),
+    VoiceTile(shape, selected, enabled = installed && enabled && (!ready || opensClone || voice != null),
         onClick = {
             when {
                 !ready -> vm.tab = StudioTab.MODELS
+                opensClone -> vm.beginVoice(baseRef = model.ref)
                 voice != null -> vm.chooseVoice(voice)
-                canClone -> vm.beginVoice(baseRef = model.ref)
             }
         },
         onLongClick = if (ready && voice != null && canClone) ({ vm.editOfficial(model) }) else null,
@@ -304,7 +305,6 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
             !installed -> resources.getString(R.string.not_downloaded)
             !ready && qwen -> resources.getString(R.string.install_missing_model_parts, resources.getString(R.string.qwen_audio_codec))
             !ready -> resources.getString(R.string.shared_resources_missing)
-            voice == null && canClone -> resources.getString(R.string.clone_with_reference)
             else -> null
         }
         detail?.let { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),

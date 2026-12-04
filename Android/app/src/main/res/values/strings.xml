@@ -511,7 +511,6 @@
     <string name="reference_transcript_optional">Reference transcript (optional)</string>
     <string name="vox_default_voice_hint">Leave both fields empty to use the default VoxCPM voice.</string>
     <string name="direct_reading_no_reference">Leave the audio and transcript empty to read without a reference.</string>
-    <string name="clone_with_reference">Add a reference to clone a voice</string>
     <string name="use_audio_filename">Use filename</string>
     <string name="reference_audio_optional">Reference audio (optional)</string>
     <string name="reference_audio_required">Reference audio (required)</string>

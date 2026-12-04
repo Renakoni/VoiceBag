@@ -500,7 +500,6 @@
     <string name="reference_transcript_optional">参考音频原文（选填）</string>
     <string name="vox_default_voice_hint">两项都留空时，使用 VoxCPM 默认音色。</string>
     <string name="direct_reading_no_reference">参考音频和原文都留空时，直接朗读。</string>
-    <string name="clone_with_reference">添加参考后克隆音色</string>
     <string name="use_audio_filename">识别文件名</string>
     <string name="reference_audio_optional">参考音频（选填）</string>
     <string name="reference_audio_required">参考音频（必填）</string>
