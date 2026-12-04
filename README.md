@@ -78,7 +78,7 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 
 ## Getting Started
 
-Download **VoiceBag 1.2.5** from [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) or the [CNB mirror](https://cnb.cool/Renakoni/VoiceBag/-/releases) for ARM64 devices running Android 11 or later. CosyVoice3-0.5B, OmniVoice, storage management, in-app guides, and in-app CNB mirrors are currently available in the [1.3.0 pre-release](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0). For mainland China network tips, see [Downloads in mainland China](#downloads-in-mainland-china).
+Download **VoiceBag 1.2.5** from [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) or the [CNB mirror](https://cnb.cool/Renakoni/VoiceBag/-/releases) for ARM64 devices running Android 11 or later. VoxCPM 1.5, CosyVoice3-0.5B, and OmniVoice require Android 12+, and OmniVoice also requires Snapdragon QNN GPU. CosyVoice3-0.5B, OmniVoice, storage management, in-app guides, and in-app CNB mirrors are currently available in the [1.3.0 pre-release](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0). For mainland China network tips, see [Downloads in mainland China](#downloads-in-mainland-china).
 
 > [!WARNING]
 > Versions 1.2.0 and later cannot be installed over releases prior to 1.2.0. If you are upgrading from an older pre-1.2.0 build, uninstall it first. When upgrading from 1.2.0–1.2.5, download the latest APK in a browser and install it over the existing app to keep your local models and voices.
@@ -92,26 +92,13 @@ The walkthrough below uses **Qwen3-TTS-0.6B** as an example. It runs on Android 
 3. Go to **Create**, select the output language if needed, enter text or tap **Sample**, choose **Full audio** or **Stream**, and tap **Generate speech**.
 4. Once the clip appears under **Latest audio**, tap Play to listen, then save, share, or send it to QQ.
 
-For other models, see [Model requirements and in-app guides](#model-requirements-and-in-app-guides).
+Per-model setup steps, reference rules, and synthesis parameters are available inside the app: tap the book icon on a card in **Models** for the **Model guide**, and tap the help icon in **Create → Advanced settings** for the **Parameter guide**.
 
 ### Other ways to get started
 
-- **Clone a voice from audio**: In **Models**, install the target model's inference bridge and any cloning resource pack it needs, then download its official weights under **Voices** if required by that model. Tap **Clone voice** in **Voices**, choose the model, name the voice, record or import 3 to 10 seconds of clean speech, and add the matching transcript as prompted. Save it, then select it in **Create**. See the table below for per-model reference rules.
+- **Clone a voice from audio**: In **Models**, install the target model's inference bridge and any cloning resource pack it needs, then download its official weights under **Voices** if required by that model. Tap **Clone voice** in **Voices**, choose the model, name the voice, record or import 3 to 10 seconds of clean speech, and add the matching transcript as prompted. Save it, then select it in **Create**. Check each model's **Model guide** for its reference audio and transcript rules.
 - **Import local weights**: Supported for **GPT-SoVITS** and **Qwen3-TTS-0.6B**. In **Voices**, tap **Import voice**, pick the model family first, and fill the file slots: GPT-SoVITS accepts `.ckpt` and `.pth` files for V2 Pro, V2 ProPlus, V4, V5 Turbo, and V4 / V5 Turbo LoRA; Qwen3-TTS-0.6B accepts matching `config.json` and `.safetensors` files. Missing companion files are flagged right in the form. Conversion runs locally on your phone, and the voice shows up ready to use in **Create**.
 - **Browse community voices**: Install the GPT-SoVITS inference bridge and **V 2/4/5 shared resources** in **Models**, then tap the store icon in the top-right corner of **Voices** to open **Community voices**, filter by game, model, or language, and download in one tap.
-
-### Model requirements and in-app guides
-
-| Model | OS and hardware | Ready-to-use voice | Cloning inputs | Local weight import | Streaming |
-|---|---|---|---|---|---|
-| GPT-SoVITS | Android 11+ ARM64 | No, requires cloning or a community voice | Reference audio and transcript required; reference language must match the audio | `.ckpt` + `.pth`, V4 / V5 Turbo LoRA | No |
-| Ming-TTS 0.5B | Android 11+ ARM64 | Yes, 93 built-in official voices | Requires **Voice cloning resources**; provide audio and transcript, or leave blank and use reading instructions | No | Yes |
-| Qwen3-TTS-0.6B | Android 11+ ARM64; Vulkan acceleration typically needs 12+, CPU fallback supported | Yes, direct no-reference reading | Both optional; entering a transcript requires matching audio | `config.json` + `.safetensors` | Yes |
-| VoxCPM 1.5 | Android 12+ ARM64 | Yes, built-in default voice | Paired audio and transcript; leaving both empty uses the default voice | No | Yes |
-| CosyVoice3-0.5B | Android 12+ ARM64, 1.3.0 pre-release | Yes, built-in official voice | Requires **Cloning encoders**; provide audio and transcript | No | Yes |
-| OmniVoice | Android 12+ ARM64 + Snapdragon QNN GPU with GPU acceleration enabled, 1.3.0 pre-release | No, requires cloning; pairs with Voice design | Requires **OmniVoice voice cloning encoders**; provide audio and transcript | No | No |
-
-Per-model setup notes, first-run cache timings, and every exposed synthesis control are documented right inside the app: tap the book icon on a model card in **Models** for the **Model guide**, and tap the help icon in **Create → Advanced settings** for the **Parameter guide**.
 
 ### Downloads in mainland China
 

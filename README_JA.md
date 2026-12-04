@@ -78,7 +78,7 @@ VoiceBag はプラグイン式の推論バックエンド設計を採用して�
 
 ## 使い方
 
-[GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) または [CNB ミラー](https://cnb.cool/Renakoni/VoiceBag/-/releases) から **VoiceBag 1.2.5** をダウンロードします。Android 11 以降の ARM64 端末が必要です。CosyVoice3-0.5B・OmniVoice・ストレージ管理・アプリ内ガイド・アプリ内 CNB ミラーは現在 [1.3.0 プレリリース](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) に含まれています。中国本土からの取得については [中国本土からのダウンロード](#中国本土からのダウンロード) を参照してください。なお、現在のアプリ画面は英語と中国語表示に対応しているため、以下の画面名・ボタン名は英語 UI 基準で記載しています。
+[GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) または [CNB ミラー](https://cnb.cool/Renakoni/VoiceBag/-/releases) から **VoiceBag 1.2.5** をダウンロードします。Android 11 以降の ARM64 端末が必要です。VoxCPM 1.5・CosyVoice3-0.5B・OmniVoice には Android 12 以降が必要で、OmniVoice には Snapdragon QNN GPU も必要です。CosyVoice3-0.5B・OmniVoice・ストレージ管理・アプリ内ガイド・アプリ内 CNB ミラーは現在 [1.3.0 プレリリース](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) に含まれています。中国本土からの取得については [中国本土からのダウンロード](#中国本土からのダウンロード) を参照してください。なお、現在のアプリ画面は英語と中国語表示に対応しているため、以下の画面名・ボタン名は英語 UI 基準で記載しています。
 
 > [!WARNING]
 > 1.2.0 以降のバージョンは、1.2.0 より前の旧バージョンへの上書きインストールができません。旧バージョンをお使いの場合は、一度アンインストールしてから導入してください。1.2.0–1.2.5 から更新する場合は、ブラウザーで最新の APK をダウンロードして上書きインストールすると、ローカルのモデルとボイスを保持できます。
@@ -92,26 +92,13 @@ VoiceBag はプラグイン式の推論バックエンド設計を採用して�
 3. 下部タブの **Create** を開き、必要に応じて出力言語を選びます。テキストを入力するか **Sample** をタップし、**Full audio** または **Stream** を選んで **Generate speech** を押します。
 4. **Latest audio** に音声が表示されたら再生して確認できます。保存・共有・QQ への送信もそのまま行えます。
 
-ほかのモデルを使う場合は、[モデル別の要件とアプリ内ガイド](#モデル別の要件とアプリ内ガイド) を参照してください。
+各モデルの導入手順、参照音声の入力ルール、合成パラメーターの説明はアプリ内から確認できます。**Models** の各カードにある本アイコンから **Model guide** を、**Create → Advanced settings** のヘルプアイコンから **Parameter guide** を開けます。
 
 ### そのほかの始め方
 
-- **参照音声から声をクローンする**：**Models** で対象モデルの推論ブリッジと必要なクローン用リソースを入れ、必要なモデルでは **Voices** で公式重みもダウンロードします。次に **Voices** の **Clone voice** をタップしてモデルを選び、ボイス名を入力したうえで、3〜10 秒のクリアな録音と対応する書き起こしをフォームの案内に従って入力します。保存後、**Create** でそのボイスを選べば合成できます。モデル別の必須・任意ルールは下の表を参照してください。
+- **参照音声から声をクローンする**：**Models** で対象モデルの推論ブリッジと必要なクローン用リソースを入れ、必要なモデルでは **Voices** で公式重みもダウンロードします。次に **Voices** の **Clone voice** をタップしてモデルを選び、ボイス名を入力したうえで、3〜10 秒のクリアな録音と対応する書き起こしをフォームの案内に従って入力します。保存後、**Create** でそのボイスを選べば合成できます。モデルごとの必須・任意ルールは各カードの **Model guide** を確認してください。
 - **ローカルの重みをインポートする**：**GPT-SoVITS** と **Qwen3-TTS-0.6B** に対応しています。**Voices** で **Import voice** をタップしてモデル種別を先に選び、表示されるスロットへファイルを選択します。GPT-SoVITS は V2 Pro・V2 ProPlus・V4・V5 Turbo および V4 / V5 Turbo LoRA の `.ckpt` と `.pth`、Qwen3-TTS-0.6B は対になる `config.json` と `.safetensors` に対応します。必要な相方ファイルが欠けている場合はフォーム上でそのまま指摘され、選択後は端末内で変換されて **Create** からすぐ使えるようになります。
 - **コミュニティボイスを導入する**：**Models** で GPT-SoVITS の推論ブリッジと **V 2/4/5 shared resources** を入れたあと、**Voices** 右上のストアアイコンから **Community voices** を開くと、作品・モデル・言語で絞り込んでワンタップ導入できます。
-
-### モデル別の要件とアプリ内ガイド
-
-| モデル | OS・ハードウェア要件 | そのまま発声 | クローン時の入力要件 | ローカル重みインポート | ストリーミング |
-|---|---|---|---|---|---|
-| GPT-SoVITS | Android 11+ ARM64 | 不可。クローンまたはコミュニティボイスが必要 | 参照音声と書き起こしが必須。参照言語も録音と一致させる | `.ckpt` + `.pth`、V4 / V5 Turbo LoRA | 非対応 |
-| Ming-TTS 0.5B | Android 11+ ARM64 | 可。93 種類の公式ボイス内蔵 | **Voice cloning resources** が必要。音声と書き起こしを入れるか、空欄で読み上げ指示を使う | 非対応 | 対応 |
-| Qwen3-TTS-0.6B | Android 11+ ARM64。Vulkan 加速は概ね 12+ 推奨、CPU フォールバック対応 | 可。参照なしで直接読み上げ | 音声・書き起こしとも任意。ただし書き起こしを入れる場合は対応音声が必要 | `config.json` + `.safetensors` | 対応 |
-| VoxCPM 1.5 | Android 12+ ARM64 | 可。内蔵デフォルトボイスあり | 音声と書き起こしはセット入力。両方空欄ならデフォルトボイスを使用 | 非対応 | 対応 |
-| CosyVoice3-0.5B | Android 12+ ARM64、1.3.0 プレリリース | 可。公式ボイス内蔵 | **Cloning encoders** が必要。音声と書き起こしを入力 | 非対応 | 対応 |
-| OmniVoice | Android 12+ ARM64 + Snapdragon QNN GPU、GPU 加速必須、1.3.0 プレリリース | 不可。クローン必須、Voice design 併用可 | **OmniVoice voice cloning encoders** が必要。音声と書き起こしを入力 | 非対応 | 非対応 |
-
-各モデルの導入手順や初回キャッシュの目安時間、細かな合成パラメーターの効き方はアプリ内にも収めています。**Models** の各カードにある本アイコンから **Model guide** を、**Create → Advanced settings** のヘルプアイコンから **Parameter guide** をいつでも開けます。
 
 ### 中国本土からのダウンロード
 
