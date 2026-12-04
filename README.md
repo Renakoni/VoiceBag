@@ -47,10 +47,6 @@ VoiceBag integrates multiple open-source speech models into one offline Android 
 </p>
 <p align="center"><sub>Create speech · Models · My voices · Community voices</sub></p>
 
-https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
-
-<sub>▶ 33-second demo with sound and Chinese captions. Every Roxy line was generated on a Xiaomi 14 running VoiceBag.</sub>
-
 ## Models and Roadmap
 
 VoiceBag uses a modular backend architecture. Each model runtime and resource pack is downloaded and uninstalled independently inside the app, sharing the same voice library, audio export, QQ voice sending, and local HTTP API.
@@ -75,6 +71,12 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 - **Native QQ voice messages**: Send generated audio as native, tap-to-play QQ voice messages rather than plain audio attachments. [Watch QQ demo](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **Local HTTP API**: Lightweight `127.0.0.1` server for audiobook readers, Tasker, or other clients, with desktop access via ADB port forwarding.
 - **Dual-source verified updates**: Checks GitHub and CNB release feeds concurrently inside the app, verifying file size, SHA-256, package name, and version before install.
+
+## Demo
+
+https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
+
+<sub>▶ 33-second demo with sound and Chinese captions. Every Roxy line was generated on a Xiaomi 14 running VoiceBag.</sub>
 
 ## Getting Started
 

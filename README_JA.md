@@ -47,10 +47,6 @@ VoiceBag は、複数のオープンソース音声合成・声質クローン�
 </p>
 <p align="center"><sub>Create speech · Models · My voices · Community voices</sub></p>
 
-https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
-
-<sub>▶ 33 秒のデモ動画。音声あり・中国語字幕付きで、ロキシーのセリフはすべて Xiaomi 14 上の VoiceBag で生成しています。</sub>
-
 ## 対応モデルとロードマップ
 
 VoiceBag はプラグイン式の推論バックエンド設計を採用しています。各モデルのランタイムやリソースはアプリ内から必要に応じて個別に導入・削除でき、音声ライブラリ、出力機能、QQ ボイス送信、ローカル HTTP API はすべて共通で利用できます。
@@ -75,6 +71,12 @@ VoiceBag はプラグイン式の推論バックエンド設計を採用して�
 - **QQ ネイティブボイスメッセージ送信**：生成した音声を添付ファイルではなく、タップしてそのまま再生できる QQ の正規ボイスメッセージとして送信できます。[QQ 送信デモを見る](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **ローカル HTTP API**：軽量な `127.0.0.1` サーバーを内蔵。朗読アプリや Tasker から呼び出せるほか、ADB ポート転送を使えば PC からも利用できます。
 - **2 系統ソースでのアップデート検証**：アプリ内から GitHub と CNB のリリースを並列確認し、ダウンロード後にファイルサイズ・SHA-256・パッケージ名・バージョンを自動検証します。
+
+## デモ
+
+https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
+
+<sub>▶ 33 秒のデモ動画。音声あり・中国語字幕付きで、ロキシーのセリフはすべて Xiaomi 14 上の VoiceBag で生成しています。</sub>
 
 ## 使い方
 

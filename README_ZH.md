@@ -47,10 +47,6 @@ VoiceBag 将多个主流开源语音模型集成到一个 Android 本地应用�
 </p>
 <p align="center"><sub>声音创作 · 模型 · 我的音色 · 社区音色</sub></p>
 
-https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
-
-<sub>▶ 33 秒有声演示。视频里的 Roxy 语音均由小米 14 上的 VoiceBag 本地生成。</sub>
-
 ## 支持模型与计划
 
 VoiceBag 采用插件化后端架构，各模型的运行库与资源包均在软件内按需独立下载和卸载，共享同一套音色库、音频输出、QQ 语音发送与本地 HTTP 接口。
@@ -75,6 +71,12 @@ VoiceBag 采用插件化后端架构，各模型的运行库与资源包均在�
 - **原生 QQ 语音条发送**：生成后可直接发送为 QQ 聊天中的原生可播放语音消息，而非普通音频附件。[查看 QQ 发送演示](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **本地 HTTP 服务**：内置轻量 `127.0.0.1` 接口，方便「阅读」等听书软件、Tasker 或其他客户端调度合成，电脑端也可经 ADB 端口转发调用。
 - **双源更新与校验**：应用内并发检查 GitHub 与 CNB 发布源，下载后自动核对文件大小、SHA-256、包名与版本号。
+
+## 演示
+
+https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
+
+<sub>▶ 33 秒有声演示。视频里的 Roxy 语音均由小米 14 上的 VoiceBag 本地生成。</sub>
 
 ## 快速上手
 
