@@ -38,9 +38,9 @@ VoiceBag (formerly **Voicebox**) brings multiple open-source speech models to An
 > [!NOTE]
 > VoiceBag is specifically tuned for Qualcomm Snapdragon chips; use a Snapdragon device for the full experience. As for MediaTek Dimensity—godspeed. I simply can't afford a Dimensity phone to optimize for it.
 
-https://github.com/user-attachments/assets/aca3f5e3-c458-4756-a44f-0a513cffe7f9
+[![Watch the demo](.github/assets/demo-poster.jpg)](.github/assets/demo.mp4)
 
-<sub>▶ Demo (33 seconds, with sound and Chinese captions). Every Roxy line in the video was generated on a Xiaomi 14 using VoiceBag.</sub>
+<sub>▶ Demo recorded before the rename (33 seconds, with sound and Chinese captions). Every Roxy line was generated on a Xiaomi 14 running Voicebox.</sub>
 
 ## Models and Roadmap
 

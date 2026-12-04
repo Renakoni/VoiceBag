@@ -38,9 +38,9 @@ VoiceBag（原名 **Voicebox**）将多个主流开源语音模型带到 Android
 > [!NOTE]
 > 本项目对高通骁龙平台做了专门优化，使用骁龙平台以获得更完整的优化体验；至于联发科天玑，我祝他一切顺利——单纯是因为作者没钱买天玑手机，没法做针对性优化。
 
-https://github.com/user-attachments/assets/aca3f5e3-c458-4756-a44f-0a513cffe7f9
+[![观看演示](.github/assets/demo-poster.jpg)](.github/assets/demo.mp4)
 
-<sub>▶ 演示（33 秒，有声音）。视频里的 Roxy 语音均由小米 14 上的 VoiceBag 实际生成。</sub>
+<sub>▶ 改名前录制的演示（33 秒，有声音）。Roxy 的语音均由小米 14 上的 Voicebox 生成。</sub>
 
 ## 支持模型与计划
 

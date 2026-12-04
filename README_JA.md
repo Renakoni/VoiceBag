@@ -38,9 +38,9 @@ VoiceBag（旧称 **Voicebox**）は、主要なオープンソース TTS・声�
 > [!NOTE]
 > 本プロジェクトは Qualcomm Snapdragon 向けに特化して最適化しています。本来のパフォーマンスを引き出すなら Snapdragon 端末がおすすめです。MediaTek Dimensity については……ご武運をお祈りします（単純に作者に Dimensity 端末を買うお金がなく、個別最適化できないだけです）。
 
-https://github.com/user-attachments/assets/aca3f5e3-c458-4756-a44f-0a513cffe7f9
+[![デモを見る](.github/assets/demo-poster.jpg)](.github/assets/demo.mp4)
 
-<sub>▶ デモ（33 秒、音声あり・中国語字幕）。動画内のロキシーのセリフは、すべて Xiaomi 14 上の VoiceBag で生成しています。</sub>
+<sub>▶ 改名前に収録したデモ（33 秒、音声あり・中国語字幕）。ロキシーのセリフはすべて Xiaomi 14 上の Voicebox で生成しました。</sub>
 
 ## 対応モデルとロードマップ
 
