@@ -15,7 +15,7 @@ internal object QwenCreation : CreationModel by DefaultCreation {
         val changed = numericOverrides(controls, options) +
             listOf("do_sample", "subtalker_dosample").count { options[it] == "false" }
         val summary = if (changed > 0) stringResource(R.string.settings_adjusted, changed) else null
-        AdvancedSettingsPanel(summary, enabled, onReset = { settings.changeOptions(emptyMap()) }) {
+        AdvancedSettingsPanel(settings, summary, enabled, onReset = { settings.changeOptions(emptyMap()) }) {
             SheetSection(stringResource(R.string.qwen_talker)) {
                 SamplingSettings("do_sample", controls.filter { it.name in setOf("temperature", "top_k", "top_p") }, settings)
                 NumericSynthesisSettings(controls.filter { it.name == "repetition_penalty" }, options, settings::changeOptions)

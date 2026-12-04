@@ -33,7 +33,7 @@ internal object GptSovitsCreation : CreationModel {
             languageName(resources, language).takeIf { manual },
             resources.getString(R.string.settings_adjusted, tuned).takeIf { tuned > 0 },
         ).joinToString(" · ").ifEmpty { null }
-        AdvancedSettingsPanel(summary, enabled, onReset = settings::resetOptionsAndLanguage) {
+        AdvancedSettingsPanel(settings, summary, enabled, onReset = settings::resetOptionsAndLanguage) {
             controls.firstOrNull { it.name == SAMPLING_STEPS }?.let { steps ->
                 SheetSection(stringResource(R.string.settings_acoustic)) {
                     NumericSynthesisSettings(listOf(steps), settings.options, settings::changeOptions)

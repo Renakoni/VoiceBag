@@ -21,6 +21,7 @@ class InstalledBackend(private val context: Context, private val archive: Bridge
     private val externalNpuRuntime: File? = null,
     private val settings: () -> Bundle = { Bundle() }) : BackendProvider, VoiceLibrary {
     override val id get() = archive.spec.id
+    val displayName get() = archive.spec.displayName
     private var cached: BackendProvider? = null
     @Synchronized fun invalidateMetadata() {
         cached = null

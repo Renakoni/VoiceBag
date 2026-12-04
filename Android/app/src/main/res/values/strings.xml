@@ -544,4 +544,9 @@
     <string name="omnivoice_voice_attributes">Voice attributes</string>
     <string name="omnivoice_instruct_help">Separate attributes with commas. Pick up to one gender, age, pitch, style, accent, or dialect. Accents apply to English speech and dialects to Chinese speech.</string>
     <string name="omnivoice_instruct_example">female, young adult, high pitch, British accent</string>
+    <string name="model_guide">Model guide</string>
+    <string name="model_guide_for">Model guide for %1$s</string>
+    <string name="parameter_guide">Parameter guide</string>
+    <string name="back_models">Back to Models</string>
+    <string name="back_advanced_settings">Back to Advanced settings</string>
 </resources>

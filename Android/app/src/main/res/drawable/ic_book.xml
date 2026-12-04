@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Open book outline for model guides, matching the quiet outlined icon set. -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,6.5C10.3,5.3 7.4,4.8 3.8,5.2V17.8C7.4,17.4 10.3,17.9 12,19.2C13.7,17.9 16.6,17.4 20.2,17.8V5.2C16.6,4.8 13.7,5.3 12,6.5ZM12,6.5V19.2" />
+</vector>

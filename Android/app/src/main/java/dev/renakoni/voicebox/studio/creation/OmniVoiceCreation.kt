@@ -56,7 +56,7 @@ internal object OmniVoiceCreation : CreationModel by DefaultCreation {
         val trimSilence = options["postprocess_output"] != "false"
         val changed = numericOverrides(controls, options) + listOf(duration.isNotBlank(), !trimSilence).count { it }
         val summary = if (changed > 0) stringResource(R.string.settings_adjusted, changed) else null
-        AdvancedSettingsPanel(summary, enabled, onReset = {
+        AdvancedSettingsPanel(settings, summary, enabled, onReset = {
             settings.changeOptions(options.filterKeys { it == "instruct" })
         }) {
             SheetSection(stringResource(R.string.settings_synthesis)) {

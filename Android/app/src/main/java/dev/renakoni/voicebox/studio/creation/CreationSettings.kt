@@ -19,6 +19,8 @@ internal class CreationSettings(
 ) {
     private val provider get() = selectedModel()?.let { backends.provider(it.backendId) }
     val model get() = creationModel(provider)
+    val backendId get() = selectedModel()?.backendId
+    val backendDisplayName get() = provider?.displayName
 
     private var languagesByBackend by mutableStateOf(backends.providers.associate { it.id to store.outputLanguage(it.id) })
     private var optionsByBackend by mutableStateOf(backends.providers.associate { it.id to store.options(it.id) })
@@ -50,6 +52,14 @@ internal class CreationSettings(
         model.editableOptions(optionsByBackend[selectedModel()?.backendId].orEmpty() - hidden, preset)
     val supportsStreaming get() = provider?.supportsStreaming == true
     val streaming get() = supportsStreaming && preferStreaming
+    val parameterGuideConditions: Set<String> get() = buildSet {
+        if (optionControls.any { it.name == "samplingSteps" }) add("sampling_steps")
+        if (preset == null) add("custom_voice") else add("official_preset")
+        if (usesOutputLanguage) add("output_language")
+        val duration = options["duration"].orEmpty()
+        val fixedDuration = backendId == "omnivoice" && duration.isNotBlank() && optionError("duration", duration) == null
+        if (optionControls.any { it.name == "speed" } && !fixedDuration) add("speed")
+    }
 
     fun requestOptions() = provider?.studioOptions(optionValues()).orEmpty()
 

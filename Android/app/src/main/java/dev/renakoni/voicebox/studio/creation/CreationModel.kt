@@ -63,7 +63,7 @@ internal object DefaultCreation : CreationModel {
         if (controls.isEmpty()) return
         val changed = numericOverrides(controls, settings.options)
         val summary = if (changed > 0) LocalResources.current.getString(R.string.settings_adjusted, changed) else null
-        AdvancedSettingsPanel(summary, enabled, onReset = { settings.changeOptions(emptyMap()) }) {
+        AdvancedSettingsPanel(settings, summary, enabled, onReset = { settings.changeOptions(emptyMap()) }) {
             SheetSection(LocalResources.current.getString(R.string.settings_synthesis)) {
                 NumericSynthesisSettings(controls, settings.options, settings::changeOptions)
             }

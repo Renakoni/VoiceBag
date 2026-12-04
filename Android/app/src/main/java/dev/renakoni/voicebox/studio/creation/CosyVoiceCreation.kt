@@ -26,7 +26,7 @@ internal object CosyVoiceCreation : CreationModel {
         val seedChanged = options["seed"]?.toIntOrNull()?.let { it != defaultSeed } == true
         val changed = numericOverrides(controls, options) + listOf(seedChanged, instruction.isNotBlank()).count { it }
         val summary = if (changed > 0) resources.getString(R.string.settings_adjusted, changed) else null
-        AdvancedSettingsPanel(summary, enabled, onReset = { settings.changeOptions(emptyMap()) }) {
+        AdvancedSettingsPanel(settings, summary, enabled, onReset = { settings.changeOptions(emptyMap()) }) {
             SheetSection(resources.getString(R.string.settings_synthesis)) {
                 NumericSynthesisSettings(controls, options, settings::changeOptions)
             }

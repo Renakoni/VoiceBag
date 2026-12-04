@@ -108,6 +108,8 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val download = vm.officialDownload.takeIf { it.packageId == spec.id }
     val enabled = !vm.modelPreview && !vm.loading && vm.connected && !vm.busy && !vm.fileBusy
     var expanded by rememberSaveable(spec.id) { mutableStateOf(false) }
+    var showingGuide by rememberSaveable(spec.id) { mutableStateOf(false) }
+    val hasModelGuide = remember(spec.id) { hasGuide(context, GuideTopic.MODEL, spec.id) }
     val expansion = stringResource(if (expanded) R.string.expanded else R.string.collapsed)
     val complete = ready == total
     val canExpand = !unsupported || ready > 0
@@ -140,7 +142,17 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                         color = if (hasUpdate) colors.tertiary else colors.onSurfaceVariant)
                 }
             }
-            if (canExpand) Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(chevron), tint = colors.onSurfaceVariant)
+            if (hasModelGuide || canExpand) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (hasModelGuide) {
+                        IconButton(onClick = { showingGuide = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(painterResource(R.drawable.ic_book), stringResource(R.string.model_guide_for, name),
+                                Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+                        }
+                    }
+                    if (canExpand) Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(20.dp).rotate(chevron), tint = colors.onSurfaceVariant)
+                }
+            }
         }
         if (!unsupported && states != null && download?.running != true && total > 1) {
             val segmentColors = partStates.map { part -> when (part) {
@@ -232,6 +244,16 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
                     color = LocalContentColor.current.copy(alpha = .62f))
             }
         }
+    }
+    if (showingGuide) {
+        GuideDialog(
+            title = stringResource(R.string.model_guide),
+            subtitle = name,
+            topic = GuideTopic.MODEL,
+            backendId = spec.id,
+            backDescription = stringResource(R.string.back_models),
+            onBack = { showingGuide = false },
+        )
     }
 }
 

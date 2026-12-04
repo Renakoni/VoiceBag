@@ -539,4 +539,9 @@
     <string name="omnivoice_voice_attributes">音色属性</string>
     <string name="omnivoice_instruct_help">用逗号分隔属性。性别、年龄、音高、风格、口音或方言各最多选一项。口音用于英语，方言用于中文。</string>
     <string name="omnivoice_instruct_example">女，青年，高音调，四川话</string>
+    <string name="model_guide">模型说明</string>
+    <string name="model_guide_for">%1$s 模型说明</string>
+    <string name="parameter_guide">参数说明</string>
+    <string name="back_models">返回模型</string>
+    <string name="back_advanced_settings">返回高级设置</string>
 </resources>

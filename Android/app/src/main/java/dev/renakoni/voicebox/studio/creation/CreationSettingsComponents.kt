@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -43,11 +44,14 @@ import androidx.compose.ui.unit.sp
 import dev.renakoni.voicebox.R
 import dev.renakoni.voicebox.bridge.OptionControl
 import dev.renakoni.voicebox.core.i18n.UiText
+import dev.renakoni.voicebox.studio.GuideDialog
+import dev.renakoni.voicebox.studio.GuideTopic
 import dev.renakoni.voicebox.studio.LanguageMenu
 import dev.renakoni.voicebox.studio.StudioButton
 import dev.renakoni.voicebox.studio.StudioButtonStyle
 import dev.renakoni.voicebox.studio.StudioCard
 import dev.renakoni.voicebox.studio.StudioSlider
+import dev.renakoni.voicebox.studio.hasGuide
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -149,18 +153,44 @@ internal fun ChoiceChips(choices: List<Pair<String, String>>, selected: String?,
  * sheet so the writing surface stays calm; the row only reports what has been changed.
  */
 @Composable
-internal fun AdvancedSettingsPanel(summary: String?, enabled: Boolean, onReset: () -> Unit,
+internal fun AdvancedSettingsPanel(settings: CreationSettings, summary: String?, enabled: Boolean, onReset: () -> Unit,
     content: @Composable ColumnScope.() -> Unit) {
+    val context = LocalContext.current
     val resources = LocalResources.current
     var open by rememberSaveable { mutableStateOf(false) }
+    var showingGuide by rememberSaveable { mutableStateOf(false) }
     val title = resources.getString(R.string.advanced_settings)
+    val backendId = settings.backendId
+    val canShowGuide = remember(backendId) { backendId != null && hasGuide(context, GuideTopic.PARAMS, backendId) }
     StudioCard(Modifier.fillMaxWidth().alpha(if (enabled) 1f else .5f)) {
         SettingsEntryRow(title, summary ?: resources.getString(R.string.settings_default),
             highlighted = summary != null, enabled = enabled) { open = true }
     }
-    LaunchedEffect(enabled) { if (!enabled) open = false }
-    if (open && enabled) SettingsSheet(title, canReset = summary != null, onReset = onReset,
-        onDismiss = { open = false }, content = content)
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            showingGuide = false
+            open = false
+        }
+    }
+    if (open && enabled) {
+        SettingsSheet(title, canReset = summary != null, onReset = onReset,
+            onHelp = if (canShowGuide) ({ showingGuide = true }) else null,
+            onDismiss = {
+                showingGuide = false
+                open = false
+            }, content = content)
+    }
+    if (open && enabled && showingGuide && backendId != null) {
+        GuideDialog(
+            title = resources.getString(R.string.parameter_guide),
+            subtitle = settings.backendDisplayName,
+            topic = GuideTopic.PARAMS,
+            backendId = backendId,
+            backDescription = resources.getString(R.string.back_advanced_settings),
+            activeConditions = settings.parameterGuideConditions,
+            onBack = { showingGuide = false },
+        )
+    }
 }
 
 @Composable
@@ -184,7 +214,7 @@ internal fun SettingsEntryRow(title: String, value: String, highlighted: Boolean
 
 @Composable
 internal fun SettingsSheet(title: String, canReset: Boolean, onReset: () -> Unit, onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit) {
+    onHelp: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     ModalBottomSheet(onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -195,12 +225,23 @@ internal fun SettingsSheet(title: String, canReset: Boolean, onReset: () -> Unit
                 .clip(CircleShape).background(colors.outlineVariant))
         }) {
         val focus = LocalFocusManager.current
+        val resources = LocalResources.current
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleLarge.copy(letterSpacing = (-0.2).sp))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, Modifier.weight(1f, fill = false).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge.copy(letterSpacing = (-0.2).sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onHelp != null) {
+                    IconButton(onClick = { focus.clearFocus(force = true); onHelp() }, modifier = Modifier.size(40.dp)) {
+                        Icon(painterResource(R.drawable.ic_help), resources.getString(R.string.parameter_guide),
+                            Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                    }
+                }
+            }
             StudioButton(onClick = { focus.clearFocus(force = true); onReset() }, enabled = canReset, style = StudioButtonStyle.Quiet) {
-                Text(LocalResources.current.getString(R.string.reset_defaults))
+                Text(resources.getString(R.string.reset_defaults))
             }
         }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
