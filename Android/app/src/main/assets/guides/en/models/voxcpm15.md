@@ -1,4 +1,4 @@
-VoxCPM 1.5 delivers crisp 44.1 kHz Chinese and English speech faster than real time on GPU alone, supporting a built-in default voice, zero-shot cloning, and streaming playback.
+Ported from OpenBMB's open-source [VoxCPM](https://github.com/OpenBMB/VoxCPM), developed by ModelBest and Tsinghua University NLP Lab. Using a tokenizer-free end-to-end diffusion architecture, it generates crisp 44.1 kHz Chinese and English speech with strong acoustic detail. VoiceBox runs the official `Q8_0` weights faster than real time on GPU alone, supporting a built-in default voice, zero-shot cloning, and streaming playback.
 
 ## Voices and usage
 

@@ -1,4 +1,4 @@
-Fun-CosyVoice3-0.5B 兼顾多语种、自然度与速度，纯 GPU 就能快于实时，支持 9 种语言、零样本克隆、流式播放与长文本自动分段。
+移植自阿里通义实验室 FunAudioLLM 开源的 [CosyVoice](https://github.com/FunAudioLLM/CosyVoice) 第三代模型 CosyVoice3-0.5B-2512。它面向多语种零样本克隆与自然语言指令合成，在手机端兼顾自然度、低延迟和长文本稳定性。VoiceBox 使用 `0.5B` Q4 量化权重，纯 GPU 即可快于实时，支持 9 种语言、流式播放、长文本自动分段以及官方与自定义克隆音色。
 
 ## 音色与用法
 

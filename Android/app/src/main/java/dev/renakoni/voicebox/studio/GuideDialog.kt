@@ -17,15 +17,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -461,7 +466,8 @@ private fun MarkdownBlockView(block: MarkdownBlock, isFirst: Boolean) {
 @Composable
 private fun inlineMarkdown(text: String): AnnotatedString {
     val colors = MaterialTheme.colorScheme
-    return remember(text, colors) {
+    val uriHandler = LocalUriHandler.current
+    return remember(text, colors, uriHandler) {
         buildAnnotatedString {
             var index = 0
             while (index < text.length) {
@@ -497,10 +503,37 @@ private fun inlineMarkdown(text: String): AnnotatedString {
                             index++
                         }
                     }
+                    text[index] == '[' -> {
+                        val labelEnd = text.indexOf("](", index + 1)
+                        val urlEnd = if (labelEnd > index + 1) text.indexOf(')', labelEnd + 2) else -1
+                        val url = if (urlEnd > labelEnd + 2) text.substring(labelEnd + 2, urlEnd).trim() else ""
+                        if (url.startsWith("https://") || url.startsWith("http://")) {
+                            withLink(
+                                LinkAnnotation.Url(
+                                    url = url,
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = colors.primary,
+                                            fontWeight = FontWeight.Medium,
+                                            textDecoration = TextDecoration.Underline,
+                                        ),
+                                    ),
+                                    linkInteractionListener = { runCatching { uriHandler.openUri(url) } },
+                                ),
+                            ) {
+                                append(text.substring(index + 1, labelEnd))
+                            }
+                            index = urlEnd + 1
+                        } else {
+                            append('[')
+                            index++
+                        }
+                    }
                     else -> {
                         val nextBold = text.indexOf("**", index).takeIf { it >= 0 } ?: text.length
                         val nextCode = text.indexOf('`', index).takeIf { it >= 0 } ?: text.length
-                        val next = minOf(nextBold, nextCode)
+                        val nextLink = text.indexOf('[', index).takeIf { it >= 0 } ?: text.length
+                        val next = minOf(nextBold, nextCode, nextLink)
                         if (next == index) {
                             append(text[index])
                             index++

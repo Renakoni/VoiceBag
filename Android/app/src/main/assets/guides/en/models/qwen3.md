@@ -1,4 +1,4 @@
-Qwen3-TTS-0.6B is a compact, fast multilingual model supporting 10 languages and streaming playback, with direct no-reference reading, zero-shot or cross-lingual cloning, and on-device `.safetensors` import.
+Ported from the Qwen team's open-source [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), which pairs a compact 0.6B speech language model with a 12 Hz audio codec across 10 major languages. VoiceBox ships the official `0.6B-Base` Q4_K_M weights for a small footprint, fast first-audio latency, streaming playback, direct no-reference reading, zero-shot and cross-lingual cloning, and on-device `.safetensors` import.
 
 ## Voices and usage
 

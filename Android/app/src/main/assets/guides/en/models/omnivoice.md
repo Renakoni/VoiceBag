@@ -1,4 +1,4 @@
-OmniVoice is a multilingual cloning and voice-design model for Qualcomm Snapdragon devices, supporting 9 languages, 12 Chinese dialects, 10 English accents, and automatic long-text splitting.
+Ported from the k2-fsa open-source [OmniVoice](https://github.com/k2-fsa/OmniVoice) project, released with contributions from Xiaomi's speech team. Built on a non-autoregressive iterative unmasking architecture, it generates segments in parallel and stands out for structured voice-attribute design across 12 Chinese dialects and 10 English accents. VoiceBox runs the official `FP16` weights with Qualcomm Snapdragon QNN acceleration across 9 languages, zero-shot cloning, and automatic long-text splitting.
 
 > Requires Android 12+ with a Qualcomm Snapdragon QNN GPU and **GPU acceleration** turned on in **Settings**. CPU fallback is not supported.
 

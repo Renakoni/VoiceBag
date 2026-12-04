@@ -1,4 +1,4 @@
-GPT-SoVITS has the widest community voice ecosystem in VoiceBox, supporting Chinese, Japanese, and English, cross-lingual cloning, and on-device import of `.ckpt` and `.pth` checkpoints.
+Ported from the open-source [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) project, a few-shot and zero-shot voice cloning framework that has evolved from V2 Pro through V4 and V5 Turbo with the widest library of community-trained character weights. VoiceBox runs it fully on device for Chinese, Japanese, and English, including cross-lingual cloning and direct import of desktop-trained `.ckpt` and `.pth` checkpoints.
 
 ## Voices and usage
 
