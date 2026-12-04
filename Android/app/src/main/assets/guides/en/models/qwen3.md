@@ -1,4 +1,4 @@
-Ported from the Qwen team's open-source [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), which pairs a compact 0.6B speech language model with a 12 Hz audio codec across 10 major languages. VoiceBox ships the official `0.6B-Base` Q4_K_M weights for a small footprint, fast first-audio latency, streaming playback, direct no-reference reading, zero-shot and cross-lingual cloning, and on-device `.safetensors` import.
+From the Qwen team, [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) pairs a compact 0.6B speech language model with a 12 Hz audio codec across 10 languages, keeping footprint small and first-audio latency low. Using the official `0.6B-Base` Q4_K_M weights on device, it supports direct no-reference reading, zero-shot and cross-lingual cloning, streaming playback, and local `.safetensors` import.
 
 ## Voices and usage
 

@@ -1,4 +1,4 @@
-Ported from the open-source [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) project, a few-shot and zero-shot voice cloning framework that has evolved from V2 Pro through V4 and V5 Turbo with the widest library of community-trained character weights. VoiceBox runs it fully on device for Chinese, Japanese, and English, including cross-lingual cloning and direct import of desktop-trained `.ckpt` and `.pth` checkpoints.
+[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) has the most active community voice ecosystem among open-source cloning frameworks, evolving from V2 Pro through V4 and V5 Turbo with a huge library of character weights. It runs fully on device here for Chinese, Japanese, English, and cross-lingual cloning, and converts desktop-trained `.ckpt` and `.pth` checkpoints directly on your phone.
 
 ## Voices and usage
 

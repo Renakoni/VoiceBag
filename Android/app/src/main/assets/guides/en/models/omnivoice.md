@@ -1,4 +1,4 @@
-Ported from the k2-fsa open-source [OmniVoice](https://github.com/k2-fsa/OmniVoice) project, released with contributions from Xiaomi's speech team. Built on a non-autoregressive iterative unmasking architecture, it generates segments in parallel and stands out for structured voice-attribute design across 12 Chinese dialects and 10 English accents. VoiceBox runs the official `FP16` weights with Qualcomm Snapdragon QNN acceleration across 9 languages, zero-shot cloning, and automatic long-text splitting.
+Released by the k2-fsa community with Xiaomi's speech team, [OmniVoice](https://github.com/k2-fsa/OmniVoice) takes a different approach from autoregressive models by generating entire segments in parallel through iterative unmasking. Its standout strength is structured voice-attribute design across 12 Chinese dialects and 10 English accents, running official `FP16` weights with Qualcomm Snapdragon QNN acceleration across 9 languages.
 
 > Requires Android 12+ with a Qualcomm Snapdragon QNN GPU and **GPU acceleration** turned on in **Settings**. CPU fallback is not supported.
 

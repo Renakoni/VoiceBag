@@ -1,4 +1,4 @@
-Ported from FunAudioLLM's open-source [CosyVoice](https://github.com/FunAudioLLM/CosyVoice) third-generation release, CosyVoice3-0.5B-2512. Designed for natural multilingual speech and low-latency zero-shot cloning, it offers a strong balance of speed and fidelity on mobile. VoiceBox runs the `0.5B` Q4 weights faster than real time on GPU, with 9 languages, streaming playback, automatic long-text splitting, and both official and cloned voices.
+Fun-CosyVoice3-0.5B brings FunAudioLLM's third-generation [CosyVoice](https://github.com/FunAudioLLM/CosyVoice) release, CosyVoice3-0.5B-2512, to mobile with a strong balance of naturalness, speed, and multilingual cloning. Its `0.5B` Q4 weights run faster than real time on GPU across 9 languages, with streaming playback, automatic long-text splitting, an official voice, and custom cloning.
 
 ## Voices and usage
 

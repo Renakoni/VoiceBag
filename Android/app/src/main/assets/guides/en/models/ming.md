@@ -1,4 +1,4 @@
-Ported from inclusionAI's open-source [Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts), a 0.5B speech model from Ant Group's Ming family built for expressive speech synthesis out of the box. It combines a large built-in speaker library with emotion, dialect, and freeform reading-instruction controls. VoiceBox brings all 93 official Chinese and English voices, single-clip cloning, and streaming playback locally to Android.
+[Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts) is a 0.5B speech synthesis model from Ant Group's inclusionAI Ming family, built to be expressive right out of the box. It comes with 93 official Chinese and English voices alongside single-clip cloning, emotion and dialect controls, freeform reading instructions, and streaming playback.
 
 ## Voices and usage
 

@@ -1,4 +1,4 @@
-移植自 inclusionAI 开源的 [Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts)。作为蚂蚁集团 Ming 多模态家族中的 0.5B 轻量语音合成模型，它主打丰富的内置音色库与细腻的声音表现，兼顾开箱即用与情绪、方言、自然语言朗读指令控制。VoiceBox 完整保留了它的 93 个官方音色、单录音克隆能力与流式播放体验。
+[Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts) 是蚂蚁集团 inclusionAI 开源的 0.5B 轻量语音合成模型，隶属 Ming 多模态家族。它自带 93 个中英官方音色，上手就能直接用，同时也支持单录音克隆、情绪方言和自然语言朗读指令，并支持流式边生成边播放。
 
 ## 音色与用法
 
