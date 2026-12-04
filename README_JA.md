@@ -38,7 +38,7 @@ VoiceBag（旧称 **Voicebox**）は、主要なオープンソース TTS・声�
 > [!NOTE]
 > 本プロジェクトは Qualcomm Snapdragon 向けに特化して最適化しています。本来のパフォーマンスを引き出すなら Snapdragon 端末がおすすめです。MediaTek Dimensity については……ご武運をお祈りします（単純に作者に Dimensity 端末を買うお金がなく、個別最適化できないだけです）。
 
-[![デモを見る](.github/assets/demo-poster.jpg)](.github/assets/demo.mp4)
+https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 <sub>▶ 改名前に収録したデモ（33 秒、音声あり・中国語字幕）。ロキシーのセリフはすべて Xiaomi 14 上の Voicebox で生成しました。</sub>
 
@@ -68,10 +68,12 @@ VoiceBag はプラグイン式の推論バックエンド設計を採用して�
 
 ## 使い方
 
-[Releases](https://github.com/Renakoni/VoiceBag/releases/latest) から最新版をダウンロードします（Android 11 以降の ARM64 端末が必要です。Qwen3-TTS-0.6B の利用には Android 12 以降と Vulkan 1.2 / 16-bit ストレージバッファ対応 GPU が、VoxCPM 1.5・CosyVoice3-0.5B・OmniVoice には Android 12 以降が必要で、OmniVoice は Snapdragon QNN GPU が必要です）。
+[最新の安定版 APK](https://github.com/Renakoni/VoiceBag/releases/latest) は Android 11 以降の ARM64 端末向けです。Qwen3-TTS-0.6B には Android 12 以降と Vulkan 1.2 / 16-bit ストレージバッファ対応 GPU が必要です。VoxCPM 1.5 には Android 12 以降が必要です。
+
+CosyVoice3-0.5B と OmniVoice は [1.3.0 プレリリース](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) で利用できます。どちらも Android 12 以降が必要で、OmniVoice には Snapdragon QNN GPU も必要です。
 
 > [!WARNING]
-> 1.2.0 以降のバージョンは、1.2.0 より前の旧バージョンへの上書きインストールができません。旧バージョンをお使いの場合は、一度アンインストールしてから導入してください。Voicebox 1.2.0 以降をお使いの場合は、ローカルのモデルやボイスを保持したまま VoiceBag へ上書き更新できます。
+> 1.2.0 以降のバージョンは、1.2.0 より前の旧バージョンへの上書きインストールができません。旧バージョンをお使いの場合は、一度アンインストールしてから導入してください。Voicebox 1.2.0–1.2.5 をお使いの場合は、ブラウザーで VoiceBag の APK をダウンロードして上書きインストールすると、ローカルのモデルとボイスを保持できます。
 
 1. **モデルを導入**：アプリ内の **Models** 画面から、使いたい **GPT-SoVITS**・**Ming-TTS 0.5B**・**Qwen3-TTS-0.6B**・**VoxCPM 1.5**・**CosyVoice3-0.5B**・**OmniVoice** をインストールします。
 2. **ボイスを準備**：**Voices** 画面で公式ボイスを選ぶか、コミュニティボイスを閲覧・導入し（GPT-SoVITS 共通リソースの導入後に利用可能）、あるいは参照音声の録音・読み込みと原稿テキストの入力で声をクローンします。GPT-SoVITS では `.ckpt`・`.pth` 重みを、Qwen3-TTS-0.6B では `.safetensors` と `config.json` を直接インポートできます。

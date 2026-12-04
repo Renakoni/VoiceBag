@@ -38,7 +38,7 @@ VoiceBag (formerly **Voicebox**) brings multiple open-source speech models to An
 > [!NOTE]
 > VoiceBag is specifically tuned for Qualcomm Snapdragon chips; use a Snapdragon device for the full experience. As for MediaTek Dimensity—godspeed. I simply can't afford a Dimensity phone to optimize for it.
 
-[![Watch the demo](.github/assets/demo-poster.jpg)](.github/assets/demo.mp4)
+https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 <sub>▶ Demo recorded before the rename (33 seconds, with sound and Chinese captions). Every Roxy line was generated on a Xiaomi 14 running Voicebox.</sub>
 
@@ -68,10 +68,12 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 
 ## Getting Started
 
-Download the latest release from [Releases](https://github.com/Renakoni/VoiceBag/releases/latest) (requires an ARM64 device running Android 11 or later; Qwen3-TTS-0.6B requires Android 12+ and Vulkan 1.2 with 16-bit storage buffers; VoxCPM 1.5, CosyVoice3-0.5B, and OmniVoice require Android 12+, with OmniVoice requiring Snapdragon QNN GPU).
+Download the [latest stable APK](https://github.com/Renakoni/VoiceBag/releases/latest) for ARM64 devices running Android 11 or later. Qwen3-TTS-0.6B requires Android 12+ and Vulkan 1.2 with 16-bit storage buffers. VoxCPM 1.5 requires Android 12+.
+
+CosyVoice3-0.5B and OmniVoice are available in the [1.3.0 pre-release](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) and require Android 12+. OmniVoice requires Snapdragon QNN GPU.
 
 > [!WARNING]
-> Versions 1.2.0 and later cannot be installed over releases prior to 1.2.0. If you are upgrading from an older pre-1.2.0 build, uninstall it first. Voicebox 1.2.0+ installations update in place to VoiceBag without losing local models or voices.
+> Versions 1.2.0 and later cannot be installed over releases prior to 1.2.0. If you are upgrading from an older pre-1.2.0 build, uninstall it first. On Voicebox 1.2.0–1.2.5, download the VoiceBag APK in a browser and install it over the existing app to keep your local models and voices.
 
 1. **Install models**: Open **Models** and install **GPT-SoVITS**, **Ming-TTS 0.5B**, **Qwen3-TTS-0.6B**, **VoxCPM 1.5**, **CosyVoice3-0.5B**, or **OmniVoice** as needed.
 2. **Set up voices**: Open **Voices** to pick an official voice, browse community voices (available after installing GPT-SoVITS common resources), or record/import a reference clip with its transcript to clone a voice. You can also import local `.ckpt` / `.pth` weights for GPT-SoVITS, or `.safetensors` + `config.json` checkpoints for Qwen3-TTS-0.6B.

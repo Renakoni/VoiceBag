@@ -38,7 +38,7 @@ VoiceBag（原名 **Voicebox**）将多个主流开源语音模型带到 Android
 > [!NOTE]
 > 本项目对高通骁龙平台做了专门优化，使用骁龙平台以获得更完整的优化体验；至于联发科天玑，我祝他一切顺利——单纯是因为作者没钱买天玑手机，没法做针对性优化。
 
-[![观看演示](.github/assets/demo-poster.jpg)](.github/assets/demo.mp4)
+https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 <sub>▶ 改名前录制的演示（33 秒，有声音）。Roxy 的语音均由小米 14 上的 Voicebox 生成。</sub>
 
@@ -68,10 +68,12 @@ VoiceBag 采用插件化后端架构，各模型的运行库与资源包均在�
 
 ## 快速上手
 
-从 [Releases](https://github.com/Renakoni/VoiceBag/releases/latest) 下载最新版本，需 Android 11 及以上的 ARM64 设备（使用 Qwen3-TTS-0.6B 需 Android 12+ 且 GPU 支持 Vulkan 1.2 与 16 位存储缓冲区；使用 VoxCPM 1.5、CosyVoice3-0.5B 与 OmniVoice 需 Android 12+，其中 OmniVoice 需高通骁龙 QNN GPU）。
+下载 [最新稳定版 APK](https://github.com/Renakoni/VoiceBag/releases/latest)，需 Android 11 及以上的 ARM64 设备。Qwen3-TTS-0.6B 需 Android 12+，且 GPU 支持 Vulkan 1.2 和 16 位存储缓冲区。VoxCPM 1.5 需 Android 12+。
+
+CosyVoice3-0.5B 和 OmniVoice 可在 [1.3.0 预发布版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) 中使用，均需 Android 12+。OmniVoice 还需要高通骁龙 QNN GPU。
 
 > [!WARNING]
-> 1.2.0 及以上版本不支持从 1.2.0 之前的旧版本覆盖安装。如仍在使用 1.2.0 之前的旧版，请先卸载再安装；已安装的 Voicebox 1.2.0 及后续版本可直接覆盖更新至 VoiceBag，保留本地模型与音色数据。
+> 1.2.0 及以上版本不支持从 1.2.0 之前的旧版本覆盖安装。如仍在使用 1.2.0 之前的旧版，请先卸载再安装。使用 Voicebox 1.2.0–1.2.5 时，请在浏览器下载 VoiceBag APK 后覆盖安装，以保留本地模型和音色。
 
 1. **安装模型**：进入模型页，按需安装 **GPT-SoVITS**、**Ming-TTS 0.5B**、**Qwen3-TTS-0.6B**、**VoxCPM 1.5**、**CosyVoice3-0.5B** 或 **OmniVoice**。
 2. **准备音色**：进入音色页，选用官方音色、进入社区浏览并导入音色（需先安装 GPT-SoVITS 通用资源），或录制、导入参考音频并填写原文来克隆音色；使用 GPT-SoVITS 时可直接导入本地 `.ckpt` 与 `.pth` 权重，使用 Qwen3-TTS-0.6B 时可直接导入 `.safetensors` 与 `config.json` 权重。
