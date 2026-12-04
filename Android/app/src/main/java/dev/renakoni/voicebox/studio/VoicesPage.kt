@@ -267,10 +267,11 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
     val colors = MaterialTheme.colorScheme
     val qwen = model.ref.backendId == QwenModelPackage.BACKEND
     val weightPack = if (qwen) vm.qwenVoiceWeights else vm.officialVoiceWeights[model.ref]
-    val installed = (weightPack?.installed ?: (vm.modelFor(model) != null)) || vm.modelPreview
+    val base = vm.modelFor(model)
+    val installed = (weightPack?.installed ?: (base != null)) || vm.modelPreview
     val ready = vm.resourcesReady(model.ref) || vm.modelPreview
     val voice = vm.voiceFor(model)
-    val canClone = vm.cloneModels.any { it.ref == model.ref }
+    val canClone = base != null && vm.acceptsReference(model.ref)
     val status = vm.officialDownload.takeIf { it.voice == model.ref }
     val error = status?.error
     val downloading = status?.running == true

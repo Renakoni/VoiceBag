@@ -160,7 +160,8 @@ class BridgePackage(
             else -> BridgeInstallState.UPDATE_REQUIRED
         }
     }
-    val installState get() = installedSlot()?.state(spec) ?: BridgeInstallState.MISSING
+    fun installStateFor(offer: BridgePackageSpec) = installedSlot()?.state(offer) ?: BridgeInstallState.MISSING
+    val installState get() = installStateFor(spec)
     val installed get() = installState.usable
 
     private fun installedSlot(): Slot? {

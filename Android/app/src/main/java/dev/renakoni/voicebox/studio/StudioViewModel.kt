@@ -123,6 +123,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     internal var bridgeOffersReady by mutableStateOf(false); private set
     var bridgeStates by mutableStateOf<Map<String, BridgeInstallState>?>(null); private set
     var resourcePacks by mutableStateOf<Map<String, List<ResourcePack>>>(emptyMap()); private set
+    internal var hasGptVocoderUpdate by mutableStateOf(false); private set
     internal var mingVoiceWeights by mutableStateOf<ResourcePack?>(null); private set
     internal var qwenVoiceWeights by mutableStateOf<ResourcePack?>(null); private set
     internal var officialVoiceWeights by mutableStateOf<Map<ModelRef, ResourcePack>>(emptyMap()); private set
@@ -351,7 +352,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         val capabilities: Map<String, BackendCapabilities>, val packs: Map<String, List<ResourcePack>>,
         val presets: Map<ModelRef, List<SynthesisVoicePreset>>, val referenceInputs: Map<ModelRef, ReferenceInput>,
         val mingVoiceWeights: ResourcePack?, val qwenVoiceWeights: ResourcePack?,
-        val officialVoiceWeights: Map<ModelRef, ResourcePack>, val modelUpdates: Map<String, Set<String>>)
+        val officialVoiceWeights: Map<ModelRef, ResourcePack>, val modelUpdates: Map<String, Set<String>>,
+        val hasGptVocoderUpdate: Boolean)
 
     internal fun checkBridgeOffers(): Job {
         val previous = bridgeOfferCheck
@@ -419,15 +421,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     internal fun refreshResources(warmup: Boolean = true) {
         resourceUpdates?.cancel()
+        val offers = bridgeOffers
         resourceUpdates = viewModelScope.launch {
             loading = true
             try {
                 val data = withContext(Dispatchers.IO) {
                     val updates = mutableMapOf<String, Set<String>>()
                     val states = backendPackages.associate { archive ->
-                        val offer = archive.spec
-                        val state = archive.installState
-                        if (state.hasUpdate && archive.spec === offer) {
+                        val offer = offers.getValue(archive.spec.id)
+                        val state = archive.installStateFor(offer)
+                        if (state.hasUpdate) {
                             updates[offer.id] = setOf("${offer.id}/bridge/${offer.revision}")
                         }
                         offer.id to state
@@ -452,11 +455,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             packs["gptsovits"] = gptResourceStatus(app, archive.spec.initialResourcePacks)
                         }
                     }
-                    if (backendPackages.any { it.spec.id == "gptsovits" && it.installable }) {
-                        packs["gptsovits"]?.gptVocoderUpdate()?.let { pack ->
-                            updates["gptsovits"] = updates["gptsovits"].orEmpty() +
-                                "gptsovits/${pack.id}/$gptVocoderVersion/${pack.downloadBytes}"
-                        }
+                    val vocoderUpdate = packs["gptsovits"]?.gptVocoderUpdate()
+                    if (vocoderUpdate != null && backendPackages.any { it.spec.id == "gptsovits" && it.installable }) {
+                        updates["gptsovits"] = updates["gptsovits"].orEmpty() +
+                            "gptsovits/${vocoderUpdate.id}/$gptVocoderVersion/${vocoderUpdate.downloadBytes}"
                     }
                     packs[QwenModelPackage.BACKEND] = listOf(codec)
                     val ready = discovered.map { it.ref }.filter { ref ->
@@ -486,7 +488,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val presets = discovered.associate { it.ref to modelsRepository.provider(it).voicePresets(it) }
                     ResourcesSnapshot(discovered, voices, ready, catalog, auxiliary, states,
                         providers.associate { it.id to it.capabilities }, packs + (MingModelPackage.BACKEND to ming.modelPacks()),
-                        presets, inputs, mingWeights, qwenWeights, voiceWeights, updates)
+                        presets, inputs, mingWeights, qwenWeights, voiceWeights, updates, vocoderUpdate != null)
                 }
                 models = data.models
                 referenceInputs = data.referenceInputs
@@ -497,6 +499,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 auxiliaryLimits = data.auxiliary
                 bridgeStates = data.bridgeStates
                 resourcePacks = data.packs
+                hasGptVocoderUpdate = data.hasGptVocoderUpdate
                 modelNotices.replaceAvailableUpdates(data.modelUpdates)
                 mingVoiceWeights = data.mingVoiceWeights
                 qwenVoiceWeights = data.qwenVoiceWeights
@@ -1339,17 +1342,21 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 fileBusy = false
                 return@launch
             }
-            checkpointDraft?.let { value ->
-                checkpointDraft = if (first) value.copy(first = uri, firstName = filename) else {
-                    val genericName = format == CheckpointFormat.QWEN && filename.equals("model.safetensors", ignoreCase = true)
-                    val name = if (genericName) value.name else value.name.ifBlank { filename.substringBeforeLast('.').take(80) }
-                    value.copy(second = uri, secondName = filename, name = name, architectureHint = null)
-                }
+            val previous = checkpointDraft
+            if (previous == null || previous.format != format) {
+                fileBusy = false
+                return@launch
             }
+            val selected = if (first) previous.copy(first = uri, firstName = filename) else {
+                val genericName = format == CheckpointFormat.QWEN && filename.equals("model.safetensors", ignoreCase = true)
+                val name = if (genericName) previous.name else previous.name.ifBlank { filename.substringBeforeLast('.').take(80) }
+                previous.copy(second = uri, secondName = filename, name = name, architectureHint = null)
+            }
+            checkpointDraft = selected
             checkpointError = null
-            val selected = checkpointDraft
-            checkpointRecognition = null
-            if (format == CheckpointFormat.GPT && selected?.first != null && selected.second != null) {
+            if (format != CheckpointFormat.GPT || selected.first == null || selected.second == null) {
+                checkpointRecognition = null
+            } else if (!first || previous.first == null || checkpointRecognition == null) {
                 checkpointRecognition = UiText(R.string.model_identifying)
                 checkpointRecognition = withContext(Dispatchers.IO) {
                     runCatching { importProvider?.let { service?.previewCheckpoint(it.id, selected.second) } }

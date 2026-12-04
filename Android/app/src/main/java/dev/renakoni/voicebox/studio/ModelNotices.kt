@@ -1,5 +1,6 @@
 package dev.renakoni.voicebox.studio
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,8 +16,7 @@ internal val ResourcePack.isGptVocoder get() = id == "v4-vocoder" || id == "v5-v
 
 internal fun List<ResourcePack>.gptVocoderUpdate(): ResourcePack? {
     val vocoders = filter { it.isGptVocoder }
-    if (vocoders.size != 2 || vocoders.none { it.installed }) return null
-    return vocoders.firstOrNull { !it.installed }
+    return if (vocoders.size == 2) vocoders.singleOrNull { !it.installed } else null
 }
 
 /** Persists acknowledgments separately from the highlights shown during a Models visit. */
@@ -51,11 +51,11 @@ internal class ModelNotices(context: Context, modelIds: Set<String>) {
     }
 
     fun acknowledgeUpdates(updates: Set<String>) {
-        if (updates.any { it !in seenUpdates }) {
-            save(SEEN_UPDATES, updates)?.let { seenUpdates = it }
-        }
+        if (updates.isNotEmpty()) save(SEEN_UPDATES, updates)?.let { seenUpdates = it }
     }
 
+    // Keep the commit result so only saved acknowledgments disappear.
+    @SuppressLint("UseKtx")
     private fun save(key: String, values: Set<String>): Set<String>? {
         val previous = preferences.getStringSet(key, null)
         val saved = previous.orEmpty() + values

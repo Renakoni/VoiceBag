@@ -72,13 +72,13 @@ internal fun ModelsPage(vm: StudioViewModel, visible: Boolean, modifier: Modifie
                     Text(stringResource(R.string.model_reload))
                 }
             }
-            vm.backendPackages.forEach { archive -> ModelFamily(vm, archive, vm.bridgeOffersReady) }
+            vm.backendPackages.forEach { archive -> ModelFamily(vm, archive, visible, vm.bridgeOffersReady) }
         }
     }
 }
 
 @Composable
-private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady: Boolean) {
+private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, visible: Boolean, offersReady: Boolean) {
     val spec = vm.bridgeOffers.getValue(archive.spec.id)
     val name = spec.displayName.currentModelName()
     val colors = MaterialTheme.colorScheme
@@ -100,10 +100,9 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val individualPacks = vm.resourcePacks[spec.id] ?: spec.initialResourcePacks
     val packs = (if (gpt) groupGptVocoders(individualPacks) else individualPacks) +
         listOfNotNull(vm.qwenVoiceWeights?.takeIf { qwen && !bridgeReady && unsupported && it.installed })
-    val hasVocoderUpdate = gpt && individualPacks.gptVocoderUpdate() != null
     val packStates = packs.associate { pack -> pack.id to when {
         pack.installed -> ModelPartState.CURRENT
-        pack.id == GPT_VOCODERS && hasVocoderUpdate -> ModelPartState.UPDATE
+        pack.id == GPT_VOCODERS && vm.hasGptVocoderUpdate -> ModelPartState.UPDATE
         else -> ModelPartState.MISSING
     } }
     val partStates = listOf(bridgePart) + packStates.values
@@ -114,6 +113,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     val download = vm.officialDownload.takeIf { it.packageId == spec.id }
     val enabled = !vm.modelPreview && !vm.loading && vm.connected && !vm.busy && !vm.fileBusy
     var expanded by rememberSaveable(spec.id) { mutableStateOf(false) }
+    var acknowledgingExpansion by rememberSaveable(spec.id) { mutableStateOf(false) }
     var showingGuide by rememberSaveable(spec.id) { mutableStateOf(false) }
     val hasModelGuide = remember(spec.id) { hasGuide(context, GuideTopic.MODEL, spec.id) }
     val expansion = stringResource(if (expanded) R.string.expanded else R.string.collapsed)
@@ -125,6 +125,15 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     }
     val complete = ready == total
     val canExpand = !unsupported || ready > 0
+    val detailsVisible = visible && expanded && canExpand && states != null
+    LaunchedEffect(visible, detailsVisible, offersReady, acknowledgingExpansion) {
+        if (!visible) {
+            acknowledgingExpansion = false
+        } else if (detailsVisible && offersReady && acknowledgingExpansion) {
+            vm.modelNotices.acknowledgeUpdates(unreadUpdates)
+            acknowledgingExpansion = false
+        }
+    }
     val status = when {
         unsupported || states == null || download?.running == true -> null
         hasUpdate -> stringResource(R.string.model_update_available)
@@ -136,7 +145,7 @@ private fun ModelFamily(vm: StudioViewModel, archive: BridgePackage, offersReady
     StudioCard(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().clickable(enabled = canExpand, role = Role.Button) {
             expanded = !expanded
-            if (expanded && states != null) vm.modelNotices.acknowledgeUpdates(unreadUpdates)
+            acknowledgingExpansion = expanded
         }.semantics { stateDescription = if (cardNotice != null) "$expansion · $cardNotice" else expansion }
             .heightIn(min = 72.dp).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
