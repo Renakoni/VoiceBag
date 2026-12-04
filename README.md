@@ -64,13 +64,11 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 
 ## Features
 
-- **On-demand model packs**: The app shell and inference backends stay separate. Download, verify, or uninstall individual model runtimes and packs inside the app to keep the APK small.
+- **On-demand model packs**: The app shell and inference backends stay separate. Download or uninstall individual model runtimes and packs inside the app, and manage disk usage under **Settings → Storage management** to keep the APK small.
 - **Offline hardware acceleration**: Inference runs entirely on device once assets are ready, with no cloud calls or desktop GPU. Supports WebGPU, Vulkan, OpenCL, and QNN GPU acceleration, plus Qualcomm QNN and Hexagon HTP hybrid acceleration on compatible Snapdragon phones.
 - **Official voices, cloning, and local weights**: Use built-in official voices, import community voices in one tap, or clone a speaker across languages from a short recording. Supported models add emotion, dialect, reading-instruction, and streaming controls, plus on-device conversion for local `.ckpt`, `.pth`, and `.safetensors` weights.
-- **Storage management**: Open **Settings → Storage management** to inspect disk usage by models, inference bridges, shared resources, and caches, with shared files counted once. Clear rebuildable caches, older bridge installers, or generated audio without touching saved voices or exported files.
 - **Native QQ voice messages**: Send generated audio as native, tap-to-play QQ voice messages rather than plain audio attachments. [Watch QQ demo](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **Local HTTP API**: Lightweight `127.0.0.1` server for audiobook readers, Tasker, or other clients, with desktop access via ADB port forwarding.
-- **Dual-source verified updates**: Checks GitHub and CNB release feeds concurrently inside the app, verifying file size, SHA-256, package name, and version before install.
 
 ## Demo
 
@@ -105,7 +103,7 @@ Per-model setup steps, reference rules, and synthesis parameters are available i
 ### Downloads in mainland China
 
 - **APK downloads**: Download the APK directly from [CNB Releases](https://cnb.cool/Renakoni/VoiceBag/-/releases).
-- **In-app model downloads**: Inference bridges, official weights, shared resources, accelerator packs, community shared assets, and thumbnails are mirrored on CNB. The downloader probes reachable sources concurrently, selects an available route, and falls back to another host automatically if a transfer stalls.
+- **In-app downloads and updates**: Inference bridges, official weights, shared resources, accelerator packs, community shared assets, thumbnails, and app updates are mirrored on CNB. The app selects an available route automatically and falls back to another host if a transfer stalls.
 - **Community archives and offline import**: Main community voice archives are hosted on ModelScope and are directly accessible from mainland China. If an individual file fails due to network conditions, retry directly or download an offline bridge package from CNB Releases and import it in **Models**.
 
 <details>
