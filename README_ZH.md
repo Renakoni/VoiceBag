@@ -26,7 +26,7 @@
 
 <p align="center">
   <a href="https://github.com/Renakoni/VoiceBag/releases/latest"><strong>下载 APK</strong></a>
-  · <a href="https://cnb.cool/Renakoni/VoiceBag/-/releases">CNB 镜像</a>
+  · <a href="https://cnb.cool/Renakoni/VoiceBag">CNB 镜像</a>
   · <a href="#支持模型与计划">支持模型</a>
   · <a href="#快速上手">快速上手</a>
   · <a href="#性能与质量">性能与质量</a>

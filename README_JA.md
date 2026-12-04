@@ -26,7 +26,7 @@
 
 <p align="center">
   <a href="https://github.com/Renakoni/VoiceBag/releases/latest"><strong>APK をダウンロード</strong></a>
-  · <a href="https://cnb.cool/Renakoni/VoiceBag/-/releases">CNB ミラー</a>
+  · <a href="https://cnb.cool/Renakoni/VoiceBag">CNB ミラー</a>
   · <a href="#対応モデルとロードマップ">対応モデル</a>
   · <a href="#使い方">使い方</a>
   · <a href="#性能と品質">性能と品質</a>

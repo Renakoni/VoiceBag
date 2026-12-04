@@ -26,7 +26,7 @@
 
 <p align="center">
   <a href="https://github.com/Renakoni/VoiceBag/releases/latest"><strong>Download APK</strong></a>
-  · <a href="https://cnb.cool/Renakoni/VoiceBag/-/releases">CNB Mirror</a>
+  · <a href="https://cnb.cool/Renakoni/VoiceBag">CNB Mirror</a>
   · <a href="#models-and-roadmap">Models</a>
   · <a href="#getting-started">Getting Started</a>
   · <a href="#performance-and-quality">Performance</a>
