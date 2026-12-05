@@ -10,13 +10,13 @@
   "format": 2,
   "displayName": "Qwen3-TTS-0.6B",
   "version": "7",
-  "revision": "294119f1a4f03676d54c29db1f0a8431b84efb47a78937d4c29a396f4e0bee42",
+  "revision": "1a9f11706f1cebf6aa590b2f1cf43b5bb9a898a8d03e2b4f2910d715272e7466",
   "minSdk": 30,
   "parts": [
     {
       "url": "https://github.com/Renakoni/VoiceBag/releases/download/qwen3-runtime-v7/qwen3-backend-v7-arm64-v8a.zip",
       "bytes": 20716230,
-      "sha256": "294119f1a4f03676d54c29db1f0a8431b84efb47a78937d4c29a396f4e0bee42"
+      "sha256": "1a9f11706f1cebf6aa590b2f1cf43b5bb9a898a8d03e2b4f2910d715272e7466"
     }
   ],
   "files": {

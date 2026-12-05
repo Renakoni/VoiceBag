@@ -10,12 +10,12 @@
   "format": 2,
   "displayName": "Ming-TTS 0.5B",
   "version": "9",
-  "revision": "c9f8fb9feb44275106f85f0f1c78cbd769ec13a9165ac1981dcae0d7cfd0bd5d",
+  "revision": "d55b714f0f9fc29a40045288766da23cbb53f2f9f65e1f6b9514e047f8c49a9e",
   "parts": [
     {
       "url": "https://github.com/Renakoni/VoiceBag/releases/download/ming-runtime-v9/ming-backend-v9-arm64-v8a.zip",
       "bytes": 18514811,
-      "sha256": "c9f8fb9feb44275106f85f0f1c78cbd769ec13a9165ac1981dcae0d7cfd0bd5d"
+      "sha256": "d55b714f0f9fc29a40045288766da23cbb53f2f9f65e1f6b9514e047f8c49a9e"
     }
   ],
   "files": {

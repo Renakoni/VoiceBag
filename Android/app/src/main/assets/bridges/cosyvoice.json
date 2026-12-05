@@ -12,12 +12,12 @@
   "format": 2,
   "displayName": "CosyVoice3-0.5B",
   "version": 7,
-  "revision": "8ed3cd3759349ec3f1c8cf51667295c0ac04c53ed80daffdb76dd6342f1affaf",
+  "revision": "a890644b5289e48a690190295514c3c7b9df2885a3c99d69c972f4f1ad25f16c",
   "parts": [
     {
       "url": "https://github.com/Renakoni/VoiceBag/releases/download/cosyvoice-runtime-v7/cosyvoice-backend-v7-arm64-v8a.zip",
       "bytes": 13311593,
-      "sha256": "8ed3cd3759349ec3f1c8cf51667295c0ac04c53ed80daffdb76dd6342f1affaf"
+      "sha256": "a890644b5289e48a690190295514c3c7b9df2885a3c99d69c972f4f1ad25f16c"
     }
   ],
   "files": {
