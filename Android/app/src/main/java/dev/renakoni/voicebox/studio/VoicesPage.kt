@@ -335,7 +335,7 @@ private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Bool
     var removing by remember { mutableStateOf(false) }
     if (installed && status?.running != true) {
         IconButton(onClick = { removing = true }, enabled = enabled,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
             Icon(Icons.Outlined.Delete, resources.getString(R.string.model_remove_part, name), Modifier.size(20.dp))
         }
     } else {
