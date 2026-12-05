@@ -340,7 +340,8 @@ private fun ModelPart(title: String, bytes: Long, state: ModelPartState, enabled
 }
 
 @Composable
-internal fun RemoveModelPartDialog(title: String, enabled: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun RemoveModelPartDialog(title: String, enabled: Boolean, onDismiss: () -> Unit,
+    confirmAction: Int = R.string.model_remove_action, onConfirm: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss) {
         StudioCard(Modifier.width(256.dp), shape = RoundedCornerShape(14.dp)) {
@@ -355,7 +356,7 @@ internal fun RemoveModelPartDialog(title: String, enabled: Boolean, onDismiss: (
                         Text(stringResource(R.string.cancel))
                     }
                     StudioButton(onConfirm, enabled = enabled, style = StudioButtonStyle.Secondary) {
-                        Text(stringResource(R.string.model_remove_action),
+                        Text(stringResource(confirmAction),
                             color = if (enabled) colors.error else LocalContentColor.current)
                     }
                 }

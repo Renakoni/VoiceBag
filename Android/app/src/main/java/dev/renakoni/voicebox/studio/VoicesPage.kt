@@ -15,8 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -137,16 +139,30 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
                     onClick = { vm.select(voice); vm.tab = StudioTab.CREATE },
                     avatar = { RingedAvatar(voice.name, voice.avatarPath, selected, dim = !available) },
                     trailing = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!voice.builtIn || vm.acceptsReference(voice.model)) {
-                                IconButton(onClick = { vm.beginEditVoice(voice) }, enabled = !vm.busy && !vm.fileBusy) {
-                                    Icon(Icons.Outlined.Edit, resources.getString(R.string.edit_named_voice, voice.name),
-                                        Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-                                }
+                        val enabled = !vm.busy && !vm.fileBusy && !vm.loading
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { expanded = true }, enabled = enabled,
+                                colors = IconButtonDefaults.iconButtonColors(contentColor = colors.onSurfaceVariant)) {
+                                Icon(Icons.Default.MoreVert, resources.getString(R.string.named_voice_actions, voice.name),
+                                    Modifier.size(20.dp))
                             }
-                            IconButton(onClick = { deletingVoiceId = voice.id }, enabled = !vm.busy && !vm.fileBusy && !vm.loading) {
-                                Icon(Icons.Outlined.Delete, resources.getString(R.string.delete_voice),
-                                    Modifier.size(20.dp), tint = colors.error)
+                            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                                DropdownMenuItem(text = { Text(resources.getString(R.string.edit_voice)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                    enabled = enabled && (!voice.builtIn || vm.acceptsReference(voice.model)),
+                                    onClick = { expanded = false; vm.beginEditVoice(voice) })
+                                DropdownMenuItem(text = { Text(resources.getString(R.string.change_voice_model)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
+                                    enabled = enabled && vm.canChangeVoiceModel(voice),
+                                    onClick = { expanded = false; vm.beginVoiceModelSwitch(voice) })
+                                DropdownMenuItem(text = {
+                                    Text(resources.getString(R.string.delete_voice),
+                                        color = if (enabled) colors.error else LocalContentColor.current)
+                                }, leadingIcon = {
+                                    Icon(Icons.Outlined.Delete, null, tint = if (enabled) colors.error else LocalContentColor.current)
+                                }, enabled = enabled,
+                                    onClick = { expanded = false; deletingVoiceId = voice.id })
                             }
                         }
                     }) {
@@ -319,24 +335,21 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
 private fun OfficialWeightAction(name: String, installed: Boolean, enabled: Boolean, status: OfficialDownloadState?,
     download: () -> Unit, cancel: () -> Unit, remove: () -> Unit) {
     val resources = LocalResources.current
-    val colors = MaterialTheme.colorScheme
     var removing by remember { mutableStateOf(false) }
     if (installed && status?.running != true) {
-        IconButton(onClick = { removing = true }, enabled = enabled) {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(colors.error.copy(alpha = .14f)),
-                contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Close, resources.getString(R.string.model_remove_part, name),
-                    Modifier.size(18.dp), tint = colors.error)
-            }
+        IconButton(onClick = { removing = true }, enabled = enabled,
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+            Icon(Icons.Outlined.Delete, resources.getString(R.string.model_remove_part, name), Modifier.size(20.dp))
         }
     } else {
         VoiceDownloadAction(name, enabled, status?.running == true, status?.percent, download, cancel,
             canCancel = status?.cancelRequested != true)
     }
-    if (removing) RemoveModelPartDialog(name, enabled, onDismiss = { removing = false }, onConfirm = {
-        removing = false
-        remove()
-    })
+    if (removing) RemoveModelPartDialog(name, enabled, onDismiss = { removing = false },
+        confirmAction = R.string.remove_local_voice_weights, onConfirm = {
+            removing = false
+            remove()
+        })
 }
 
 @Composable

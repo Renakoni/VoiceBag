@@ -87,7 +87,7 @@ import org.json.JSONObject
 data class VoiceDraft(val id: String = UUID.randomUUID().toString(), val name: String = "",
     val modelRef: ModelRef? = null, val audioPath: String = "", val audioName: String = "",
     val transcript: String = "", val durationMs: Long = 0, val referenceLanguage: String = "auto", val avatarPath: String = "",
-    val communityPreset: Boolean = false) {
+    val communityPreset: Boolean = false, val switchFromModel: ModelRef? = null) {
     fun transcriptOptional(audioOptional: Boolean) =
         audioOptional && (audioPath.isBlank() || modelRef?.requiresPairedReference != true)
 }
@@ -609,6 +609,25 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         editorError = null
     }
     fun edit(value: VoiceDraft) { draft = value; editorError = null }
+    internal fun voiceModelAlternatives(source: ModelRef) = cloneModels.filter { it.ref != source && resourcesReady(it.ref) }
+
+    internal fun canChangeVoiceModel(voice: StudioVoice): Boolean =
+        !(voice.builtIn && isOfficial(voice.model)) && voice.audioPath.isNotBlank() && voiceModelAlternatives(voice.model).isNotEmpty()
+
+    internal fun beginVoiceModelSwitch(voice: StudioVoice) {
+        if (busy || fileBusy || loading || !canChangeVoiceModel(voice)) return
+        val copyName = app.getString(R.string.voice_copy_name, voice.name)
+        var name = copyName
+        var number = 2
+        while (nameExists(name)) {
+            name = app.getString(R.string.voice_copy_numbered_name, copyName, number++)
+        }
+        editorError = null
+        draft = VoiceDraft(name = name, audioPath = voice.audioPath, audioName = voice.audioName,
+            transcript = voice.transcript, durationMs = voice.durationMs, referenceLanguage = voice.referenceLanguage,
+            avatarPath = voice.avatarPath, communityPreset = voice.communityPreset, switchFromModel = voice.model)
+    }
+
     fun closeEditor() {
         if (fileBusy) return
         audio.stop()
@@ -734,6 +753,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (fileBusy || busy) return
         if (value.name.isBlank() || value.modelRef == null || cloneModels.none { it.ref == value.modelRef }) {
             editorError = UiText(R.string.voice_fields_required)
+            return
+        }
+        if (value.switchFromModel != null && voiceModelAlternatives(value.switchFromModel).none { it.ref == value.modelRef }) {
+            editorError = UiText(R.string.model_unavailable)
             return
         }
         val audioOptional = optionalReference(value.modelRef)
