@@ -346,14 +346,17 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
     val resources = LocalResources.current
     val focus = LocalFocusManager.current
     val editedVoice = vm.voices.firstOrNull { it.id == draft.id }
-    val switchModels = draft.switchFromModel?.let(vm::voiceModelAlternatives)
-    val switching = switchModels != null
+    val sourceModel = draft.switchFromModel
+    val switching = sourceModel != null
+    val modelChoices by remember(vm, sourceModel) {
+        derivedStateOf { sourceModel?.let(vm::voiceModelAlternatives) ?: vm.cloneModels }
+    }
     val enabled = !vm.fileBusy && !vm.busy
-    val canSave = enabled && (switchModels == null || switchModels.any { it.ref == draft.modelRef })
-    val canDelete = enabled && !vm.loading
+    val canSave = if (switching) vm.voiceActionsEnabled && draft.modelRef != null && modelChoices.isNotEmpty() else enabled
+    val canDelete = vm.voiceActionsEnabled
     val audioOptional = vm.optionalReference(draft.modelRef)
     val transcriptOptional = draft.transcriptOptional(audioOptional)
-    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable(draft.id) { mutableStateOf(false) }
     val title = when {
         switching -> R.string.change_voice_model
         editedVoice != null -> R.string.edit_voice
@@ -373,11 +376,15 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
             shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StepTitle("01", resources.getString(if (switching) R.string.select_replacement_model else R.string.select_base_voice))
+            if (switching && modelChoices.isEmpty() && !vm.loading) {
+                Text(resources.getString(R.string.model_unavailable), style = MaterialTheme.typography.bodyMedium)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val official = vm.officialModels.associateBy { it.ref }
-                (switchModels ?: vm.cloneModels).forEach { model ->
+                val officialModels = vm.officialModels
+                val official = remember(officialModels) { officialModels.associateBy { it.ref } }
+                modelChoices.forEach { model ->
                     FilterChip(selected = draft.modelRef == model.ref,
-                        onClick = { vm.edit(draft.copy(modelRef = model.ref)) },
+                        onClick = { vm.selectDraftModel(model.ref) },
                         label = { Text(official[model.ref]?.displayName(resources) ?: model.displayName) },
                         enabled = enabled,
                         leadingIcon = if (draft.modelRef == model.ref) {
@@ -426,7 +433,7 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
                 minLines = 3, maxLines = 6,
                 enabled = !vm.fileBusy, shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth())
-            if (!transcriptOptional) {
+            if (!transcriptOptional && draft.modelRef != null) {
                 LanguageChoice(resources.getString(R.string.reference_language), draft.referenceLanguage, !vm.fileBusy,
                     vm.languages(draft.modelRef), onSelect = { vm.edit(draft.copy(referenceLanguage = it)) })
             }

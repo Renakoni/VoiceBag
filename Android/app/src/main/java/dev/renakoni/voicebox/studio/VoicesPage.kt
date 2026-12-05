@@ -139,7 +139,7 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
                     onClick = { vm.select(voice); vm.tab = StudioTab.CREATE },
                     avatar = { RingedAvatar(voice.name, voice.avatarPath, selected, dim = !available) },
                     trailing = {
-                        val enabled = !vm.busy && !vm.fileBusy && !vm.loading
+                        val enabled = vm.voiceActionsEnabled
                         var expanded by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { expanded = true }, enabled = enabled,
@@ -156,12 +156,9 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
                                     leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
                                     enabled = enabled && vm.canChangeVoiceModel(voice),
                                     onClick = { expanded = false; vm.beginVoiceModelSwitch(voice) })
-                                DropdownMenuItem(text = {
-                                    Text(resources.getString(R.string.delete_voice),
-                                        color = if (enabled) colors.error else LocalContentColor.current)
-                                }, leadingIcon = {
-                                    Icon(Icons.Outlined.Delete, null, tint = if (enabled) colors.error else LocalContentColor.current)
-                                }, enabled = enabled,
+                                DropdownMenuItem(text = { Text(resources.getString(R.string.delete_voice)) },
+                                    leadingIcon = { Icon(Icons.Outlined.Delete, null) }, enabled = enabled,
+                                    colors = MenuDefaults.itemColors(textColor = colors.error, leadingIconColor = colors.error),
                                     onClick = { expanded = false; deletingVoiceId = voice.id })
                             }
                         }
@@ -184,7 +181,7 @@ internal fun VoicesPage(vm: StudioViewModel, modifier: Modifier) {
             }
         }
         otherVoices.firstOrNull { it.id == deletingVoiceId }?.let { voice ->
-            DeleteVoiceDialog(voice.name, enabled = !vm.busy && !vm.fileBusy && !vm.loading,
+            DeleteVoiceDialog(voice.name, enabled = vm.voiceActionsEnabled,
                 onDismiss = { deletingVoiceId = null }, onDelete = {
                     deletingVoiceId = null
                     vm.deleteVoice(voice)

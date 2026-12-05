@@ -81,6 +81,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
+import java.util.TreeSet
 import java.util.UUID
 import org.json.JSONObject
 
@@ -264,6 +265,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val selectedVoice get() = voices.firstOrNull { it.id == selectedId }
     val busy get() = state.busy || pendingRequest != null || importing || community.working ||
         (officialDownload.requestId != null && !officialDownload.finished) || streamPreview != null
+    internal val voiceActionsEnabled get() = !busy && !fileBusy && !loading
     val backend get() = if (ExecutionBackend.WEBGPU in availableBackends) ExecutionBackend.WEBGPU else ExecutionBackend.CPU
     val selectedModelNeedsGpu get() = !gpuEnabled && selectedVoice?.let(::modelFor)?.executionModes ==
         setOf(ExecutionBackend.WEBGPU)
@@ -550,11 +552,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun voiceName(voice: StudioVoice, resources: Resources): String =
         officialModels.firstOrNull { voice.builtIn && it.ref == voice.model }
             ?.displayName(resources) ?: voice.name
+    private fun voiceNames(voiceId: String? = null, modelRef: ModelRef? = null): Sequence<String> =
+        officialModels.asSequence().filterNot { it.ref == modelRef }.map { it.name } +
+            models.asSequence().filterNot { it.ref == modelRef }.map { it.displayName } +
+            voices.asSequence().filterNot { it.id == voiceId || (it.builtIn && it.model == modelRef) }.map { it.name }
+
     private fun nameExists(name: String, voiceId: String? = null, modelRef: ModelRef? = null): Boolean {
-        val names = officialModels.filterNot { it.ref == modelRef }.map { it.name } +
-            models.filterNot { it.ref == modelRef }.map { it.displayName } +
-            voices.filterNot { it.id == voiceId || (it.builtIn && it.model == modelRef) }.map { it.name }
-        return names.any { it.trim().equals(name.trim(), ignoreCase = true) }
+        val trimmed = name.trim()
+        return voiceNames(voiceId, modelRef).any { it.trim().equals(trimmed, ignoreCase = true) }
     }
     fun downloadOfficial(official: OfficialVoice) {
         if (busy || fileBusy) return
@@ -609,17 +614,39 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         editorError = null
     }
     fun edit(value: VoiceDraft) { draft = value; editorError = null }
-    internal fun voiceModelAlternatives(source: ModelRef) = cloneModels.filter { it.ref != source && resourcesReady(it.ref) }
+
+    internal fun selectDraftModel(ref: ModelRef) {
+        val value = draft ?: return
+        val language = LanguageTags.normalize(value.referenceLanguage)
+        val referenceLanguage = if (value.switchFromModel != null && language != "auto" &&
+            languages(ref).none { LanguageTags.normalize(it) == language }) "auto" else value.referenceLanguage
+        edit(value.copy(modelRef = ref, referenceLanguage = referenceLanguage))
+    }
+
+    private fun canSwitchVoiceModelTo(ref: ModelRef, source: ModelRef): Boolean {
+        if (ref == source || !resourcesReady(ref) || !acceptsReference(ref)) return false
+        // Base model readiness can omit resources used only for cloning.
+        val clonePack = when (ref.backendId) {
+            MingModelPackage.BACKEND -> MingModelPackage.CLONE
+            "omnivoice" -> "encoders"
+            else -> return true
+        }
+        return resourcePacks[ref.backendId]?.any { it.id == clonePack && it.installed } == true
+    }
+
+    internal fun voiceModelAlternatives(source: ModelRef) = models.filter { canSwitchVoiceModelTo(it.ref, source) }
 
     internal fun canChangeVoiceModel(voice: StudioVoice): Boolean =
-        !(voice.builtIn && isOfficial(voice.model)) && voice.audioPath.isNotBlank() && voiceModelAlternatives(voice.model).isNotEmpty()
+        !(voice.builtIn && isOfficial(voice.model)) && voice.audioPath.isNotBlank() &&
+            models.any { canSwitchVoiceModelTo(it.ref, voice.model) }
 
     internal fun beginVoiceModelSwitch(voice: StudioVoice) {
-        if (busy || fileBusy || loading || !canChangeVoiceModel(voice)) return
-        val copyName = app.getString(R.string.voice_copy_name, voice.name)
+        if (!voiceActionsEnabled || !canChangeVoiceModel(voice)) return
+        val names = voiceNames().map(String::trim).toCollection(TreeSet(String.CASE_INSENSITIVE_ORDER))
+        val copyName = app.getString(R.string.voice_copy_name, voice.name.trim())
         var name = copyName
         var number = 2
-        while (nameExists(name)) {
+        while (name in names) {
             name = app.getString(R.string.voice_copy_numbered_name, copyName, number++)
         }
         editorError = null
@@ -751,15 +778,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun saveVoice() {
         val value = draft ?: return
         if (fileBusy || busy) return
-        if (value.name.isBlank() || value.modelRef == null || cloneModels.none { it.ref == value.modelRef }) {
+        val model = value.modelRef
+        if (value.name.isBlank() || model == null) {
             editorError = UiText(R.string.voice_fields_required)
             return
         }
-        if (value.switchFromModel != null && voiceModelAlternatives(value.switchFromModel).none { it.ref == value.modelRef }) {
-            editorError = UiText(R.string.model_unavailable)
+        val sourceModel = value.switchFromModel
+        val modelAvailable = if (sourceModel == null) acceptsReference(model) && models.any { it.ref == model }
+            else !loading && canSwitchVoiceModelTo(model, sourceModel)
+        if (!modelAvailable) {
+            editorError = UiText(if (sourceModel == null) R.string.voice_fields_required else R.string.model_unavailable)
             return
         }
-        val audioOptional = optionalReference(value.modelRef)
+        val audioOptional = optionalReference(model)
         if ((!audioOptional && value.audioPath.isBlank()) || (!value.transcriptOptional(audioOptional) && value.transcript.isBlank())) {
             editorError = UiText(R.string.reference_required)
             return
@@ -780,13 +811,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     val previous = store.voices()
                     val old = previous.firstOrNull { it.id == value.id }?.audioPath
                     val source = value.audioPath.takeIf { it.isNotBlank() }?.let(::File)
-                    val copy = source?.takeIf { it.path != old }?.let { File(referenceRoot, "${UUID.randomUUID()}.${it.extension}") }
-                    val voice = StudioVoice(value.id, value.name.trim(), value.modelRef,
+                    // Studio recordings stay on disk until the last saved voice releases them.
+                    val copy = source?.takeUnless { file ->
+                        file.path == old || (file.parentFile == referenceRoot && previous.any { it.audioPath == file.path })
+                    }?.let { File(referenceRoot, "${UUID.randomUUID()}.${it.extension}") }
+                    val voice = StudioVoice(value.id, value.name.trim(), model,
                         copy?.absolutePath ?: value.audioPath, value.audioName, value.transcript.trim(), value.durationMs,
                         referenceLanguage = value.referenceLanguage, avatarPath = value.avatarPath, communityPreset = value.communityPreset)
                     try {
                         source?.let {
-                            require(it.isFile)
+                            requireUi(it.isFile) { UiText(R.string.reference_missing) }
                             if (copy != null) it.copyTo(copy)
                         }
                         store.save(previous.filterNot { it.id == voice.id } + voice)
@@ -810,12 +844,12 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 tab = StudioTab.CREATE
                 notify(UiText(R.string.voice_saved))
                 if (loading) refreshResources()
-            }.onFailure { editorError = UiText(R.string.voice_save_failed) }
+            }.onFailure { editorError = it.userText() ?: UiText(R.string.voice_save_failed) }
         }
     }
 
     fun deleteVoice(voice: StudioVoice) {
-        if (busy || fileBusy || loading || voice !in voices || (voice.builtIn && isOfficial(voice.model))) return
+        if (!voiceActionsEnabled || voice !in voices || (voice.builtIn && isOfficial(voice.model))) return
         val remaining = voices.filterNot { it.id == voice.id }
         val defaultId = defaultVoiceId(voice.model)
         val removeModel = !isOfficial(voice.model) &&
