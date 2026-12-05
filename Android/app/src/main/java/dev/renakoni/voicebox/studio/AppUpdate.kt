@@ -67,8 +67,7 @@ internal data class AppUpdate(val version: String, val code: Int, val notesHtml:
             val tag = latest.getOrNull() ?: return@coroutineScope mirror
             val candidate = releaseVersion(tag) ?: return@coroutineScope mirror
             val available = mirror?.let { checkNotNull(releaseVersion("v${it.version}")) } ?: installed
-            val comparison = compareVersions(candidate, available)
-            if (comparison < 0 || (comparison == 0 && mirror == null)) return@coroutineScope mirror
+            if (compareVersions(candidate, available) <= 0) return@coroutineScope mirror
             try { githubRelease(tag) ?: mirror } catch (error: Exception) { mirror ?: throw error }
         }
 

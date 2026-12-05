@@ -172,9 +172,8 @@ private fun orderedSources(original: List<String>, bytes: Long, checkCancelled: 
     checkCancelled()
     val urls = DownloadSources.candidates(original)
     if (urls.size < 2) return urls
-    val preferFirst = DownloadSources.isGitHubReleaseAsset(urls.first())
-    val index = preferred?.getOrPut(urls.map { URL(it).authority }) { preferredMirror(urls, bytes, preferFirst, checkCancelled) }
-        ?: preferredMirror(urls, bytes, preferFirst, checkCancelled)
+    val index = preferred?.getOrPut(urls.map { URL(it).authority }) { preferredMirror(urls, bytes, checkCancelled) }
+        ?: preferredMirror(urls, bytes, checkCancelled)
     return listOf(urls[index]) + urls.filterIndexed { i, _ -> i != index }
 }
 
@@ -184,30 +183,22 @@ private fun Response.offersFile(bytes: Long): Boolean {
         (length == null || length == bytes)
 }
 
-internal fun preferredMirror(urls: List<String>, bytes: Long, preferFirst: Boolean, checkCancelled: () -> Unit): Int {
+private fun preferredMirror(urls: List<String>, bytes: Long, checkCancelled: () -> Unit): Int {
     val calls = urls.map { mirrorClient.newCall(Request.Builder().url(it).head().header("Accept-Encoding", "identity").build()) }
-    val results = LinkedBlockingQueue<Pair<Int, Boolean>>()
+    val results = LinkedBlockingQueue<Int>()
     try {
         calls.forEachIndexed { index, call -> call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) { results.add(index to false) }
+            override fun onFailure(call: Call, e: IOException) { results.add(-1) }
             override fun onResponse(call: Call, response: Response) {
-                response.use { results.add(index to it.offersFile(bytes)) }
+                response.use { results.add(if (it.offersFile(bytes)) index else -1) }
             }
         }) }
         var remaining = calls.size
-        var awaitingPrimary = preferFirst
-        var fallback: Int? = null
         while (remaining > 0) {
             checkCancelled()
-            val (index, available) = results.poll(100, TimeUnit.MILLISECONDS) ?: continue
+            val index = results.poll(100, TimeUnit.MILLISECONDS) ?: continue
             remaining--
-            if (available) {
-                if (index == 0 || !awaitingPrimary) return index
-                if (fallback == null) fallback = index
-            } else if (index == 0) {
-                awaitingPrimary = false
-                fallback?.let { return it }
-            }
+            if (index >= 0) return index
         }
         return 0
     } finally {

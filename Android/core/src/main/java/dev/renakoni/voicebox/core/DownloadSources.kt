@@ -9,21 +9,18 @@ object DownloadSources {
     private const val dictionary = "https://github.com/r9y9/open_jtalk/releases/download/v1.11.1/open_jtalk_dic_utf_8-1.11.tar.gz"
     private const val azurLane = "https://huggingface.co/Moear/AzurLane-GPT-SoVITS-v2ProPlus/resolve/f7bd0f4a0067bea12f456b39b816bb98ed187245/"
 
-    internal fun githubUrl(url: String) = when {
-        url.startsWith("$legacyReleases/download/") -> GitHubReleases.releasesUrl + url.removePrefix(legacyReleases)
-        url.startsWith("$cnbReleases/download/") -> GitHubReleases.releasesUrl + url.removePrefix(cnbReleases)
-        else -> url
-    }
-
-    internal fun isGitHubReleaseAsset(url: String) = url.startsWith("${GitHubReleases.releasesUrl}/download/")
+    internal fun githubUrl(url: String) = if (url.startsWith("$legacyReleases/download/"))
+        GitHubReleases.releasesUrl + url.removePrefix(legacyReleases) else url
 
     internal fun candidates(urls: List<String>): List<String> = buildSet {
         for (original in urls) {
             val url = githubUrl(original)
             add(url)
             when {
-                isGitHubReleaseAsset(url) ->
+                url.startsWith("${GitHubReleases.releasesUrl}/download/") ->
                     add(cnbReleases + url.removePrefix(GitHubReleases.releasesUrl))
+                url.startsWith("$cnbReleases/download/") ->
+                    add(GitHubReleases.releasesUrl + url.removePrefix(cnbReleases))
                 url.startsWith(azurLane) ->
                     add("$cnbReleases/download/community-azurlane-v1/${url.substringAfterLast('/')}")
                 url.startsWith(genie) || url.startsWith(gpt) || url == dictionary -> {
