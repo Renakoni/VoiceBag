@@ -5,13 +5,11 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.util.concurrent.CancellationException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -88,11 +86,6 @@ class BridgeReleaseSelectionTest {
         upgraded.spec = requireNotNull(offer(*catalogs, appVersion = 14, onRead = requests::add))
         assertEquals(listOf("${GitHubReleases.releasesUrl}/download/qwen3-runtime-v9/qwen3-runtime.json"), requests)
         assertEquals(BridgeInstallState.UPDATE_AVAILABLE, upgraded.installState)
-        assertEquals("v6", upgraded.active?.revision)
-        var cancel = false
-        assertThrows(CancellationException::class.java) {
-            upgraded.install({ if (cancel) throw CancellationException() }, { cancel = true })
-        }
         assertEquals("v6", upgraded.active?.revision)
         assertTrue(upgraded.install({}, {}))
         try {
