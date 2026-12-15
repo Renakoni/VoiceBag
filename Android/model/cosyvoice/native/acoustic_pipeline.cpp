@@ -3,6 +3,7 @@
 #include "cosyvoice-internal.h"
 #include "istft.h"
 #include "ort_backend.h"
+#include "dimensity.h"
 
 #include <MNN/Interpreter.hpp>
 #include <MNN/Tensor.hpp>
@@ -104,6 +105,8 @@ struct AcousticPipeline::State {
           flow_noise(read_noise(directory / "flow-noise.f32", channels)),
           hift_noise(read_noise(directory / "hift-noise.f32", 9)),
           flow_cache(cache), streaming(stream) {
+        const double t_ctor = vb::nowMs();
+        vb::info("acoustic init streaming=%d ort_threads=%d htp=%d", streaming ? 1 : 0, cpu_threads, htp ? 1 : 0);
         set_reference(voice);
         const auto cpu = session_options(cpu_threads);
         if (streaming) {
@@ -124,19 +127,34 @@ struct AcousticPipeline::State {
         }
         interpreter->setCacheFile(flow_cache.c_str());
         MNN::BackendConfig config;
-        config.precision = MNN::BackendConfig::Precision_High;
-        config.power = MNN::BackendConfig::Power_High;
+        // Mali-G925 verification (Dimensity 9400, OpenCL 3.0): Precision_High keeps
+        // the fp32 flow numerics finite. Precision_Normal/Low switch the backend to
+        // fp16 buffers and overflow to NaN on this graph, so High stays the default.
+        const int precision = vb::envInt("VOICEBOX_COSY_MNN_PRECISION", static_cast<int>(MNN::BackendConfig::Precision_High));
+        const int power = vb::envInt("VOICEBOX_COSY_MNN_POWER", static_cast<int>(MNN::BackendConfig::Power_High));
+        config.precision = static_cast<MNN::BackendConfig::PrecisionMode>(precision);
+        config.power = static_cast<MNN::BackendConfig::PowerMode>(power);
         MNN::ScheduleConfig schedule;
-        schedule.type = MNN_FORWARD_OPENCL;
-        schedule.backupType = MNN_FORWARD_OPENCL;
-        schedule.mode = MNN_GPU_MEMORY_BUFFER | MNN_GPU_TUNING_WIDE;
+        // Buffer + Wide tuning is the fastest steady-state combination measured on
+        // Mali-G925. IMAGE mode hangs in resizeSession and Fast/None tuning is slower.
+        const int mnn_type = vb::envInt("VOICEBOX_COSY_MNN_TYPE", static_cast<int>(MNN_FORWARD_OPENCL));
+        const int mnn_backup = vb::envInt("VOICEBOX_COSY_MNN_BACKUP", static_cast<int>(MNN_FORWARD_OPENCL));
+        const int mnn_mode = vb::envInt("VOICEBOX_COSY_MNN_MODE", static_cast<int>(MNN_GPU_MEMORY_BUFFER | MNN_GPU_TUNING_WIDE));
+        schedule.type = static_cast<MNNForwardType>(mnn_type);
+        schedule.backupType = static_cast<MNNForwardType>(mnn_backup);
+        schedule.mode = static_cast<uint32_t>(mnn_mode);
         schedule.backendConfig = &config;
+        const double t_session = vb::nowMs();
         flow = interpreter->createSession(schedule);
         int backends[2]{};
-        if (!flow || !interpreter->getSessionInfo(flow, MNN::Interpreter::BACKENDS, backends) ||
-            backends[0] != MNN_FORWARD_OPENCL) {
+        const bool info_ok = flow && interpreter->getSessionInfo(flow, MNN::Interpreter::BACKENDS, backends);
+        vb::info("MNN createSession forward=%d backup=%d mode=0x%x precision=%d power=%d ok=%d backends=[%d,%d] ms=%.1f",
+                 mnn_type, mnn_backup, mnn_mode, precision, power, flow ? 1 : 0, backends[0], backends[1],
+                 vb::nowMs() - t_session);
+        if (!flow || !info_ok || backends[0] != static_cast<MNNForwardType>(mnn_type)) {
             throw std::runtime_error("Cannot initialize the MNN OpenCL session");
         }
+        vb::info("acoustic init done ms=%.1f", vb::nowMs() - t_ctor);
         const char *const names[]{"x", "mu", "mask", "spks", "cond", "t"};
         const auto inputs = interpreter->getSessionInputAll(flow);
         for (std::size_t i = 0; i < flow_inputs.size(); ++i) {
@@ -151,6 +169,7 @@ struct AcousticPipeline::State {
     }
 
     void resize_flow(int frames) {
+        const double t_resize = vb::nowMs();
         const std::array<std::vector<int>, 6> shapes{
             {{1, channels, frames}, {1, channels, frames}, {1, 1, frames},
              {1, channels}, {1, channels, frames}, {1}}};
@@ -158,7 +177,11 @@ struct AcousticPipeline::State {
             interpreter->resizeTensor(flow_inputs[i], shapes[i]);
         }
         interpreter->resizeSession(flow);
-        interpreter->updateCacheFile(flow);
+        const double t_resized = vb::nowMs();
+        const bool update_cache = vb::envBool("VOICEBOX_COSY_MNN_UPDATE_CACHE", true);
+        if (update_cache) interpreter->updateCacheFile(flow);
+        vb::info("MNN resize_flow frames=%d resize_ms=%.1f update_cache=%d update_ms=%.1f",
+                 frames, t_resized - t_resize, update_cache ? 1 : 0, vb::nowMs() - t_resized);
         flow_output = interpreter->getSessionOutput(flow, "estimator_out");
         if (!flow_output || flow_output->elementSize() != channels * frames) {
             throw std::runtime_error("Unexpected Flow output shape");
@@ -323,8 +346,14 @@ AcousticResult AcousticPipeline::infer_mel(std::span<const int> tokens, bool fin
         tensor(s.memory, s.prompt->feat.data, std::array<int64_t, 3>{1, prompt_frames, channels}),
         tensor(s.memory, s.prompt->embedding.data, std::array<int64_t, 2>{1, 192})};
     auto &conditioner = finalize ? s.conditioner : s.stream_conditioner;
+    const double t_cond = vb::nowMs();
     auto cond = conditioner.Run(Ort::RunOptions{nullptr}, conditioner_inputs, inputs.data(), inputs.size(),
                                 conditioner_outputs, std::size(conditioner_outputs));
+    vb::info("ORT conditioner finalize=%d tokens=%zu prompt_tokens=%zu prompt_frames=%d target_frames=%zu flow_frames=%zu ms=%.1f",
+             finalize ? 1 : 0, tokens.size(), s.prompt_tokens.size(), prompt_frames, target_frames, flow_frames, vb::nowMs() - t_cond);
+    if (prompt_frames > 480) {
+        vb::warn("prompt_frames=%d is large; Flow cost grows with prompt frames on Mali - a 5-10 s reference is much faster", prompt_frames);
+    }
     AcousticResult result{};
     if (s.flow_frames != static_cast<int>(flow_frames)) {
         s.resize_flow(static_cast<int>(flow_frames));
@@ -361,8 +390,13 @@ AcousticResult AcousticPipeline::infer_mel(std::span<const int> tokens, bool fin
             copy_to_gpu(i + 1, cond[i].GetTensorData<float>(), widths[i], padded[i], rows[i]);
         }
         copy_to_gpu(5, times.data() + step, 1, 1, 1);
-        if (s.interpreter->runSession(s.flow) != MNN::NO_ERROR ||
-            !s.flow_output->copyToHostTensor(s.host_output.get())) {
+        const double t_run = vb::nowMs();
+        const auto run_status = s.interpreter->runSession(s.flow);
+        const double t_run_done = vb::nowMs();
+        const bool copied = run_status == MNN::NO_ERROR && s.flow_output->copyToHostTensor(s.host_output.get());
+        vb::info("MNN flow step=%zu status=%d run_ms=%.1f copy_wait_ms=%.1f copied=%d",
+                 step, static_cast<int>(run_status), t_run_done - t_run, vb::nowMs() - t_run_done, copied ? 1 : 0);
+        if (!copied) {
             throw std::runtime_error("MNN OpenCL Flow evaluation failed");
         }
         const float delta = times[step + 1] - times[step];
@@ -377,6 +411,9 @@ AcousticResult AcousticPipeline::infer_mel(std::span<const int> tokens, bool fin
                     result.mel.data() + band * target_frames);
     }
     if (!std::all_of(result.mel.begin(), result.mel.end(), [](float value) { return std::isfinite(value); })) {
+        const auto bad = std::count_if(result.mel.begin(), result.mel.end(), [](float value) { return !std::isfinite(value); });
+        vb::error("non-finite Flow output values=%lld/%zu (check VOICEBOX_COSY_MNN_PRECISION; fp16 overflows on Mali)",
+                  static_cast<long long>(bad), result.mel.size());
         throw std::runtime_error("Non-finite Flow output");
     }
     return result;
@@ -389,14 +426,17 @@ void AcousticPipeline::render_pcm(AcousticResult &result, std::size_t from_frame
     if (from_frame >= target_frames || result.mel.size() % channels != 0 || samples > s.hift_noise.size() / 9) {
         throw std::runtime_error("Invalid HiFT Mel length");
     }
+    const double t_hift = vb::nowMs();
     std::array hift_values{
         tensor(s.memory, result.mel.data(), std::array<int64_t, 3>{1, channels, static_cast<int64_t>(target_frames)}),
         tensor(s.memory, s.hift_noise.data(), std::array<int64_t, 3>{1, static_cast<int64_t>(samples), 9})};
     const auto left = s.streaming && from_frame > decoder_history_frames
         ? from_frame - decoder_history_frames : 0;
     auto spectrum = s.run_hift(hift_values, target_frames, left);
+    const double t_after_hift = vb::nowMs();
     result.pcm = hift_istft({spectrum[0].GetTensorData<float>(), spectrum[0].GetTensorTypeAndShapeInfo().GetElementCount()},
                            {spectrum[1].GetTensorData<float>(), spectrum[1].GetTensorTypeAndShapeInfo().GetElementCount()});
+    vb::info("HiFT frames=%zu hift_ms=%.1f istft_ms=%.1f", target_frames, t_after_hift - t_hift, vb::nowMs() - t_after_hift);
     if (result.pcm.size() != (target_frames - left) * samples_per_frame) {
         throw std::runtime_error("Unexpected HiFT PCM length");
     }

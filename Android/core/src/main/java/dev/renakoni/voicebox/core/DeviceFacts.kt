@@ -7,6 +7,15 @@ import java.io.File
 /** Platform facts for the running process, including APKs running under ABI translation. */
 data class DeviceFacts(val manufacturer: String, val soc: String, val hardware: String, val model: String,
     val fingerprint: String, val abi: String) {
+    /** MediaTek Dimensity / Helio platforms (ARM Mali or Immortalis GPUs, no Hexagon DSP). */
+    val isMediaTek: Boolean get() = manufacturer.contains("mediatek", ignoreCase = true) ||
+        hardware.startsWith("mt", ignoreCase = true) || soc.startsWith("mt", ignoreCase = true)
+
+    /** Qualcomm Snapdragon platforms (Adreno GPU and Hexagon DSP). */
+    val isQualcomm: Boolean get() = manufacturer.contains("qualcomm", ignoreCase = true) ||
+        hardware.contains("qcom", ignoreCase = true) || soc.startsWith("sm", ignoreCase = true) ||
+        soc.startsWith("sdm", ignoreCase = true)
+
     companion object {
         @JvmStatic private external fun queryHexagonArch(): Int
 
