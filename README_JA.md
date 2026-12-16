@@ -37,7 +37,7 @@
 VoiceBag は、複数のオープンソース音声合成・声質クローンモデルをひとつのオフラインアプリにまとめた Android 向け音声ワークステーションです。表現コントロール、ストリーミング再生、ローカル HTTP API 連携まで端末単体で完結し、約 5 秒の参照音声と書き起こしから声質をクローンできます。
 
 > [!NOTE]
-> 本プロジェクトは Qualcomm Snapdragon 向けに特化して最適化しています。本来のパフォーマンスを引き出すなら Snapdragon 端末がおすすめです。MediaTek Dimensity については……ご武運をお祈りします。単純に作者に Dimensity 端末を買うお金がなく、個別最適化できないだけです。
+> 本プロジェクトは Qualcomm Snapdragon 向けに特化して最適化しています。MediaTek Dimensity（Mali / Immortalis GPU）でも CosyVoice3-0.5B 向けの CPU + OpenCL 経路が利用できます。実測値・制限・調整方法は [docs/DIMENSITY.md](docs/DIMENSITY.md) を参照してください。MediaTek の NPU/APU 加速には対応していません。
 
 <p align="center">
   <img src=".github/assets/screenshots/en/create.webp" width="195" alt="音声作成画面">
@@ -67,6 +67,7 @@ VoiceBag はプラグイン式の推論バックエンド設計を採用して�
 
 - **マルチモデルのオンデマンド拡張**：アプリ本体と推論バックエンドを分離し、必要なモデルのランタイムとリソースだけをアプリ内で導入・削除でき、**Settings → Storage management** から容量も整理できます。
 - **完全オフライン・ハードウェア加速**：モデルの準備後はネット接続もクラウド GPU も不要です。WebGPU・Vulkan・OpenCL・QNN GPU 加速に対応し、互換性のある Snapdragon 端末では Qualcomm QNN / Hexagon HTP による NPU ハイブリッド加速も利用できます。
+- **MediaTek Dimensity 対応**：CosyVoice3-0.5B は MediaTek Dimensity（Mali / Immortalis）で CPU + OpenCL 経路（Buffer + Wide チューニング + High 精度）を利用でき、`VB-DIMENSITY` タグで端末情報と各段階のタイミングを記録します。MediaTek APU/NPU には対応していません。詳しくは [docs/DIMENSITY.md](docs/DIMENSITY.md) を参照してください。
 - **公式ボイス・クローン・ローカル重み**：公式ボイスやワンタップのコミュニティボイスを利用できるほか、短い録音からのゼロショット・クロスリンガル合成に対応します。モデル別の感情・方言・読み上げ指示・ストリーミング再生に加え、`.ckpt`・`.pth`・`.safetensors` 重みの端末内変換も備えています。
 - **QQ ネイティブボイスメッセージ送信**：生成した音声を添付ファイルではなく、タップしてそのまま再生できる QQ の正規ボイスメッセージとして送信できます。[QQ 送信デモを見る](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **ローカル HTTP API**：軽量な `127.0.0.1` サーバーを内蔵。朗読アプリや Tasker から呼び出せるほか、ADB ポート転送を使えば PC からも利用できます。

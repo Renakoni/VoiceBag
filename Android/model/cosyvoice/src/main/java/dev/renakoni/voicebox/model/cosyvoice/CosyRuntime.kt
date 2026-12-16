@@ -1,9 +1,11 @@
 package dev.renakoni.voicebox.model.cosyvoice
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import dev.renakoni.voicebox.bridge.*
+import dev.renakoni.voicebox.core.DeviceFacts
 import dev.renakoni.voicebox.core.MediaAudioDecoder
 import dev.renakoni.voicebox.core.OutputStorage
 import dev.renakoni.voicebox.core.WavFileWriter
@@ -20,12 +22,40 @@ import java.util.UUID
 
 private const val RATE = 24000
 private const val TAG = "CosyVoiceWorker"
+private const val DIMENSITY_TAG = "VB-DIMENSITY"
 
 internal class CosyRuntime(private val context: Context, private val directory: File, private val work: File,
     private val resources: CosyResources, private val example: ModelRef, private val execution: ExecutionBackend,
     private val allowNpu: Boolean, private val t2sThreads: Int, private val vocoderThreads: Int) : BackendRuntime {
     private var handle = 0L
     private var activeVoice: File? = null
+    private val deviceFacts by lazy { DeviceFacts.read(context) }
+    private val deviceProfileLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+    // OpenCL tuning caches are only valid for the same SoC, OS build and MNN configuration.
+    private val flowCacheFile by lazy {
+        val tuning = listOf("VOICEBOX_COSY_MNN_TYPE", "VOICEBOX_COSY_MNN_BACKUP", "VOICEBOX_COSY_MNN_MODE",
+            "VOICEBOX_COSY_MNN_PRECISION", "VOICEBOX_COSY_MNN_POWER")
+            .joinToString("|") { name -> "$name=${System.getenv(name).orEmpty()}" }
+        val identity = listOf(deviceFacts.manufacturer, deviceFacts.soc, deviceFacts.hardware, deviceFacts.abi,
+            Build.VERSION.SDK_INT.toString(), Build.FINGERPRINT, tuning).joinToString("|")
+        val digest = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray())
+        val suffix = digest.take(6).joinToString("") { byte -> "%02x".format(byte) }
+        File(resources.cache, "flow-opencl-$suffix.cache")
+    }
+
+    private fun logDeviceProfileOnce() {
+        if (!deviceProfileLogged.compareAndSet(false, true)) return
+        val facts = deviceFacts
+        val vendor = when {
+            facts.isMediaTek -> "MediaTek"
+            facts.isQualcomm -> "Qualcomm"
+            else -> facts.manufacturer
+        }
+        Log.i(DIMENSITY_TAG, "device vendor=$vendor soc=${facts.soc} hardware=${facts.hardware} " +
+            "model=${facts.model} sdk=${Build.VERSION.SDK_INT} abi=${facts.abi}")
+        val info = runCatching { CosyNative.openClInfo() }.getOrNull().orEmpty()
+        if (info.isNotBlank() && info != "{}") Log.i(DIMENSITY_TAG, "opencl=$info")
+    }
     private val htpConfiguration by lazy {
         resources.htp.configuration()?.also { CosyNative.configureHtp(it.backend) }
     }
@@ -35,6 +65,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
             true
         } catch (error: IllegalStateException) {
             Log.w(TAG, "Cannot initialize OpenCL. Using CPU synthesis.", error)
+            Log.w(DIMENSITY_TAG, "OpenCL backend unavailable: ${error.message}")
             false
         }
     }
@@ -56,8 +87,8 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         val processors = Runtime.getRuntime().availableProcessors()
         val threads = (if (t2sThreads > 0) t2sThreads else 4).coerceAtMost(processors)
         val ortThreads = (if (vocoderThreads > 0) vocoderThreads else 6).coerceAtMost(processors)
-        handle = CosyNative.open(resources.weights.absolutePath, File(resources.cache, "flow-opencl.cache").absolutePath,
-            threads, ortThreads)
+        Log.i(DIMENSITY_TAG, "open threads=$threads ortThreads=$ortThreads processors=$processors")
+        handle = CosyNative.open(resources.weights.absolutePath, flowCacheFile.absolutePath, threads, ortThreads)
         check(handle != 0L) { "Cannot open CosyVoice" }
     }
 
@@ -122,6 +153,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
 
     override fun generate(request: GenerationRequest, callbacks: BackendRuntimeCallbacks): GeneratedAudioFile {
         request.context.checkCancelled()
+        logDeviceProfileOnce()
         require(request.auxiliaryReferenceAudioPaths.isEmpty() && request.synthesisText.isNotBlank())
         if (!resources.hasEncoders) {
             throw BackendFailure("COSYVOICE_CLONE_ENCODERS_REQUIRED", UiText("cosyvoice_clone_encoders_required").resolve(context.resources))
@@ -137,12 +169,16 @@ internal class CosyRuntime(private val context: Context, private val directory: 
         prepareVoice(request) {
             callbacks.onStage(GenerationStage.PREPARING_FEATURES, UiText("saving_reference").resolve(context.resources))
         }
+        // QNN/HTP only exists on Qualcomm; MediaTek Dimensity devices skip the
+        // failing HTP probe entirely and use the OpenCL (Mali) or CPU path.
+        val htpAvailable = allowNpu && resources.htp.available()
         val modes = when {
             execution == ExecutionBackend.CPU || !openClAvailable -> listOf(Mode.CPU)
             stream != null -> listOf(Mode.STREAM_GPU, Mode.CPU)
-            allowNpu -> listOf(Mode.HTP, Mode.GPU, Mode.CPU)
+            htpAvailable -> listOf(Mode.HTP, Mode.GPU, Mode.CPU)
             else -> listOf(Mode.GPU, Mode.CPU)
         }
+        Log.i(DIMENSITY_TAG, "modes=${modes.joinToString(",") { it.nativeId }} npuRequested=$allowNpu htpAvailable=$htpAvailable")
         val scratch = File(work, "cosyvoice.wav")
         val text = request.synthesisText.toByteArray()
         val instruction = options.instruction.toByteArray()
@@ -199,6 +235,7 @@ internal class CosyRuntime(private val context: Context, private val directory: 
                 if (mode == Mode.CPU || (stream != null && chunks != 0)) throw error
                 if (!prepared) failedModes += mode
                 Log.w(TAG, "${mode.label} failed before playback. Trying the next synthesis mode.", error)
+                Log.w(DIMENSITY_TAG, "mode=${mode.nativeId} failed: ${error.message}")
                 continue
             }
             callbacks.onStage(GenerationStage.WRITING_OUTPUT, UiText("prototype_stage_writing_output").resolve(context.resources))

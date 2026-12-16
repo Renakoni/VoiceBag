@@ -27,3 +27,12 @@ CosyVoice3-0.5B 来自阿里通义实验室 FunAudioLLM 开源的 [CosyVoice](ht
 | GPU + NPU | 0.868 | 0.650 |
 
 在旗舰 Adreno GPU 上，纯 GPU 路径通常比开启 NPU 更快。
+
+
+### MediaTek 天玑（Mali / Immortalis GPU）
+
+- 可用路径为 `CPU + OpenCL`，默认开启 Buffer 内存、Wide 调优与 High 精度；不包含联发科 NPU/APU 路径（无可用推理入口，不作默认承诺）。
+- 实测（Redmi K80 Ultra / 天玑 9400 / Mali-G925-Immortalis MC12，Android 17，桥接 v7）：官方内置 4 秒参考音色热启 RTF 1.09；17.3 秒参考音色的克隆音色热启 RTF 3.73。
+- **参考录音建议 5–10 秒**：Flow 耗时随「参考帧数 + 目标帧数」超线性增长，17.3 秒参考（866 帧 prompt）比 4 秒参考（174 帧 prompt）的 Flow 单步慢约 4.6 倍；参考帧数超过 480 时日志会给出提醒。
+- 首次生成需要建立 OpenCL 缓存（约 16 秒，含模型加载与 kernel 准备），在同一进程内相同输入形状的后续请求不再重建。
+- 调试日志：`adb logcat -s VB-DIMENSITY`；完整实测数据、已验证禁用的配置与可调参数见仓库 `docs/DIMENSITY.md`。

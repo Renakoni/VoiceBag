@@ -37,7 +37,7 @@
 VoiceBag integrates multiple open-source speech models into one offline Android app, providing voice cloning, delivery controls, streaming playback, and a local HTTP API. Clone a voice on device with roughly 5 seconds of reference audio and its transcript.
 
 > [!NOTE]
-> VoiceBag is specifically tuned for Qualcomm Snapdragon chips; use a Snapdragon device for the full experience. As for MediaTek Dimensity—godspeed. I simply can't afford a Dimensity phone to optimize for it.
+> VoiceBag is specifically tuned for Qualcomm Snapdragon chips; MediaTek Dimensity (Mali / Immortalis GPU) also has a working CPU + OpenCL path for CosyVoice3-0.5B. See [docs/DIMENSITY.md](docs/DIMENSITY.md) for measurements, limits and tunables. MediaTek NPU/APU acceleration is not supported.
 
 <p align="center">
   <img src=".github/assets/screenshots/en/create.webp" width="195" alt="Create speech screen">
@@ -67,6 +67,7 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 
 - **On-demand model packs**: The app shell and inference backends stay separate to keep the APK small. Download or uninstall individual model runtimes and packs inside the app, and manage disk usage under **Settings → Storage management**.
 - **Offline hardware acceleration**: Inference runs entirely on device once assets are ready, with no cloud calls or desktop GPU. Supports WebGPU, Vulkan, OpenCL, and QNN GPU acceleration, plus Qualcomm QNN and Hexagon HTP hybrid acceleration on compatible Snapdragon phones.
+- **MediaTek Dimensity support**: CosyVoice3-0.5B runs on MediaTek Dimensity (Mali / Immortalis) through the CPU + OpenCL path (Buffer + Wide tuning + High precision) with `VB-DIMENSITY` device profiling and phase timings; MediaTek APU/NPU acceleration is not supported. See [docs/DIMENSITY.md](docs/DIMENSITY.md).
 - **Official voices, cloning, and local weights**: Use built-in official voices, import community voices in one tap, or clone a speaker across languages from a short recording. Supported models add emotion, dialect, reading-instruction, and streaming controls, plus on-device conversion for local `.ckpt`, `.pth`, and `.safetensors` weights.
 - **Native QQ voice messages**: Send generated audio as native, tap-to-play QQ voice messages rather than plain audio attachments. [Watch QQ demo](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **Local HTTP API**: Lightweight `127.0.0.1` server for audiobook readers, Tasker, or other clients, with desktop access via ADB port forwarding.

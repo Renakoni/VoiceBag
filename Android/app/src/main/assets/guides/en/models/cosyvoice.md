@@ -27,3 +27,12 @@ Benchmarked on a Xiaomi 14 with Snapdragon 8 Gen 3. An RTF below 1.0 means faste
 | GPU + NPU | 0.868 | 0.650 |
 
 On flagship Adreno GPUs, pure GPU is typically faster than enabling NPU.
+
+
+### MediaTek Dimensity (Mali / Immortalis GPU)
+
+- The working path is `CPU + OpenCL` with Buffer memory, Wide tuning and High precision by default. There is no MediaTek NPU/APU path (no usable inference entry point; not promised by default).
+- Measured on a Redmi K80 Ultra (Dimensity 9400 / Mali-G925-Immortalis MC12, Android 17, bridge v7): the bundled 4 s official voice reaches RTF 1.09 when warm; a 17.3 s reference clone reaches RTF 3.73.
+- **Use a 5–10 s reference recording.** Flow cost grows super-linearly with `prompt frames + target frames`: a 17.3 s reference (866 prompt frames) makes one Flow step ~4.6× slower than the 4 s reference (174 frames). A log warning is emitted when `prompt_frames > 480`.
+- The first generation builds the OpenCL cache (~16 s including model load and kernel preparation); later requests with the same input shape reuse it inside the same process.
+- Diagnostics: `adb logcat -s VB-DIMENSITY`; full measurements, verified-invalid settings and tunables are in `docs/DIMENSITY.md`.

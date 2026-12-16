@@ -37,7 +37,7 @@
 VoiceBag 将多个主流开源语音模型集成到一个 Android 本地应用中，离线提供音色克隆、声音表现控制、流式播放与本地 HTTP 接口。提供约 5 秒参考录音与对应原文，即可在手机上克隆音色。
 
 > [!NOTE]
-> 本项目对高通骁龙平台做了专门优化，使用骁龙平台以获得更完整的优化体验；至于联发科天玑，我祝他一切顺利——单纯是因为作者没钱买天玑手机，没法做针对性优化。
+> 本项目对高通骁龙平台做了专门优化；联发科天玑（Mali / Immortalis GPU）也提供了可用的 CosyVoice3-0.5B GPU 路径（CPU + OpenCL），实测数据、限制与调参说明见 [docs/DIMENSITY.md](docs/DIMENSITY.md)。天玑平台暂不支持 NPU/APU 加速。
 
 <p align="center">
   <img src=".github/assets/screenshots/zh/create.webp" width="195" alt="声音创作页">
@@ -67,6 +67,7 @@ VoiceBag 采用插件化后端架构，各模型的运行库与资源包均在�
 
 - **多模型按需扩展**：应用本体与推理后端分离，各模型运行库和资源包在软件内按需下载与卸载，并可在 **设置 → 存储管理** 清理占用，避免安装包体积膨胀。
 - **全离线与硬件加速**：模型就绪后全程本地推理，无需云端服务与桌面显卡。支持 WebGPU、Vulkan、OpenCL 与 QNN GPU 加速，兼容的高通骁龙机型可进一步启用 Qualcomm QNN 或 Hexagon HTP 异构加速。
+- **天玑（MediaTek）适配**：CosyVoice3-0.5B 在 MediaTek 天玑（Mali / Immortalis）上使用 CPU + OpenCL 路径（Buffer + Wide 调优 + High 精度），并在日志中以 `VB-DIMENSITY` 输出设备画像与分阶段耗时；不支持联发科 APU/NPU，详见 [docs/DIMENSITY.md](docs/DIMENSITY.md)。
 - **官方音色、克隆与本地权重**：支持直接选用官方音色、一键导入社区角色，或使用短参考录音进行零样本与跨语种克隆；按模型支持情感、方言、朗读指令与流式播放，并可在手机本地导入转换 `.ckpt`、`.pth` 与 `.safetensors` 权重。
 - **原生 QQ 语音条发送**：生成后可直接发送为 QQ 聊天中的原生可播放语音消息，而非普通音频附件。[查看 QQ 发送演示](https://github.com/Renakoni/VoiceBag/blob/main/.github/assets/demo-qq.mp4)
 - **本地 HTTP 服务**：内置轻量 `127.0.0.1` 接口，方便「阅读」等听书软件、Tasker 或其他客户端调度合成，电脑端也可经 ADB 端口转发调用。

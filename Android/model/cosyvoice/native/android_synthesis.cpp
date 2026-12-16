@@ -9,6 +9,9 @@
 #include <ggml-backend.h>
 #include <ggml-cpu.h>
 #include <jni.h>
+#include <sched.h>
+
+#include "dimensity.h"
 
 #include <algorithm>
 #include <chrono>
@@ -43,6 +46,7 @@ std::string utf8_arg(JNIEnv *jni, jbyteArray arg) {
 }
 
 void report_error(JNIEnv *jni, const std::exception &error) {
+    vb::error("native error: %s", error.what());
     if (!jni->ExceptionCheck()) {
         jni->ThrowNew(jni->FindClass("java/lang/IllegalStateException"), error.what());
     }
@@ -64,6 +68,23 @@ struct Synthesizer {
 
     Synthesizer(fs::path models, fs::path flow_cache, int threads, int acoustic_threads)
         : directory(std::move(models)), cache(std::move(flow_cache)), ort_threads(acoustic_threads) {
+        const double t_ctor = vb::nowMs();
+        // Optional overrides (defaults keep the values chosen by CosyRuntime).
+        const int tune_threads = vb::envInt("VOICEBOX_COSY_LLM_THREADS", 0);
+        if (tune_threads > 0) threads = tune_threads;
+        const int tune_ort_threads = vb::envInt("VOICEBOX_COSY_ORT_THREADS", 0);
+        if (tune_ort_threads > 0) ort_threads = tune_ort_threads;
+        const int affinity = vb::envInt("VOICEBOX_COSY_AFFINITY", 0);  // bitmask, 0 = leave scheduler alone
+        if (affinity > 0) {
+            cpu_set_t set;
+            CPU_ZERO(&set);
+            for (int cpu = 0; cpu < 64; ++cpu) {
+                if (affinity & (1 << cpu)) CPU_SET(cpu, &set);
+            }
+            const int rc = sched_setaffinity(0, sizeof(set), &set);
+            vb::info("affinity mask=0x%x rc=%d", affinity, rc);
+        }
+        vb::info("synthesizer init llm_threads=%d ort_threads=%d", threads, ort_threads);
         if (setenv("COSYVOICE_REPACK_CPU_Q4", "1", 1)) {
             throw std::runtime_error("Cannot initialize Q4 weight repacking");
         }
@@ -80,19 +101,23 @@ struct Synthesizer {
         base.inference_buffer_policy = COSYVOICE_INFERENCE_BUFFER_POLICY_DEDICATED;
         params.base_params.base_params.n_workers = 1;
         params.strict_seed_mode = true;
+        const double t_load = vb::nowMs();
         engine.reset(cosyvoice_load_from_file_ext((directory / "model.gguf").c_str(), &params, cpu, threads));
         if (!engine || cosyvoice_get_sample_rate(engine.get()) != 24000) {
             throw std::runtime_error("Expected a 24 kHz CosyVoice3 model");
         }
+        vb::info("llm load_ms=%.1f", vb::nowMs() - t_load);
         // Reuse the CPU workers across autoregressive decode graphs and streaming chunks.
         auto pool_params = ggml_threadpool_params_default(threads);
         pool.reset(ggml_threadpool_new(&pool_params));
         if (!pool) throw std::runtime_error("Cannot create the CosyVoice CPU thread pool");
         ggml_backend_cpu_set_threadpool(cpu, pool.get());
         __android_log_print(ANDROID_LOG_INFO, tag, "llm_threads=%d", threads);
+        vb::info("synthesizer init done ms=%.1f", vb::nowMs() - t_ctor);
     }
 
     void set_voice(const fs::path &path) {
+        const double t_voice = vb::nowMs();
         decltype(voice) next_voice(cosyvoice_prompt_speech_load_from_file(path.c_str()), cosyvoice_prompt_speech_free);
         if (!next_voice) throw std::runtime_error("Cannot load the CosyVoice reference features");
         // CosyVoice uses two Mel frames per prompt token.
@@ -113,11 +138,15 @@ struct Synthesizer {
         }
         prompt = std::move(next_prompt);
         voice = std::move(next_voice);
+        vb::info("set_voice tokens=%u feat_frames=%lld ms=%.1f", static_cast<unsigned>(voice->tokens.second),
+                 static_cast<long long>(voice->feat.shape[0]), vb::nowMs() - t_voice);
     }
 
     void set_mode(const std::string &mode, const std::string &decoder, const std::string &qnn_backend,
                   const std::string &context_cache) {
         if (backend == mode) return;
+        const double t_mode = vb::nowMs();
+        vb::info("set_mode mode=%s", mode.c_str());
         acoustic.reset();
         backend.clear();
         if (mode == "stream-cpu") {
@@ -133,6 +162,7 @@ struct Synthesizer {
             stream.reset();
             acoustic = std::make_unique<AcousticPipeline>(directory / "acoustic", voice.get(), cache,
                 mode == "stream-gpu", ort_threads, decoder, qnn_backend, context_cache);
+            vb::info("set_mode acoustic ms=%.1f", vb::nowMs() - t_mode);
         }
         backend = mode;
     }
@@ -310,10 +340,13 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
         const auto tokenizer = cosyvoice_get_tokenizer(engine);
         const auto parts = split_text(tokenizer, text, text_budget(engine, prompt, session.acoustic.get(),
             speed, config.max_token_text_ratio), ids.get());
+        const double t_synth = vb::nowMs();
+        int part_index = 0;
         for (const auto &part : parts) {
             const auto previous_samples = sink.samples;
             cosyvoice_llm_clear_accepted_tokens(engine);
             bool ok = true;
+            const double t_part = vb::nowMs();
             if (mode == "stream-cpu") {
                 const auto stream = session.stream.get();
                 if (speed == 1.f) {
@@ -333,19 +366,29 @@ extern "C" JNIEXPORT jdouble JNICALL Java_dev_renakoni_voicebox_model_cosyvoice_
                 if (mode == "stream-gpu") {
                     synthesize_stream(*session.acoustic, engine, prompt, {tokens, count}, PcmSink::add, &sink);
                 } else {
+                    const double t_llm = vb::nowMs();
                     ok = cosyvoice_llm_job(engine, tokens, count, prompt);
+                    vb::info("LLM part=%d ok=%d tokens=%d ms=%.1f", part_index, ok ? 1 : 0,
+                             static_cast<int>(cosyvoice_llm_get_n_accepted_tokens(engine)), vb::nowMs() - t_llm);
                     if (ok && cosyvoice_llm_get_n_accepted_tokens(engine)) {
+                        const double t_acoustic = vb::nowMs();
                         auto result = session.acoustic->synthesize({cosyvoice_llm_get_accepted_tokens(engine),
                                                                     cosyvoice_llm_get_n_accepted_tokens(engine)}, speed);
+                        vb::info("acoustic part=%d samples=%zu ms=%.1f", part_index, result.pcm.size(), vb::nowMs() - t_acoustic);
                         ok = PcmSink::add(result.pcm.data(), result.pcm.size(), &sink);
                     }
                 }
             }
+            vb::info("part=%d ms=%.1f samples=%zu", part_index, vb::nowMs() - t_part,
+                     static_cast<size_t>(sink.samples - previous_samples));
+            part_index++;
             if (!ok || sink.samples == previous_samples)
                 throw std::runtime_error("CosyVoice synthesis interrupted or failed");
         }
         if (parts.empty()) throw std::runtime_error("No text tokens");
         const auto elapsed = elapsed_ms(synthesis_started);
+        vb::info("synthesis mode=%s segments=%zu parts_ms=%.1f total_ms=%.1f samples=%zu", mode.c_str(), parts.size(),
+                 vb::nowMs() - t_synth, elapsed, sink.samples);
         __android_log_print(ANDROID_LOG_INFO, tag,
             "mode=%s segments=%zu total_ms=%.3f samples=%zu rtf=%.5f",
             mode.c_str(), parts.size(), elapsed, sink.samples, elapsed * 24.0 / sink.samples);

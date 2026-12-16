@@ -45,7 +45,13 @@ private class CosyProvider(private val context: Context, private val directory: 
     override fun executionModes() = if (gpu) ExecutionBackend.entries.toSet() else setOf(ExecutionBackend.CPU)
     override fun accelerationInfo(): AccelerationInfo {
         val arch = resources.htp.arch
-        return AccelerationInfo(device = if (arch > 0) "Hexagon v$arch" else "", available = resources.htp.available())
+        if (arch <= 0) {
+            // No Hexagon DSP (e.g. MediaTek Dimensity): there is no supported NPU path.
+            return AccelerationInfo(device = "", available = false, detail = "npu_unavailable")
+        }
+        val available = resources.htp.available()
+        return AccelerationInfo(device = "Hexagon v$arch", available = available,
+            detail = if (available) "npu_available" else "npu_probe_failed")
     }
 
     override fun createRuntime(execution: ExecutionBackend) =

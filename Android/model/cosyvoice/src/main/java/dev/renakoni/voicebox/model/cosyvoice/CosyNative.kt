@@ -40,6 +40,7 @@ internal object CosyNative {
 
     @JvmStatic private external fun hasInt8Kernels(): Boolean
     @JvmStatic external fun hasOpenCl(): Boolean
+    @JvmStatic external fun openClInfo(): String
     @JvmStatic external fun open(models: String, cache: String, threads: Int, ortThreads: Int): Long
     @JvmStatic external fun close(handle: Long)
     @JvmStatic external fun setVoice(handle: Long, voice: String)
