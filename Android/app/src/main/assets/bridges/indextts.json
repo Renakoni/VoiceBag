@@ -1,0 +1,60 @@
+{
+  "contract": 2,
+  "version": 2,
+  "id": "indextts",
+  "entry": "dev.renakoni.voicebox.model.indextts.IndexEntry",
+  "code": "tasks.jar",
+  "abi": "arm64-v8a",
+  "minAppVersionCode": 19,
+  "sourceCommit": "9999a82e267ebf7088971ac277af77b3dd654a84",
+  "adapterSourceSha256": "56c02d98739de3c81d76b5132b450d276bd2a438de4e2765ec3290c19bb06e16",
+  "format": 2,
+  "displayName": "IndexTTS-2.5",
+  "revision": "1caff3506fb0913c051210b3d3df975266148e582269f7e5fec1e805035945b9",
+  "parts": [
+    {
+      "url": "https://github.com/Renakoni/VoiceBag/releases/download/indextts-runtime-v2/indextts-backend-v2-arm64-v8a.zip",
+      "bytes": 13422681,
+      "sha256": "1caff3506fb0913c051210b3d3df975266148e582269f7e5fec1e805035945b9"
+    }
+  ],
+  "files": {
+    "assets/models.json": 7597,
+    "bridge.json": 345,
+    "fp16/libvoicebox_indextts.so": 2901120,
+    "libMNN.so": 2566896,
+    "libMNN_CL.so": 2249416,
+    "libc++_shared.so": 1253544,
+    "libindextts_features.so": 4264,
+    "libonnxruntime.so": 21105856,
+    "libsoxr.so": 104336,
+    "libvoicebox_indextts.so": 2901248,
+    "licenses/Android-NDK-NOTICE.txt": 516438,
+    "licenses/BigVGAN-LICENSE.txt": 1076,
+    "licenses/CAMPPlus-LICENSE.txt": 11358,
+    "licenses/IndexTTS-LICENSE.txt": 10553,
+    "licenses/IndexTTS-NOTICE.txt": 1146,
+    "licenses/MNN-LICENSE.txt": 11546,
+    "licenses/ONNXRuntime-LICENSE.txt": 1094,
+    "licenses/ONNXRuntime-NOTICE.txt": 331175,
+    "licenses/Qualcomm-LICENSE.pdf": 147577,
+    "licenses/Qualcomm-NOTICE.txt": 129238,
+    "licenses/Voicebox-LICENSE.txt": 34020,
+    "licenses/W2V-BERT-LICENSE.txt": 1088,
+    "licenses/audio.cpp-LICENSE.txt": 10466,
+    "licenses/cJSON-LICENSE.txt": 1104,
+    "licenses/ggml-LICENSE.txt": 1099,
+    "licenses/libyaml-LICENSE.txt": 1121,
+    "licenses/sentencepiece-LICENSE.txt": 11560,
+    "licenses/soxr-LGPL.txt": 26934,
+    "licenses/soxr-LICENSE.txt": 1047,
+    "tasks.jar": 27911
+  },
+  "initialResourcePacks": [
+    {
+      "id": "encoders",
+      "titleKey": "indextts_clone_encoders",
+      "bytes": 1178510192
+    }
+  ]
+}

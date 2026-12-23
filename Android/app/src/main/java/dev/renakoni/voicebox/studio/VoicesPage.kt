@@ -318,6 +318,7 @@ private fun OfficialVoiceRow(vm: StudioViewModel, model: OfficialVoice, shape: S
             !installed -> resources.getString(R.string.not_downloaded)
             !ready && qwen -> resources.getString(R.string.install_missing_model_parts, resources.getString(R.string.qwen_audio_codec))
             !ready -> resources.getString(R.string.shared_resources_missing)
+            opensClone && vm.audioOnlyReference(model.ref) -> resources.getString(R.string.clone_voice)
             else -> null
         }
         detail?.let { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),

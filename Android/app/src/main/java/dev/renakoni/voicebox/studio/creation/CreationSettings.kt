@@ -15,6 +15,7 @@ internal class CreationSettings(
     private val backends: BackendRegistry,
     private val selectedModel: () -> ModelRef?,
     private val languagesFor: (ModelRef) -> List<String>,
+    val hasAuxiliaryReference: () -> Boolean,
     private val canEdit: () -> Boolean,
     private val onChange: (clearError: Boolean) -> Unit,
 ) {
@@ -40,6 +41,7 @@ internal class CreationSettings(
             ?: automatic ?: languages.firstOrNull().orEmpty()
     }
     val usesOutputLanguage get() = provider?.usesOutputLanguage(options) ?: true
+    val usesEmotionVector get() = model == IndexCreation && optionsByBackend[backendId]?.get("use_emo_vector") == "true"
     val sampleLanguage get() = if (usesOutputLanguage) outputLanguage.ifBlank { preset?.language.orEmpty() } else ""
     private val allControls get() = provider?.controls.orEmpty()
     private fun hiddenOptions(streaming: Boolean) = model.hiddenOptions(selectedModel()?.variant, allControls, streaming)

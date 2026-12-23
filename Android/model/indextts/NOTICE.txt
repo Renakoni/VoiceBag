@@ -1,0 +1,23 @@
+IndexTTS-2.5 by IndexTeam, Bilibili
+https://huggingface.co/IndexTeam/IndexTTS-2.5
+See IndexTTS-LICENSE.txt for the bilibili Model Use License Agreement.
+
+VoiceBag converts the speech generator to GGUF, uses mobile MNN and ONNX graphs,
+and compiles acoustic graphs on supported Hexagon devices.
+
+Any modifications made to the original model in this Derivative Work are not endorsed, warranted, or guaranteed by the original right-holder of the original model, and the original right-holder disclaims all liability related to this Derivative Work.
+
+Mobile encoder and Flow graphs
+https://huggingface.co/yunfengwang/IndexTTS-2.5-mnn
+https://huggingface.co/yunfengwang/IndexTTS-2.5-onnx
+
+Reference encoders and vocoder
+W2V-BERT 2.0 (Meta), W2V-BERT-LICENSE.txt
+https://huggingface.co/facebook/w2v-bert-2.0
+CAMPPlus (FunASR), CAMPPlus-LICENSE.txt
+https://huggingface.co/funasr/campplus
+BigVGAN v2 (NVIDIA), BigVGAN-LICENSE.txt
+https://huggingface.co/nvidia/bigvgan_v2_22khz_80band_256x
+
+The audio.cpp GPT loader was adapted to load the speech generation weights only.
+https://github.com/0xShug0/audio.cpp/tree/9999a82e267ebf7088971ac277af77b3dd654a84

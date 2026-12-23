@@ -407,7 +407,10 @@ private fun VoiceEditor(vm: StudioViewModel, draft: VoiceDraft, pickReference: (
                 StepTitle("02", resources.getString(if (audioOptional) R.string.reference_audio_optional else R.string.reference_audio_required))
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (vm.audioOnlyReference(draft.modelRef)) {
+            Text(resources.getString(R.string.indextts_reference_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 StepTitle("03", resources.getString(if (transcriptOptional) R.string.reference_transcript_optional else R.string.reference_transcript_required),
                     Modifier.weight(1f))

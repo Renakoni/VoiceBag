@@ -60,7 +60,7 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 | [VoxCPM 1.5](https://github.com/OpenBMB/VoxCPM) | ✅ Supported | Official `Q8_0` weights, Chinese and English, zero-shot cloning and default voice, 44.1 kHz output, streaming playback, and CFG / sampling-step controls |
 | [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | ✅ Supported | Official `0.5B` Q4 weights, 9 languages, zero-shot cloning and official voice, reading instructions, and streaming playback |
 | [OmniVoice](https://github.com/k2-fsa/OmniVoice) | ✅ Supported | Official `FP16` weights, 9 languages, zero-shot cloning, voice-attribute / accent / dialect instructions, and speed / duration controls |
-| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | 🗺️ Planned | Planned for mobile support |
+| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ Supported in source | 5 languages, cloning from audio alone, a separate emotion reference or an eight-emotion mix, 25–40 sampling steps, and streaming playback |
 | [Fish Audio S1-mini](https://github.com/fishaudio/fish-speech) | 🗺️ Planned | Planned for mobile support |
 
 ## Features
@@ -83,6 +83,11 @@ Download **VoiceBag 1.3.0** from [GitHub Releases](https://github.com/Renakoni/V
 
 CosyVoice3-0.5B, OmniVoice, in-app guides, storage management, and in-app CNB mirrors are included in [1.3.0](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0).
 
+**IndexTTS-2.5** requires a build from this source tree. The published 1.3.0 APK does not include its catalog. Select **Download all** in **Models** to install the [bridge](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2) and cloning encoders, then get the [weights](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2) in **Voices**. Add a recording to clone a voice. There are no bundled speakers.
+
+> [!IMPORTANT]
+> Allow about 3.7 GB for downloads plus space for the cache. Start with 25 steps. The first NPU request for a new segment length can take several minutes while the device compiles the graphs.
+
 > [!WARNING]
 > Versions 1.2.0 and later cannot be installed over releases prior to 1.2.0. If you are upgrading from an older pre-1.2.0 build, uninstall it first. When upgrading from 1.2.0–1.2.5, download the latest APK in a browser and install it over the existing app to keep your local models and voices.
 
@@ -99,7 +104,7 @@ Per-model setup steps, reference rules, and synthesis parameters are available i
 
 ### Other ways to get started
 
-- **Clone a voice from audio**: Install the target model's components in **Models**, tap **Clone voice** in **Voices**, pick the model, name the voice, add 3 to 10 seconds of clean speech with a transcript, and save to use it in **Create**. See each model's **Model guide** for its reference rules.
+- **Voice cloning** uses 3 to 10 seconds of clear speech. Install the model components in **Models**, tap **Clone voice** in **Voices**, pick a model, enter a name, and add the recording. Include a transcript when the model asks for one. Save the voice to use it in **Create**.
 - **Import local weights**: Supported for **GPT-SoVITS** and **Qwen3-TTS-0.6B**. Tap **Import voice** in **Voices**, pick the model family, and select `.ckpt` / `.pth` or `config.json` / `.safetensors` files as prompted for on-device conversion.
 - **Browse community voices**: Install the GPT-SoVITS inference bridge and **V 2/4/5 shared resources** in **Models**, then tap the store icon in the top-right corner of **Voices** to open **Community voices** and import in one tap.
 
@@ -120,7 +125,7 @@ Each message must be shorter than 60 seconds.
 
 ## Performance and Quality
 
-All mobile benchmarks were measured on a **Xiaomi 14 (Snapdragon 8 Gen 3, 16 GB RAM)** using the same Chinese short sentence (~3.5–5 s) and long passage (~19–26 s), with official weights or fixed presets and seeds. Once models and caches were warm, each configuration and length ran **10 times** at normal ambient temperature with no thermal throttling; values are reported as **mean ± standard deviation**.
+We measured all mobile benchmarks on a **Xiaomi 14 (Snapdragon 8 Gen 3, 16 GB RAM)** with the same short Chinese sentence (~3.5–5 s) and long passage (~19–26 s), using official weights or fixed presets and seeds. We report **mean ± sample standard deviation** over **10 warm runs** per configuration and text length at normal ambient temperature without thermal throttling. For IndexTTS-2.5, we recorded five runs per group and report runs 2–5 separately from the first request.
 
 | Model | Execution Path | Short RTF | Long RTF | ASR Agreement |
 |---|---|---:|---:|---:|
@@ -140,10 +145,12 @@ All mobile benchmarks were measured on a **Xiaomi 14 (Snapdragon 8 Gen 3, 16 GB 
 | CosyVoice3-0.5B | GPU + NPU | 0.868 | 0.650 | 100.00% / 100.00% |
 | OmniVoice | GPU | 2.917 | 3.436 | 100.00% / 100.00% |
 | OmniVoice | GPU + NPU | 0.879 | 1.019 | 100.00% / 100.00% |
+| IndexTTS-2.5 | GPU | 6.709 | 5.764 | 100.00% / 100.00% |
+| IndexTTS-2.5 | GPU + NPU | 2.708 | 2.738 | 100.00% / 100.00% |
 
 - **RTF (Real-Time Factor)**: Inference time ÷ audio duration. Values below `1.0` run faster than real-time playback.
 - **ASR agreement**: Transcribed offline with SenseVoice and scored after stripping punctuation as `(1 − character edit distance ÷ reference length) × 100%`. Where two percentages are shown, values correspond to short / long results respectively.
-- **Execution paths**: GPU runs on CPU + WebGPU (GPT-SoVITS / Ming-TTS), CPU + Vulkan (Qwen3-TTS), CPU + OpenCL (VoxCPM 1.5 / CosyVoice3-0.5B), or CPU + QNN GPU (OmniVoice); GPU + NPU adds Qualcomm QNN or Hexagon HTP heterogeneous acceleration.
+- **Execution paths** pair the CPU with WebGPU (GPT-SoVITS / Ming-TTS), Vulkan (Qwen3-TTS), OpenCL (VoxCPM 1.5 / CosyVoice3-0.5B / IndexTTS-2.5), or QNN GPU (OmniVoice). The GPU + NPU setting enables Qualcomm QNN or Hexagon HTP on compatible devices.
 
 <details>
 <summary><strong>GPT-SoVITS detailed benchmarks</strong></summary>
@@ -272,6 +279,25 @@ Measured on VoiceBag 1.2.6 (`faa7c0f`) with OmniVoice runtime v6, official `FP16
 
 </details>
 
+<details>
+<summary><strong>IndexTTS-2.5 detailed benchmarks</strong></summary>
+
+We used a VoiceBag 1.3.0 source build (version code 19) with the IndexTTS-2.5 v2 bridge and weights. The local API cloned a speaker from the same 4.325 s recording without a transcript, using `25` steps, duration factor `1.0`, CFG `0.7`, one beam, sampling off, and seed `42`. Each long request produced two internal segments. Output was 22.05 kHz mono PCM16 WAV.
+
+| Execution Path | Passage | Audio Length (s) | Request Time (s) | Inference Time (s) | Inference RTF | ASR Agreement |
+|---|---|---:|---:|---:|---:|---:|
+| GPU (`CPU + OpenCL`) | Short | 3.913 ± 0.000 | 26.266 ± 0.013 | 26.250 ± 0.014 | 6.709 ± 0.004 | 100.00% |
+| GPU (`CPU + OpenCL`) | Long | 19.716 ± 0.000 | 113.670 ± 1.184 | 113.649 ± 1.186 | 5.764 ± 0.060 | 100.00% |
+| GPU + NPU (`CPU + Hexagon HTP`) | Short | 3.913 ± 0.000 | 10.616 ± 0.042 | 10.594 ± 0.048 | 2.708 ± 0.012 | 100.00% |
+| GPU + NPU (`CPU + Hexagon HTP`) | Long | 19.716 ± 0.000 | 54.006 ± 0.911 | 53.980 ± 0.911 | 2.738 ± 0.046 | 100.00% |
+
+- **First requests** took 41.177 s (short) and 117.130 s (long) on GPU, or 88.541 s and 217.477 s with NPU enabled. The device caches compiled graphs. A new segment length can trigger another compilation.
+- **NPU acceleration** reduced warm RTF by **59.6%** on the short sentence and **52.5%** on the long passage. HTP ran all 25 flow steps on each segment. The long timings include retries to load the acoustic model and vocoder separately. These measurements predate the change that remembers successful split loading.
+- **Timing** uses the app's `generationDurationMs` for request time and `inferenceRtf × WAV duration` for inference time. The table covers four warm runs per group.
+- **All 20 requests** completed, 10 per setting. Offline SenseVoice transcription had 0 edits across 1,060 characters and no samples clipped. Android thermal status stayed at 0, with skin temperatures of 26.5–45.4 °C.
+
+</details>
+
 ## Building from Source
 
 Requires JDK 21, Android SDK 37 (with NDK and CMake), and Python 3.12+.
@@ -293,6 +319,7 @@ cd VoiceBag/Android
 Special thanks to the open-source projects and authors behind VoiceBag:
 
 - Models and inference: [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS), [Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts), [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS), [VoxCPM](https://github.com/OpenBMB/VoxCPM), [VoxCPM.cpp](https://github.com/bluryar/VoxCPM.cpp), [CosyVoice](https://github.com/FunAudioLLM/CosyVoice), [cosyvoice.cpp](https://github.com/Lourdle/cosyvoice.cpp), [OmniVoice](https://github.com/k2-fsa/OmniVoice), [ggml](https://github.com/ggml-org/ggml), [MNN](https://github.com/alibaba/MNN), [Genie-TTS](https://github.com/High-Logic/Genie-TTS), [RinStel Android](https://github.com/RinStel/Genie-TTS-Android), and [gsv.cpp](https://github.com/KakaruHayate/gsv.cpp).
+- [IndexTTS-2.5](https://github.com/index-tts/index-tts) uses the [bilibili Model Use License Agreement](https://github.com/Renakoni/VoiceBag/releases/download/indextts-models-v2/IndexTTS-LICENSE.txt). The bridge uses [audio.cpp](https://github.com/0xShug0/audio.cpp) and [mobile model exports](https://github.com/Renakoni/VoiceBag/releases/download/indextts-models-v2/model-sources.json).
 - UI and component references: [Microsoft Fluent UI Android](https://github.com/microsoft/fluentui-android) and [NextVol](licenses/NextVol-Apache-2.0.txt).
 - The Roxy voice in the demo video comes from [Shinowing](https://github.com/Shinowing)'s [Shinowing_AI_model](https://github.com/Shinowing/Shinowing_AI_model). Thank you for sharing it.
 

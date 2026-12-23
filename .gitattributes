@@ -1,10 +1,14 @@
 # Unified diffs contain a single context-marker space on blank lines.
 Android/model/gptsovits/patches/*.patch text eol=lf whitespace=-blank-at-eol
+Android/model/indextts/patches/*.patch text eol=lf whitespace=-blank-at-eol
 Android/model/qwen3/*.patch text eol=lf whitespace=-blank-at-eol
 
 # Checkpoint import verifies these files against the hashes in its manifest.
 Android/model/gptsovits/src/main/assets/checkpoint-*/*.json text eol=lf
 
-# Preserve the upstream license and the byte sizes in the OmniVoice model archives.
+# Preserve the license text and byte sizes in model archives.
+Android/model/indextts/NOTICE.txt text eol=lf
+Android/model/indextts/licenses/*.txt text eol=lf
+Android/model/indextts/licenses/BigVGAN-LICENSE.txt whitespace=-blank-at-eol
 Android/model/omnivoice/licenses/*.txt text eol=lf
 Android/model/omnivoice/licenses/Llama3-LICENSE.txt whitespace=-blank-at-eol,-space-before-tab

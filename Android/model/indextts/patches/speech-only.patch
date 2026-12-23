@@ -1,0 +1,347 @@
+--- a/gpt.cpp
++++ b/gpt.cpp
+@@ -37,7 +37,6 @@
+ constexpr int64_t kModelDim = 1280;
+ constexpr int64_t kConditionDim = 512;
+ constexpr int64_t kSpeakerConditionLayers = 6;
+-constexpr int64_t kEmotionConditionLayers = 4;
+ constexpr int64_t kGptLayers = 24;
+ constexpr int64_t kGptMlpDim = 5120;
+ constexpr int64_t kMelCodes = 8194;
+@@ -784,6 +783,7 @@
+     int top_k,
+     float top_p,
+     float temperature,
++    size_t min_tokens_to_keep,
+     IndexTTS2SamplerWorkspace & workspace) {
+     if (!(temperature > 0.0F)) {
+         throw std::runtime_error("IndexTTS2 GPT temperature must be positive");
+@@ -813,7 +813,6 @@
+     for (float & score : scores) {
+         score /= temperature;
+     }
+-    const size_t min_tokens_to_keep = 2;
+     auto & finite_indices = workspace.finite_score_indices;
+     finite_indices.clear();
+     if (top_k > 0 && static_cast<size_t>(top_k) < scores.size()) {
+@@ -844,7 +843,7 @@
+             throw std::runtime_error("IndexTTS2 GPT sampler has no finite score");
+         }
+     }
+-    if (top_p > 0.0F && top_p < 1.0F) {
++    if (top_p < 1.0F) {
+         auto & sorted = workspace.top_p_items;
+         sorted.clear();
+         sorted.reserve(finite_indices.size());
+@@ -967,15 +966,6 @@
+             matmul_storage_type,
+             conv_storage_type);
+     }
+-    weights->emotion_conditioner = load_condition_encoder(
+-        *weights->store,
+-        source,
+-        "emo_conditioning_encoder",
+-        kEmotionConditionLayers,
+-        1024,
+-        4,
+-        matmul_storage_type,
+-        conv_storage_type);
+     if (!campplus_conditioning) {
+         weights->speaker_perceiver = load_perceiver(
+             *weights->store,
+@@ -988,16 +978,7 @@
+             3412,
+             matmul_storage_type);
+     }
+-    weights->emotion_perceiver = load_perceiver(
+-        *weights->store,
+-        source,
+-        "emo_perceiver_encoder",
+-        1,
+-        kSemanticHidden,
+-        kConditionDim,
+-        256,
+-        2730,
+-        matmul_storage_type);
++    // The bridge supplies a precomputed emotion vector and only decodes speech.
+     weights->text_embedding = weights->store->load_tensor(
+         source,
+         "text_embedding.weight",
+@@ -1016,22 +997,6 @@
+         source,
+         "mel_pos_embedding.emb.weight",
+         {kMelPositions, kModelDim});
+-    weights->emotion_vec_projection = binding::linear_from_source(
+-        *weights->store,
+-        source,
+-        "emovec_layer",
+-        matmul_storage_type,
+-        kModelDim,
+-        kSemanticHidden,
+-        true);
+-    weights->emotion_layer = binding::linear_from_source(
+-        *weights->store,
+-        source,
+-        "emo_layer",
+-        matmul_storage_type,
+-        kModelDim,
+-        kModelDim,
+-        true);
+     if (campplus_conditioning) {
+         weights->spk_emb_proj = binding::linear_from_source(
+             *weights->store,
+@@ -1063,15 +1028,6 @@
+         kMelCodes,
+         kModelDim,
+         true);
+-    weights->text_head = binding::linear_from_source(
+-        *weights->store,
+-        source,
+-        "text_head",
+-        matmul_storage_type,
+-        text_vocab,
+-        kModelDim,
+-        true);
+-
+     weights->store->upload();
+     assets.gpt_weights->release_storage();
+     return weights;
+@@ -1817,7 +1773,11 @@
+         if (ctx_ == nullptr) {
+             throw std::runtime_error("failed to initialize IndexTTS2 GPT decode graph context");
+         }
+-        ggml_init_params state_params{256ull * 1024ull * 1024ull, nullptr, true};
++        // Four inputs and one K/V pair per layer and bank. Single-beam decoding
++        // stays in its original row. Larger beams can switch banks after EOS.
++        const size_t banks = beam_count_ == 1 ? 1 : 2;
++        const size_t state_bytes = (4 + 2 * banks * weights_->gpt_layers.size()) * ggml_tensor_overhead();
++        ggml_init_params state_params{state_bytes, nullptr, true};
+         state_ctx_.reset(ggml_init(state_params));
+         if (state_ctx_ == nullptr) {
+             throw std::runtime_error("failed to initialize IndexTTS2 GPT decode state context");
+@@ -1835,7 +1795,7 @@
+         ggml_set_input(mel_positions_);
+         ggml_set_input(cache_slots_);
+         ggml_set_input(attention_mask_);
+-        for (int64_t bank = 0; bank < 2; ++bank) {
++        for (size_t bank = 0; bank < banks; ++bank) {
+             auto & keys = bank_keys_[static_cast<size_t>(bank)];
+             auto & values = bank_values_[static_cast<size_t>(bank)];
+             keys.reserve(weights_->gpt_layers.size());
+@@ -1851,9 +1811,9 @@
+                     core::TensorShape::from_dims({beam_count_, cache_steps_, kGptHeads, kGptHeadDim})));
+             }
+         }
+-        build_prefix_views();
+-        build_bank_graph(ctx, 0);
+-        build_bank_graph(ctx, 1);
++        for (size_t bank = 0; bank < banks; ++bank) {
++            build_bank_graph(ctx, bank);
++        }
+         state_buffer_ = ggml_backend_alloc_ctx_tensors(state_ctx_.get(), execution_.backend());
+         if (state_buffer_ == nullptr) {
+             throw std::runtime_error("failed to allocate IndexTTS2 GPT decode state buffer");
+@@ -1864,7 +1824,7 @@
+         gallocr_ = ggml_gallocr_new(ggml_backend_get_default_buffer_type(execution_.backend()));
+         if (gallocr_ == nullptr ||
+             !ggml_gallocr_reserve(gallocr_, bank_graphs_[0].graph) ||
+-            !ggml_gallocr_reserve(gallocr_, bank_graphs_[1].graph) ||
++            (beam_count_ > 1 && !ggml_gallocr_reserve(gallocr_, bank_graphs_[1].graph)) ||
+             !ggml_gallocr_alloc_graph(gallocr_, bank_graphs_[0].graph)) {
+             clear_graph();
+             throw std::runtime_error("failed to allocate IndexTTS2 GPT decode graph");
+@@ -1901,7 +1861,33 @@
+     }
+ 
+     bool can_run(int64_t required_steps, int64_t required_beam_slots) const noexcept {
+-        return cache_steps_ >= required_steps && beam_slots_ >= required_beam_slots && beam_count_ * 2 == required_beam_slots;
++        return cache_steps_ >= required_steps && beam_slots_ == required_beam_slots;
++    }
++
++    // Each row is contiguous. Copy only the live prefix instead of prebuilding
++    // views for every possible length, slot and layer.
++    void copy_prefix(const DecodeGraph & source, int64_t from, int64_t to, int64_t steps) {
++        const size_t read_offset = source.row_offset(from);
++        const size_t write_offset = row_offset(to);
++        const size_t bytes = steps * kModelDim * ggml_type_size(cache_type_);
++        auto transfer = [&](const auto & src, const auto & dst) {
++            const auto & inputs = src[from / source.beam_count_];
++            const auto & outputs = dst[to / beam_count_];
++            for (size_t layer = 0; layer < inputs.size(); ++layer) {
++                const auto * tensor = inputs[layer].tensor;
++                const uint8_t * data;
++                if (ggml_backend_buffer_is_host(tensor->buffer)) {
++                    data = static_cast<const uint8_t *>(tensor->data) + read_offset;
++                } else {
++                    transfer_buffer_.resize(bytes);
++                    ggml_backend_tensor_get(tensor, transfer_buffer_.data(), read_offset, bytes);
++                    data = transfer_buffer_.data();
++                }
++                ggml_backend_tensor_set(outputs[layer].tensor, data, write_offset, bytes);
++            }
++        };
++        transfer(source.bank_keys_, bank_keys_);
++        transfer(source.bank_values_, bank_values_);
+     }
+ 
+     void initialize_beam_slot(int64_t slot, const runtime::TransformerKVState & state) {
+@@ -1916,12 +1902,9 @@
+             if (!state.layers.empty() && layer_state.valid_steps != state.layers.front().valid_steps) {
+                 throw std::runtime_error("IndexTTS2 GPT beam state valid step mismatch");
+             }
+-            set_cache_prefix(
+-                beam_key_prefix_views_[static_cast<size_t>(slot)][static_cast<size_t>(layer_state.valid_steps)][layer],
+-                layer_state.key);
+-            set_cache_prefix(
+-                beam_value_prefix_views_[static_cast<size_t>(slot)][static_cast<size_t>(layer_state.valid_steps)][layer],
+-                layer_state.value);
++            const size_t bank = slot / beam_count_;
++            set_cache_prefix(bank_keys_[bank][layer].tensor, row_offset(slot), layer_state.key);
++            set_cache_prefix(bank_values_[bank][layer].tensor, row_offset(slot), layer_state.value);
+         }
+     }
+ 
+@@ -1964,10 +1947,8 @@
+                 (parent_slots[static_cast<size_t>(parent_row)] % beam_count_) != parent_row) {
+                 throw std::runtime_error("IndexTTS2 GPT same-bank beam mapping would overwrite a live prefix");
+             }
+-            for (size_t layer = 0; layer < weights_->gpt_layers.size(); ++layer) {
+-                if (parent_slots[row] != child_slots[row]) {
+-                    copy_beam_prefix(parent_slots[row], child_slots[row], valid_steps, layer);
+-                }
++            if (parent_slots[row] != child_slots[row]) {
++                copy_prefix(*this, parent_slots[row], child_slots[row], valid_steps);
+             }
+             token_values_[row] = tokens[row];
+             position_values_[row] = mel_position;
+@@ -1975,9 +1956,7 @@
+         if (!same_bank) {
+             for (size_t row = active; row < static_cast<size_t>(beam_count_); ++row) {
+                 const int64_t child_slot = child_bank * beam_count_ + static_cast<int64_t>(row);
+-                for (size_t layer = 0; layer < weights_->gpt_layers.size(); ++layer) {
+-                    copy_beam_prefix(child_slots.front(), child_slot, valid_steps, layer);
+-                }
++                copy_prefix(*this, child_slots.front(), child_slot, valid_steps);
+                 token_values_[row] = tokens.front();
+                 position_values_[row] = mel_position;
+             }
+@@ -2029,35 +2008,13 @@
+         ggml_tensor * logits = nullptr;
+     };
+ 
+-    void build_prefix_views() {
+-        beam_key_prefix_views_.assign(static_cast<size_t>(beam_slots_), {});
+-        beam_value_prefix_views_.assign(static_cast<size_t>(beam_slots_), {});
+-        for (int64_t slot = 0; slot < beam_slots_; ++slot) {
+-            const int64_t bank = slot / beam_count_;
+-            const int64_t row = slot % beam_count_;
+-            auto & key_steps = beam_key_prefix_views_[static_cast<size_t>(slot)];
+-            auto & value_steps = beam_value_prefix_views_[static_cast<size_t>(slot)];
+-            key_steps.assign(static_cast<size_t>(cache_steps_ + 1), {});
+-            value_steps.assign(static_cast<size_t>(cache_steps_ + 1), {});
+-            for (int64_t steps = 1; steps <= cache_steps_; ++steps) {
+-                auto & key_layers = key_steps[static_cast<size_t>(steps)];
+-                auto & value_layers = value_steps[static_cast<size_t>(steps)];
+-                key_layers.reserve(weights_->gpt_layers.size());
+-                value_layers.reserve(weights_->gpt_layers.size());
+-                const int64_t elems = steps * kGptHeads * kGptHeadDim;
+-                const size_t byte_offset =
+-                    static_cast<size_t>(row * cache_steps_ * kGptHeads * kGptHeadDim) * ggml_type_size(cache_type_);
+-                for (size_t layer = 0; layer < weights_->gpt_layers.size(); ++layer) {
+-                    key_layers.push_back(ggml_view_1d(state_ctx_.get(), bank_keys_[static_cast<size_t>(bank)][layer].tensor, elems, byte_offset));
+-                    value_layers.push_back(ggml_view_1d(state_ctx_.get(), bank_values_[static_cast<size_t>(bank)][layer].tensor, elems, byte_offset));
+-                }
+-            }
+-        }
+-    }
+-
+-    void set_cache_prefix(ggml_tensor * tensor, const std::vector<float> & values) {
++    size_t row_offset(int64_t slot) const {
++        return (slot % beam_count_) * cache_steps_ * kModelDim * ggml_type_size(cache_type_);
++    }
++
++    void set_cache_prefix(ggml_tensor * tensor, size_t offset, const std::vector<float> & values) {
+         if (cache_type_ == GGML_TYPE_F32) {
+-            ggml_backend_tensor_set(tensor, values.data(), 0, values.size() * sizeof(float));
++            ggml_backend_tensor_set(tensor, values.data(), offset, values.size() * sizeof(float));
+             return;
+         }
+         if (cache_type_ != GGML_TYPE_F16) {
+@@ -2067,22 +2024,7 @@
+         for (size_t i = 0; i < values.size(); ++i) {
+             cache_prefix_f16_[i] = ggml_fp32_to_fp16(values[i]);
+         }
+-        ggml_backend_tensor_set(tensor, cache_prefix_f16_.data(), 0, cache_prefix_f16_.size() * sizeof(ggml_fp16_t));
+-    }
+-
+-    void copy_beam_prefix(int64_t parent_slot, int64_t child_slot, int64_t valid_steps, size_t layer) {
+-        if (valid_steps <= 0 || parent_slot == child_slot) {
+-            return;
+-        }
+-        if (valid_steps > cache_steps_) {
+-            throw std::runtime_error("IndexTTS2 GPT beam prefix copy exceeds cache capacity");
+-        }
+-        ggml_backend_tensor_copy(
+-            beam_key_prefix_views_[static_cast<size_t>(parent_slot)][static_cast<size_t>(valid_steps)][layer],
+-            beam_key_prefix_views_[static_cast<size_t>(child_slot)][static_cast<size_t>(valid_steps)][layer]);
+-        ggml_backend_tensor_copy(
+-            beam_value_prefix_views_[static_cast<size_t>(parent_slot)][static_cast<size_t>(valid_steps)][layer],
+-            beam_value_prefix_views_[static_cast<size_t>(child_slot)][static_cast<size_t>(valid_steps)][layer]);
++        ggml_backend_tensor_set(tensor, cache_prefix_f16_.data(), offset, cache_prefix_f16_.size() * sizeof(ggml_fp16_t));
+     }
+ 
+     void build_bank_graph(core::ModuleBuildContext & ctx, int64_t bank) {
+@@ -2133,8 +2075,7 @@
+     std::array<BankGraph, 2> bank_graphs_;
+     std::array<std::vector<core::TensorValue>, 2> bank_keys_;
+     std::array<std::vector<core::TensorValue>, 2> bank_values_;
+-    std::vector<std::vector<std::vector<ggml_tensor *>>> beam_key_prefix_views_;
+-    std::vector<std::vector<std::vector<ggml_tensor *>>> beam_value_prefix_views_;
++    std::vector<uint8_t> transfer_buffer_;
+     std::vector<ggml_fp16_t> attention_mask_values_;
+     std::vector<ggml_fp16_t> cache_prefix_f16_;
+     std::vector<int32_t> token_values_;
+@@ -2238,7 +2179,9 @@
+             gpt_text_vocab_size(assets_->config),
+             graph_arena_bytes_);
+     }
+-    const int64_t required_cache_steps = prefill_graph_->prompt_steps() + max_mel_tokens + 1;
++    const int64_t required_cache_steps = num_beams == 1
++        ? std::max<int64_t>(256, prefill_graph_->prompt_steps() + 1)
++        : prefill_graph_->prompt_steps() + max_mel_tokens + 1;
+     const int64_t required_beam_slots = 2 * std::max<int64_t>(1, num_beams);
+     if (decode_graph_ == nullptr || !decode_graph_->can_run(required_cache_steps, required_beam_slots)) {
+         decode_graph_.reset();
+@@ -2442,6 +2385,7 @@
+                 request.top_k,
+                 request.top_p,
+                 request.temperature,
++                beam_count == 1 ? 1 : 2,
+                 sampler_workspace);
+             const size_t beam_offset = beam_index * static_cast<size_t>(kMelCodes);
+             for (const size_t token : sampler_workspace.finite_score_indices) {
+@@ -2450,7 +2394,9 @@
+             }
+         }
+         const size_t flat_score_count = beams.size() * static_cast<size_t>(kMelCodes);
+-        const size_t keep = std::min<size_t>(static_cast<size_t>(2 * beam_count), flat_score_count);
++        // Single-beam sampling draws one token. Re-ranking two draws biases the distribution.
++        const size_t keep = beam_count == 1 ? 1 :
++            std::min<size_t>(static_cast<size_t>(2 * beam_count), flat_score_count);
+         if (request.do_sample) {
+             rng_offset_blocks += engine::sampling::torch_cuda_tensor_iterator_offset_blocks(
+                 static_cast<uint64_t>(flat_score_count),
+@@ -2580,6 +2526,13 @@
+             }
+             const auto run_start = Clock::now();
+             const int64_t parent_valid_steps = next_beams.front().valid_steps - 1;
++            if (beam_count == 1 && !decode_graph_->can_run(parent_valid_steps + 1, 2)) {
++                const auto limit = prefill_valid_steps + request.max_mel_tokens + 1;
++                auto larger = std::make_unique<DecodeGraph>(
++                    *execution_, weights_, std::min(2 * parent_valid_steps, limit), 1, graph_arena_bytes_);
++                larger->copy_prefix(*decode_graph_, 0, 0, parent_valid_steps);
++                decode_graph_ = std::move(larger);
++            }
+             const auto batch_out = decode_graph_->run_batch_from_beams(
+                 parent_slots,
+                 child_slots,

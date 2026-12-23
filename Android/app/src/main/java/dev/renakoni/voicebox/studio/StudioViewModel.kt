@@ -47,6 +47,7 @@ import android.net.Uri
 import android.os.IBinder
 import android.provider.OpenableColumns
 import android.util.Log
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -165,6 +166,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun languages(ref: ModelRef?) = capabilities[ref?.backendId]?.languages.orEmpty()
     private var referenceInputs by mutableStateOf(emptyMap<ModelRef, ReferenceInput>())
     fun optionalReference(ref: ModelRef?) = referenceInputs[ref] == ReferenceInput.OPTIONAL
+    fun audioOnlyReference(ref: ModelRef?) = referenceInputs[ref] == ReferenceInput.AUDIO_ONLY
     fun acceptsReference(ref: ModelRef) = referenceInputs[ref] != ReferenceInput.NONE
     val cloneModels get() = models.filter { acceptsReference(it.ref) }
     private fun importVariantLabel(variant: String) = importProvider?.variantLabel(variant)
@@ -188,7 +190,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     var text by mutableStateOf(store.text); private set
     internal val creationSettings = CreationSettings(
         store, modelsRepository, selectedModel = { selectedVoice?.model }, languagesFor = ::languages,
-        canEdit = { !busy },
+        hasAuxiliaryReference = { auxiliaryPaths.isNotEmpty() }, canEdit = { !busy },
     ) { clearError ->
         if (clearError) generationError = null
         syncDefaults()
@@ -231,14 +233,32 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     val deviceAccelerationEnabled get() = accelerationMode == AccelerationMode.GPU_NPU
     private var auxiliaryLimits by mutableStateOf(emptyMap<ModelRef, Int>())
     private var auxiliarySelection by mutableStateOf(emptyMap<String, List<String>>())
-    val auxiliaryLimit get() = auxiliaryLimits[selectedVoice?.model] ?: 0
-    val auxiliaryChoices get() = voices.filter { it.audioPath.isNotBlank() && it.audioPath != selectedVoice?.audioPath }.distinctBy { it.audioPath }
-    val auxiliaryPaths get() = auxiliarySelection[selectedId].orEmpty().filter { path -> auxiliaryChoices.any { it.audioPath == path } }.take(auxiliaryLimit)
+    val auxiliaryLimit: Int get() {
+        val limit = auxiliaryLimits[selectedVoice?.model] ?: return 0
+        return if (creationSettings.usesEmotionVector) 0 else limit
+    }
+    val auxiliaryChoices by derivedStateOf {
+        val primary = selectedVoice?.audioPath
+        voices.filter { it.audioPath.isNotBlank() && it.audioPath != primary }.distinctBy { it.audioPath }
+    }
+    val auxiliaryPaths: List<String> get() {
+        val selected = auxiliarySelection[selectedId] ?: return emptyList()
+        val limit = auxiliaryLimit
+        if (limit == 0) return emptyList()
+        val choices = auxiliaryChoices
+        return selected.filter { path -> choices.any { it.audioPath == path } }.take(limit)
+    }
     fun toggleAuxiliary(path: String) {
         if (busy || auxiliaryChoices.none { it.audioPath == path }) return
         val paths = auxiliaryPaths
-        if (path !in paths && paths.size >= auxiliaryLimit) return
-        auxiliarySelection = auxiliarySelection + (selectedId to if (path in paths) paths - path else paths + path)
+        val limit = auxiliaryLimit
+        val updated = when {
+            path in paths -> paths - path
+            limit == 1 && audioOnlyReference(selectedVoice?.model) -> listOf(path)
+            paths.size < limit -> paths + path
+            else -> return
+        }
+        auxiliarySelection = auxiliarySelection + (selectedId to updated)
         syncDefaults()
     }
 
@@ -470,6 +490,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }.toSet()
                     val defaults = discovered.mapNotNull { model ->
+                        val input = inputs.getValue(model.ref)
+                        if (input == ReferenceInput.AUDIO_ONLY) return@mapNotNull null
                         val id = defaultVoiceId(model.ref)
                         val official = model.ref == MingModelPackage.modelRef || catalog.any { it.ref == model.ref }
                         if (!official && store.isDefaultVoiceHidden(id)) return@mapNotNull null
@@ -478,7 +500,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             StudioVoice(id, model.displayName,
                                 model.ref, reference.audioFile.absolutePath,
                                 reference.audioFile.name, reference.referenceText.orEmpty(), builtIn = true, referenceLanguage = reference.language)
-                        } else if (inputs.getValue(model.ref) != ReferenceInput.REQUIRED) {
+                        } else if (input != ReferenceInput.REQUIRED) {
                             StudioVoice(id, model.displayName, model.ref, "", "", "", builtIn = true)
                         } else null
                     }
@@ -791,8 +813,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         val audioOptional = optionalReference(model)
-        if ((!audioOptional && value.audioPath.isBlank()) || (!value.transcriptOptional(audioOptional) && value.transcript.isBlank())) {
-            editorError = UiText(R.string.reference_required)
+        val audioOnly = audioOnlyReference(model)
+        val missingAudio = !audioOptional && value.audioPath.isBlank()
+        val missingTranscript = !audioOnly && !value.transcriptOptional(audioOptional) && value.transcript.isBlank()
+        if (missingAudio || missingTranscript) {
+            editorError = UiText(if (audioOnly) R.string.reference_audio_needed else R.string.reference_required)
             return
         }
         if (value.audioPath.isBlank() && value.transcript.isNotBlank()) {
@@ -816,8 +841,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         file.path == old || (file.parentFile == referenceRoot && previous.any { it.audioPath == file.path })
                     }?.let { File(referenceRoot, "${UUID.randomUUID()}.${it.extension}") }
                     val voice = StudioVoice(value.id, value.name.trim(), model,
-                        copy?.absolutePath ?: value.audioPath, value.audioName, value.transcript.trim(), value.durationMs,
-                        referenceLanguage = value.referenceLanguage, avatarPath = value.avatarPath, communityPreset = value.communityPreset)
+                        copy?.absolutePath ?: value.audioPath, value.audioName, if (audioOnly) "" else value.transcript.trim(), value.durationMs,
+                        referenceLanguage = if (audioOnly) "" else value.referenceLanguage, avatarPath = value.avatarPath, communityPreset = value.communityPreset)
                     try {
                         source?.let {
                             requireUi(it.isFile) { UiText(R.string.reference_missing) }
@@ -969,6 +994,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             notify(UiText(R.string.cosyvoice_clone_encoders_required))
                             tab = StudioTab.MODELS
                         }
+                        "INDEXTTS_CLONE_ENCODERS_REQUIRED" -> {
+                            notify(UiText(R.string.indextts_clone_encoders_required))
+                            tab = StudioTab.MODELS
+                        }
                         "OMNIVOICE_ENCODERS_REQUIRED" -> {
                             notify(UiText(R.string.omnivoice_encoders_required))
                             tab = StudioTab.MODELS
@@ -993,7 +1022,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (service?.cancelGeneration(id) == true) cancelling = true
     }
 
-    private fun referenceLanguage(voice: StudioVoice) = if (voice.model.backendId == QwenModelPackage.BACKEND) ""
+    private fun referenceLanguage(voice: StudioVoice) = if (audioOnlyReference(voice.model) || voice.model.backendId == QwenModelPackage.BACKEND) ""
         else ReferenceLanguage.resolve(voice.referenceLanguage, voice.transcript)
 
     private fun syncDefaults(warmup: Boolean = true) {

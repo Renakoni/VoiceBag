@@ -37,7 +37,8 @@ def check_sources():
     dependencies = {"app": {"core"}, "core": {"bridge-api"}, "bridge-api": set(),
                     "model/gptsovits": {"core", "bridge-api"}, "model/ming": {"core", "bridge-api"},
                     "model/qwen3": {"core", "bridge-api"}, "model/voxcpm15": {"core", "bridge-api"},
-                    "model/cosyvoice": {"core", "bridge-api"}, "model/omnivoice": {"core", "bridge-api"}}
+                    "model/cosyvoice": {"core", "bridge-api"}, "model/omnivoice": {"core", "bridge-api"},
+                    "model/indextts": {"core", "bridge-api"}}
     for name, allowed in dependencies.items():
         module = ANDROID / name
         gradle = (module / "build.gradle.kts").read_text(encoding="utf-8")
@@ -114,6 +115,22 @@ def verify_package(spec, data):
                       "licenses/Voicebox-LICENSE.txt"}
             packs = json.loads(archive.read("assets/models.json"))
             require(set(packs) == {"weights", "encoders"}, "Expected separate OmniVoice weights and cloning encoders")
+        elif backend == "indextts":
+            require(abi == "arm64-v8a" and spec["contract"] == 2, "Expected the IndexTTS ARM64 bridge contract")
+            libs = {"libvoicebox_indextts.so", "fp16/libvoicebox_indextts.so", "libindextts_features.so",
+                    "libMNN.so", "libMNN_CL.so", "libsoxr.so", "libonnxruntime.so", "libc++_shared.so"}
+            notices = {"Android-NDK-NOTICE.txt", "MNN-LICENSE.txt", "ONNXRuntime-LICENSE.txt", "ONNXRuntime-NOTICE.txt",
+                       "Qualcomm-LICENSE.pdf", "Qualcomm-NOTICE.txt", "IndexTTS-LICENSE.txt", "IndexTTS-NOTICE.txt",
+                       "BigVGAN-LICENSE.txt", "CAMPPlus-LICENSE.txt", "W2V-BERT-LICENSE.txt",
+                       "audio.cpp-LICENSE.txt", "ggml-LICENSE.txt", "sentencepiece-LICENSE.txt", "cJSON-LICENSE.txt",
+                       "libyaml-LICENSE.txt", "soxr-LICENSE.txt", "soxr-LGPL.txt", "Voicebox-LICENSE.txt"}
+            assets = {"assets/models.json"} | {f"licenses/{name}" for name in notices}
+            packs = json.loads(archive.read("assets/models.json"))["packs"]
+            require(set(packs) == {"weights", "htp", "encoders"}
+                    and [part["id"] for part in spec.get("initialResourcePacks", [])] == ["encoders"],
+                    "Unexpected IndexTTS resource layout")
+            require(not any(name.endswith(".ctx.onnx") for name in packs["htp"]),
+                    "IndexTTS device contexts must be generated on-device")
         elif backend == "cosyvoice":
             require(abi == "arm64-v8a", "Expected CosyVoice ARM64 package")
             libs = COSY_LIBS
@@ -150,7 +167,8 @@ def verify_package(spec, data):
                  "qwen3": ("Ldev/renakoni/voicebox/model/qwen3/", "Lcom/qwen3/android/"),
                  "voxcpm15": ("Ldev/renakoni/voicebox/model/voxcpm15/",),
                  "omnivoice": ("Ldev/renakoni/voicebox/model/omnivoice/",),
-                 "cosyvoice": ("Ldev/renakoni/voicebox/model/cosyvoice/",)}
+                 "cosyvoice": ("Ldev/renakoni/voicebox/model/cosyvoice/",),
+                 "indextts": ("Ldev/renakoni/voicebox/model/indextts/",)}
         forbidden = PARENT_CLASSES + tuple(prefix for owner, prefixes in owned.items() if owner != backend for prefix in prefixes)
         require(not any(name.startswith(forbidden) for name in classes), f"{backend}: duplicate or foreign classes")
     return dict(abi=abi, bytes=len(data), classes=len(classes), assets=len(assets))
@@ -162,6 +180,7 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--voxcpm15", type=Path, help="VoxCPM bridge for APKs that offer VoxCPM 1.5")
     parser.add_argument("--omnivoice", type=Path, help="OmniVoice bridge for APKs that offer OmniVoice")
+    parser.add_argument("--indextts", type=Path, help="IndexTTS bridge for APKs that offer IndexTTS-2.5")
     parser.add_argument("--cosyvoice", type=Path, help="CosyVoice bridge for APKs that offer CosyVoice3")
     parser.add_argument("--shared-runtime", type=Path, help="Published shared QNN archive")
     parser.add_argument("--mapping", type=Path, help="R8 mapping.txt from this APK's build")
@@ -180,6 +199,7 @@ def main():
         native = {Path(n).name for n in app.namelist() if n.startswith("lib/")}
         require(not (native & ((GPT_LIBS - {"libc++_shared.so"}) | {Path(n).name for n in QWEN_LIBS})
                      or native & {Path(n).name for n in COSY_LIBS - {"libc++_shared.so"}}
+                     or native & {"libvoicebox_indextts.so", "libindextts_features.so", "libsoxr.so"}
                      or native & {"libvoicebox_omnivoice.so", "libvoicebox_voxcpm15.so", "libvox_cpu_features.so", "libonnxruntime-qnn.so"}
                      or any(n.startswith(("libming-", "libggml-htp-", "libQnn")) for n in native)),
                 "Host includes backend native code")
@@ -210,13 +230,16 @@ def main():
         if "assets/bridges/omnivoice.json" in app.namelist():
             require(args.omnivoice, "Pass --omnivoice for this APK")
             packages["omnivoice"] = args.omnivoice
+        if "assets/bridges/indextts.json" in app.namelist():
+            require(args.indextts, "Pass --indextts for this APK")
+            packages["indextts"] = args.indextts
         for backend, path in packages.items():
             spec = json.loads(app.read(f"assets/bridges/{backend}.json"))
             require(spec["id"] == backend, "Backend catalog misidentified")
             data = path.read_bytes()
             parts = spec["parts"]
             require(len(parts) == 1 and parts[0]["bytes"] == len(data), f"{backend}: catalog package size differs")
-            if backend not in {"voxcpm15", "cosyvoice", "omnivoice"}:
+            if backend not in {"voxcpm15", "cosyvoice", "omnivoice", "indextts"}:
                 require(hashlib.sha256(data).hexdigest() == parts[0]["sha256"], f"{backend}: catalog package checksum differs")
             url = parts[0]["url"]
             require(url.startswith("https://") and url.rsplit("/", 1)[-1] == path.name,

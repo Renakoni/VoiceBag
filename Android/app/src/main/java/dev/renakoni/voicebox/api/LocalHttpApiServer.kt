@@ -252,9 +252,10 @@ class LocalHttpApiServer(
         val usesReference = referenceInput != ReferenceInput.NONE && bridge.usesReference(model, options)
         val optional = referenceInput == ReferenceInput.OPTIONAL
         val pairedReference = model.ref.requiresPairedReference
-        val payload = if (useVoiceDefaults) {
+        val audioOnly = referenceInput == ReferenceInput.AUDIO_ONLY
+        val payload = if (useVoiceDefaults || audioOnly) {
             val overridesReference = pairedReference && (explicitAudio || explicitTranscript)
-            val reference = if (!overridesReference && usesReference && !optional && active == null &&
+            val reference = if (!overridesReference && usesReference && referenceInput == ReferenceInput.REQUIRED && active == null &&
                 (input.referenceAudioPath.isBlank() || input.referenceText.isBlank()))
                 runCatching { bridge.referenceExample(model) }.getOrNull() else null
             val referenceLanguage = reference?.let {
@@ -279,7 +280,7 @@ class LocalHttpApiServer(
             if (payload.text.isBlank()) add("text")
             if (usesReference && (!optional || payload.referenceText.isNotBlank()) && payload.referenceAudioPath.isBlank()) add("referenceAudioPath")
             val needsTranscript = !optional || (pairedReference && payload.referenceAudioPath.isNotBlank())
-            if (usesReference && needsTranscript && payload.referenceText.isBlank()) add("referenceText")
+            if (usesReference && !audioOnly && needsTranscript && payload.referenceText.isBlank()) add("referenceText")
         }
         if (required.isNotEmpty()) return HttpResponse(400, errorJson("Missing required fields: ${required.joinToString()}"))
         bridge.languageError(model, payload.language, payload.text)?.let { return HttpResponse(400, errorJson(it)) }
@@ -298,14 +299,17 @@ class LocalHttpApiServer(
             request = GenerationRequest(
                 characterModel = model,
                 language = payload.language,
-                promptLanguage = payload.promptLanguage.takeIf { usesReference }.orEmpty(),
+                promptLanguage = payload.promptLanguage.takeIf { usesReference && !audioOnly }.orEmpty(),
                 synthesisText = payload.text,
                 referenceAudioPath = payload.referenceAudioPath.takeIf { usesReference }.orEmpty(),
-                referenceText = payload.referenceText.takeIf { usesReference }.orEmpty(),
+                referenceText = payload.referenceText.takeIf { usesReference && !audioOnly }.orEmpty(),
                 auxiliaryReferenceAudioPaths = payload.auxiliaryReferenceAudioPaths,
                 options = options,
             ),
-            timeoutMs = if (model.ref.backendId == "omnivoice") OMNIVOICE_INFER_TIMEOUT_MS else INFER_TIMEOUT_MS,
+            timeoutMs = when (model.ref.backendId) {
+                "omnivoice", "indextts" -> LONG_FORM_INFER_TIMEOUT_MS
+                else -> INFER_TIMEOUT_MS
+            },
         )
         return when (result) {
             is InferResult.Success -> HttpResponse(200, "", "audio/wav", result.outputFile)
@@ -487,7 +491,7 @@ class LocalHttpApiServer(
         private const val MAX_API_PORT = 65535
         // The first V5 request can spend several minutes compiling its NPU contexts.
         private const val INFER_TIMEOUT_MS = 600_000L
-        private const val OMNIVOICE_INFER_TIMEOUT_MS = 1_800_000L
+        private const val LONG_FORM_INFER_TIMEOUT_MS = 1_800_000L
         private const val MAX_REQUEST_BYTES = 1024 * 1024
         private const val MAX_LINE_BYTES = 8192
 
