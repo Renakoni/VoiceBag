@@ -1,5 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="indextts_voice">IndexTTS-2.5</string>
+    <string name="indextts_clone_encoders">Voice cloning encoders</string>
+    <string name="indextts_clone_encoders_required">Select Download all for IndexTTS-2.5 on the Models page to install the voice cloning encoders.</string>
+    <string name="indextts_duration">Duration factor</string>
+    <string name="indextts_guidance">Guidance strength (CFG)</string>
+    <string name="indextts_pause">Pause between segments</string>
+    <string name="indextts_segment">Text token limit per segment</string>
+    <string name="indextts_mel_limit">Speech token limit per segment</string>
+    <string name="indextts_beams">Beam count</string>
+    <string name="indextts_length_penalty">Length penalty</string>
+    <string name="indextts_emotion_weight">Emotion weight</string>
+    <string name="indextts_emo_happy">Happy</string>
+    <string name="indextts_emo_angry">Angry</string>
+    <string name="indextts_emo_sad">Sad</string>
+    <string name="indextts_emo_afraid">Afraid</string>
+    <string name="indextts_emo_disgusted">Disgusted</string>
+    <string name="indextts_emo_melancholic">Melancholic</string>
+    <string name="indextts_emo_surprised">Surprised</string>
+    <string name="indextts_emo_calm">Calm</string>
+    <string name="indextts_duration_hint">A duration factor below 1 speeds up speech. A value above 1 slows it down.</string>
+    <string name="indextts_emotion">Emotion</string>
+    <string name="indextts_emotion_hint">Speech follows the main recording by default. Choose an emotion reference on the Create page or blend eight emotions here.</string>
+    <string name="indextts_custom_emotion">Custom emotion mix</string>
+    <string name="indextts_random_emotion">Randomize emotion samples</string>
+    <string name="indextts_segmentation">Segmentation and pauses</string>
+    <string name="indextts_segment_hint">Automatic segmentation accounts for the reference length and duration factor. A low speech token limit may cut off speech.</string>
+    <string name="indextts_manual_segment">Set segment length manually</string>
+    <string name="indextts_decoding">Speech generation</string>
+    <string name="indextts_beams_hint">More beams use more memory and increase generation time.</string>
+    <string name="indextts_emotion_reference">Emotion reference</string>
+    <string name="indextts_follow_speaker">Use main recording</string>
+    <string name="indextts_language_unsupported">IndexTTS-2.5 supports Chinese, English, Japanese, Spanish and Arabic.</string>
+    <string name="indextts_reference_hint">Use 3 to 10 seconds of clear speech from one person. Only the first 15 seconds are used. No transcript is needed.</string>
+    <string name="reference_audio_needed">Select or record reference audio.</string>
+    <string name="speech_sample_es" translatable="false">Buenas noches. Caminamos junto al río y vemos las luces de la ciudad.</string>
+    <string name="speech_sample_ar" translatable="false">مساء الخير. نمشي بجانب النهر ونرى أضواء المدينة.</string>
     <string name="cosyvoice_official_voice">CosyVoice3-0.5B</string>
     <string name="cosyvoice_instruction">Synthesis instruction</string>
     <string name="cosyvoice_instruction_hint">For example, read slowly in a cheerful tone.</string>

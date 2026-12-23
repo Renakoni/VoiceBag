@@ -1,8 +1,8 @@
 package dev.renakoni.voicebox.bridge
 
-enum class SynthesisSettingsLayout { MING, QWEN, OMNIVOICE }
+enum class SynthesisSettingsLayout { MING, QWEN, OMNIVOICE, INDEXTTS }
 
-enum class ReferenceInput { REQUIRED, OPTIONAL, NONE }
+enum class ReferenceInput { REQUIRED, OPTIONAL, NONE, AUDIO_ONLY }
 
 interface SynthesisSettingsProvider {
     val synthesisSettingsLayout: SynthesisSettingsLayout?

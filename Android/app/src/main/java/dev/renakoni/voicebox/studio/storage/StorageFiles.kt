@@ -75,6 +75,7 @@ internal fun rebuildableCache(external: File?, cache: File, codeCache: File, cos
         if (attrs?.isDirectory == true) safeChildren(entry, attrs) else listOf(entry)
     }.filter { it.extension == "onnx" }.mapNotNull(MeasuredFile::read).map(::ReviewedFile)
     val acceleration = mingGraphs +
+        entries(File(cache, "indextts")) { it.extension == "onnx" || it.name == "flow-opencl.cache" || it.name == "identity" } +
         entries(File(codeCache, "voxcpm15")) { it.name == "velocity.onnx" || it.name == "device-build" } +
         cosyCaches.flatMap { dir -> entries(dir) { it.name == "flow-opencl.cache" } } +
         safeChildren(File(cache, "omnivoice-htp")).filter { deviceKey.matches(it.name) }.flatMap { dir ->

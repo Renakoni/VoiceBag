@@ -60,7 +60,7 @@ VoiceBag 采用插件化后端架构，各模型的运行库与资源包均在�
 | [VoxCPM 1.5](https://github.com/OpenBMB/VoxCPM) | ✅ 已支持 | 官方 `Q8_0` 权重，支持中英双语、零样本克隆与默认音色、44.1 kHz 高保真输出、流式播放及 CFG / 采样步数控制 |
 | [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | ✅ 已支持 | 官方 `0.5B` Q4 权重，支持 9 种语言、零样本克隆与官方音色、朗读指令及流式播放 |
 | [OmniVoice](https://github.com/k2-fsa/OmniVoice) | ✅ 已支持 | 官方 `FP16` 权重，支持 9 种语言、零样本克隆、音色属性 / 口音 / 方言指令，以及语速与时长控制 |
-| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | 🗺️ 计划接入 | 适配规划中 |
+| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ 源码已支持 | 支持 5 种语言，凭录音克隆音色，可另选情感参考或混合 8 种情感，支持 25–40 步采样与流式播放 |
 | [Fish Audio S1-mini](https://github.com/fishaudio/fish-speech) | 🗺️ 计划接入 | 适配规划中 |
 
 ## 核心特性
@@ -83,6 +83,11 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 CosyVoice3-0.5B、OmniVoice 以及应用内指南、存储管理与 CNB 镜像源已包含在 [1.3.0 正式版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) 中。
 
+**IndexTTS-2.5** 需要使用当前源码构建，已发布的 1.3.0 APK 尚未收录。先在 **模型** 页点 **下载全部**，安装[推理桥接](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2)和音色克隆编码器，再去 **音色** 页下载[权重](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2)。模型没有预设音色，添加一段录音即可克隆，无需原文。
+
+> [!IMPORTANT]
+> 下载量约 3.7 GB，还需预留缓存空间。建议先用 25 步试读。首次启用 NPU 或遇到新的分段长度时，编译可能需要几分钟。
+
 > [!WARNING]
 > 1.2.0 及以上版本不支持从 1.2.0 之前的旧版本覆盖安装。如仍在使用 1.2.0 之前的旧版，请先卸载再安装。从 1.2.0–1.2.5 升级时，请在浏览器下载新版 APK 后覆盖安装，以保留本地模型和音色。
 
@@ -99,7 +104,7 @@ CosyVoice3-0.5B、OmniVoice 以及应用内指南、存储管理与 CNB 镜像�
 
 ### 其他用法
 
-- **用参考音频克隆音色**：在 **模型** 页安装目标模型所需组件，点击 **音色** 页的 **克隆音色**，选定模型、填写名称并添加 3 到 10 秒人声录音与原文，保存后即可在 **创作** 页使用。不同模型的输入要求见对应 **模型说明**。
+- **克隆音色** 需要 3 到 10 秒清晰的人声录音。在 **模型** 页安装所需组件，点 **音色** 页的 **克隆音色**，选定模型并填写名称，添加录音，按模型要求填写原文。保存后即可在 **创作** 页使用。
 - **导入本地训练权重**：支持 **GPT-SoVITS** 与 **Qwen3-TTS-0.6B**。点击 **音色** 页的 **导入音色**，选定模型家族后按提示导入 `.ckpt` / `.pth` 或 `config.json` / `.safetensors`，在本地完成转换即可使用。
 - **一键导入社区音色**：在 **模型** 页安装 GPT-SoVITS 推理桥接与 **V 2/4/5 通用资源** 后，点击 **音色** 页右上角商店图标进入 **社区音色**，即可筛选并一键导入。
 
@@ -120,7 +125,7 @@ CosyVoice3-0.5B、OmniVoice 以及应用内指南、存储管理与 CNB 镜像�
 
 ## 性能与质量
 
-手机端基准均在 **小米 14（骁龙 8 Gen 3，16 GB RAM）** 上实测。测试沿用同一套中文短句（约 3.5–5 秒）与长段（约 19–26 秒）文本，使用官方权重或固定预设与随机种子；模型加载与缓存就绪后，在常温无热降频状态下，每种配置与文本长度各重复生成 **10 次**，取均值与标准差。
+手机端基准均在 **小米 14（骁龙 8 Gen 3，16 GB RAM）** 上实测，沿用同一套中文短句（约 3.5–5 秒）与长段（约 19–26 秒），使用官方权重或固定预设与随机种子。通常在模型与缓存就绪、常温无热降频时，每种配置和文本长度各生成 **10 次**，报告**均值 ± 样本标准差**。IndexTTS-2.5 每组生成 5 次，首轮耗时单列，表中统计第 2–5 次。
 
 | 模型 | 执行路径 | 短句 RTF | 长段 RTF | ASR 转写一致率 |
 |---|---|---:|---:|---:|
@@ -140,10 +145,12 @@ CosyVoice3-0.5B、OmniVoice 以及应用内指南、存储管理与 CNB 镜像�
 | CosyVoice3-0.5B | GPU + NPU | 0.868 | 0.650 | 100.00% / 100.00% |
 | OmniVoice | GPU | 2.917 | 3.436 | 100.00% / 100.00% |
 | OmniVoice | GPU + NPU | 0.879 | 1.019 | 100.00% / 100.00% |
+| IndexTTS-2.5 | GPU | 6.709 | 5.764 | 100.00% / 100.00% |
+| IndexTTS-2.5 | GPU + NPU | 2.708 | 2.738 | 100.00% / 100.00% |
 
 - **RTF**：推理耗时 ÷ 音频时长，小于 `1.0` 表示生成快于播放。
 - **ASR 转写一致率**：使用离线 SenseVoice 识别生成音频，去除标点后按 `（1 − 字符编辑距离 ÷ 原文字数）× 100%` 计算。列出两组百分比的条目依次为短句与长段结果。
-- **执行路径**：GPU 路径由 CPU 与 WebGPU（GPT-SoVITS / Ming-TTS）、CPU 与 Vulkan（Qwen3-TTS）、CPU 与 OpenCL（VoxCPM 1.5 / CosyVoice3-0.5B）或 CPU 与 QNN GPU（OmniVoice）协同运算；GPU + NPU 路径进一步接入 Qualcomm QNN 或 Hexagon HTP 进行异构加速。
+- **执行路径** 由 CPU 配合 WebGPU（GPT-SoVITS / Ming-TTS）、Vulkan（Qwen3-TTS）、OpenCL（VoxCPM 1.5 / CosyVoice3-0.5B / IndexTTS-2.5）或 QNN GPU（OmniVoice）运行。选择 GPU + NPU 后，兼容设备可通过 Qualcomm QNN 或 Hexagon HTP 加速。
 
 <details>
 <summary><strong>GPT-SoVITS 详细基准</strong></summary>
@@ -272,6 +279,25 @@ CosyVoice3-0.5B、OmniVoice 以及应用内指南、存储管理与 CNB 镜像�
 
 </details>
 
+<details>
+<summary><strong>IndexTTS-2.5 详细基准</strong></summary>
+
+使用基于 VoiceBag 1.3.0（版本号 19）构建的测试版，配合 IndexTTS-2.5 v2 桥接与权重。通过本地 API 用同一段 4.325 秒的录音克隆音色，无需原文。采样 `25` 步，时长系数 `1.0`，引导强度 `0.7`，候选数 `1`，关闭随机采样，种子 `42`。长段一次提交，模型内部分为两段。输出为 22.05 kHz 单声道 PCM16 WAV。
+
+| 执行路径 | 文本 | 音频时长（秒） | 请求耗时（秒） | 推理耗时（秒） | 推理 RTF | 转写一致率 |
+|---|---|---:|---:|---:|---:|---:|
+| GPU（`CPU + OpenCL`） | 短句 | 3.913 ± 0.000 | 26.266 ± 0.013 | 26.250 ± 0.014 | 6.709 ± 0.004 | 100.00% |
+| GPU（`CPU + OpenCL`） | 长段 | 19.716 ± 0.000 | 113.670 ± 1.184 | 113.649 ± 1.186 | 5.764 ± 0.060 | 100.00% |
+| GPU + NPU（`CPU + Hexagon HTP`） | 短句 | 3.913 ± 0.000 | 10.616 ± 0.042 | 10.594 ± 0.048 | 2.708 ± 0.012 | 100.00% |
+| GPU + NPU（`CPU + Hexagon HTP`） | 长段 | 19.716 ± 0.000 | 54.006 ± 0.911 | 53.980 ± 0.911 | 2.738 ± 0.046 | 100.00% |
+
+- **首轮请求** 用 GPU 生成短句和长段分别耗时 41.177 秒、117.130 秒，启用 NPU 后分别为 88.541 秒、217.477 秒。设备会复用编译缓存，新的分段长度可能触发再次编译。
+- **启用 NPU 后**，短句和长段的热启动 RTF 分别降低 **59.6%** 和 **52.5%**。每段的 25 步声学推理均由 HTP 执行。长段数据包含分开加载声学模型和声码器的重试开销。实测后，桥接增加了对成功加载方式的复用。
+- **计时口径** 与应用一致。请求耗时取 `generationDurationMs`，推理耗时按 `inferenceRtf × WAV 时长` 计算。表格每行取缓存就绪后的 4 次结果。
+- **20 次请求全部完成**，两种设置各 10 次。SenseVoice 离线转写 1,060 个字符，编辑距离为 0，音频削波样本为 0。Android 热状态始终为 0，机身表面温度为 26.5–45.4 °C。
+
+</details>
+
 ## 从源码构建
 
 需要 JDK 21、Android SDK 37（含 NDK、CMake）和 Python 3.12+。
@@ -293,6 +319,7 @@ cd VoiceBag/Android
 感谢以下开源项目与作者：
 
 - 模型与推理生态：[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)、[Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts)、[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)、[VoxCPM](https://github.com/OpenBMB/VoxCPM)、[VoxCPM.cpp](https://github.com/bluryar/VoxCPM.cpp)、[CosyVoice](https://github.com/FunAudioLLM/CosyVoice)、[cosyvoice.cpp](https://github.com/Lourdle/cosyvoice.cpp)、[OmniVoice](https://github.com/k2-fsa/OmniVoice)、[ggml](https://github.com/ggml-org/ggml)、[MNN](https://github.com/alibaba/MNN)、[Genie-TTS](https://github.com/High-Logic/Genie-TTS)、[RinStel Android](https://github.com/RinStel/Genie-TTS-Android) 与 [gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)。
+- [IndexTTS-2.5](https://github.com/index-tts/index-tts) 适用[哔哩哔哩模型使用许可协议](https://github.com/Renakoni/VoiceBag/releases/download/indextts-models-v2/IndexTTS-LICENSE.txt)。桥接使用了 [audio.cpp](https://github.com/0xShug0/audio.cpp) 和[移动端模型导出成果](https://github.com/Renakoni/VoiceBag/releases/download/indextts-models-v2/model-sources.json)。
 - 界面与组件参考：[Microsoft Fluent UI Android](https://github.com/microsoft/fluentui-android) 与 [NextVol](licenses/NextVol-Apache-2.0.txt)。
 - 演示视频中的洛琪希（Roxy）音色来自 [Shinowing](https://github.com/Shinowing) 的 [Shinowing_AI_model](https://github.com/Shinowing/Shinowing_AI_model)，感谢作者分享模型。
 

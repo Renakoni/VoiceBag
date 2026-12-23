@@ -94,11 +94,12 @@ internal class StorageInventory(
         otherModels()
         cosyModels()
         omniModels(omniWeights)
+        indexModels()
         bridgePackages()
         val mingBridge = app.bridgePackages.get("ming").active
         val sharedMing = if (mingBridge != null && !File(mingBridge.directory, "qnn").isDirectory) refs("ming") else emptySet()
         add(StorageGroup.SHARED, "Qualcomm QNN", listOf(File(filesRoot, "QualcommRuntime")),
-            text(R.string.storage_qnn), models = refs("voxcpm15") + refs("gptsovits") + refs("cosyvoice") + refs("omnivoice") + sharedMing)
+            text(R.string.storage_qnn), models = refs("voxcpm15") + refs("gptsovits") + refs("cosyvoice") + refs("omnivoice") + refs("indextts") + sharedMing)
         val recordings = File(filesRoot, "studio_references")
         voices.filterNot { it.builtIn }.groupBy { it.audioPath }.forEach { (path, users) ->
             val file = File(path)
@@ -279,6 +280,23 @@ internal class StorageInventory(
         addPart("encoders", omniDirectories("encoders"), StorageGroup.SHARED, text(R.string.omnivoice_clone_encoders),
             "OmniVoice", StorageAction.Pack(id, "encoders"))
         add(StorageGroup.INSTALL, "OmniVoice", omniDirs.filter { it.name.startsWith(".resource-") }, text(R.string.storage_support))
+    }
+
+    private fun indexModels() {
+        val id = "indextts"
+        val versions = modelDirectories(File(privateRoot, id))
+        if (versions.isEmpty()) return
+        val version = bridgeModelCatalog(id)?.optString("version")
+        val (current, older) = versions.partition { version == null || it.name == version }
+        val installed = version != null && id in usable
+        val name = "IndexTTS-2.5"
+        val official = catalog.find { it.ref.backendId == id }
+        val weights = current.flatMap { listOf(File(it, "weights"), File(it, "prompts")) }
+        add(StorageGroup.MODELS, name, weights + File(cache, id), text(R.string.storage_official),
+            official?.takeIf { installed }?.let { StorageAction.Official(it) } ?: StorageAction.NeedsBridge, refs(id))
+        add(StorageGroup.SHARED, text(R.string.indextts_clone_encoders), current.map { File(it, "encoders") }, name,
+            if (installed) StorageAction.Pack(id, "encoders") else StorageAction.NeedsBridge, refs(id))
+        add(StorageGroup.MODELS, app.getString(R.string.storage_other_versions, name), older)
     }
 
     private fun cosyModels() {

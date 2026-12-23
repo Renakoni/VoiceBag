@@ -60,7 +60,7 @@ VoiceBag はプラグイン式の推論バックエンド設計を採用して�
 | [VoxCPM 1.5](https://github.com/OpenBMB/VoxCPM) | ✅ 対応済み | 公式 `Q8_0` 重み、中国語・英語対応、ゼロショットクローンとデフォルトボイス、44.1 kHz 出力、ストリーミング再生、CFG・サンプリングステップ制御 |
 | [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | ✅ 対応済み | 公式 `0.5B` Q4 重み、9 言語対応、ゼロショットクローンと公式ボイス、読み上げ指示、ストリーミング再生 |
 | [OmniVoice](https://github.com/k2-fsa/OmniVoice) | ✅ 対応済み | 公式 `FP16` 重み、9 言語対応、ゼロショットクローン、声質属性・アクセント・方言指示、話速・長さ制御 |
-| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | 🗺️ 対応予定 | 対応を計画中 |
+| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ ソース版で対応 | 5 言語に対応。録音だけで声をクローンし、別の録音の口調を使うか 8 種類の感情を混ぜられます。25〜40 ステップの設定とストリーミング再生に対応 |
 | [Fish Audio S1-mini](https://github.com/fishaudio/fish-speech) | 🗺️ 対応予定 | 対応を計画中 |
 
 ## 主な機能
@@ -83,6 +83,11 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管理、アプリ内 CNB ミラーは [1.3.0 正式版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) に含まれています。現在のアプリ画面は英語と中国語表示に対応しているため、以下の画面名・ボタン名は英語 UI 基準で記載しています。
 
+**IndexTTS-2.5** を使うには、現在のソースからアプリをビルドしてください。公開済みの 1.3.0 APK には含まれていません。**Models** の **Download all** で[ブリッジ](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2)と声のクローン用エンコーダーをインストールし、**Voices** で[重み](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2)をダウンロードします。プリセット音声はありません。録音を追加するだけで声をクローンでき、書き起こしは不要です。
+
+> [!IMPORTANT]
+> ダウンロードに約 3.7 GB、さらにキャッシュ用の空き容量が必要です。まずは 25 ステップで短文を試してください。NPU の初回利用時や新しい長さの区間を処理するときは、コンパイルに数分かかることがあります。
+
 > [!WARNING]
 > 1.2.0 以降のバージョンは、1.2.0 より前の旧バージョンへの上書きインストールができません。旧バージョンをお使いの場合は、一度アンインストールしてから導入してください。1.2.0–1.2.5 から更新する場合は、ブラウザーで最新の APK をダウンロードして上書きインストールすると、ローカルのモデルとボイスを保持できます。
 
@@ -99,7 +104,7 @@ CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管�
 
 ### そのほかの使い方
 
-- **参照音声から声をクローンする**：**Models** で対象モデルのコンポーネントを入れ、**Voices** の **Clone voice** からモデルと名前を指定し、3〜10 秒のクリアな録音と書き起こしを追加して保存すると **Create** で使えます。入力ルールは各 **Model guide** を確認してください。
+- **声のクローン** には 3〜10 秒の明瞭な録音を使います。**Models** で必要なコンポーネントをインストールし、**Voices** の **Clone voice** でモデルと名前を指定して録音を追加します。モデルが求める場合は書き起こしも入力します。保存した声は **Create** で使えます。
 - **ローカルの重みをインポートする**：**GPT-SoVITS** と **Qwen3-TTS-0.6B** に対応しています。**Voices** の **Import voice** でモデル種別を選び、案内に従って `.ckpt` / `.pth` または `config.json` / `.safetensors` を指定すると端末内で変換されます。
 - **コミュニティボイスを導入する**：**Models** で GPT-SoVITS の推論ブリッジと **V 2/4/5 shared resources** を入れたあと、**Voices** 右上のストアアイコンから **Community voices** を開いてワンタップで導入できます。
 
@@ -120,7 +125,7 @@ CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管�
 
 ## 性能と品質
 
-スマートフォン側のベンチマークはすべて **Xiaomi 14（Snapdragon 8 Gen 3 / RAM 16 GB）** で実測しました。共通の中国語短文（約 3.5–5 秒）と長文（約 19–26 秒）を用い、公式の重みまたは固定のプリセットと乱数シードを使用。モデル読み込みとキャッシュ準備が完了した常温・サーマルスロットリングなしの状態で、各構成・長さごとに **10 回**ずつ生成し、平均と標本標準偏差を算出しています。
+スマートフォンの測定にはすべて **Xiaomi 14（Snapdragon 8 Gen 3 / RAM 16 GB）** を使いました。共通の中国語の短文（約 3.5〜5 秒）と長文（約 19〜26 秒）に対し、公式の重みまたは固定のプリセットと乱数シードを使用しました。通常はウォームアップ後、常温でサーマルスロットリングのない状態で構成と長さごとに **10 回** 測定し、**平均 ± 標本標準偏差** を示しています。IndexTTS-2.5 は各組 5 回のうち初回の所要時間を別記し、2〜5 回目を集計しました。
 
 | モデル | 実行パス | 短文 RTF | 長文 RTF | ASR 一致率 |
 |---|---|---:|---:|---:|
@@ -140,10 +145,12 @@ CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管�
 | CosyVoice3-0.5B | GPU + NPU | 0.868 | 0.650 | 100.00% / 100.00% |
 | OmniVoice | GPU | 2.917 | 3.436 | 100.00% / 100.00% |
 | OmniVoice | GPU + NPU | 0.879 | 1.019 | 100.00% / 100.00% |
+| IndexTTS-2.5 | GPU | 6.709 | 5.764 | 100.00% / 100.00% |
+| IndexTTS-2.5 | GPU + NPU | 2.708 | 2.738 | 100.00% / 100.00% |
 
 - **RTF（Real-Time Factor）**：推論時間 ÷ 音声の長さ。`1.0` 未満であれば実時間の再生スピードより速く生成できています。
 - **ASR 一致率**：オフラインの SenseVoice で文字起こしし、句読点を除いた `(1 − 文字単位の編集距離 ÷ 入力文字数) × 100%` で算出。2 つの値が並ぶ項目は短文 / 長文の順に記載しています。
-- **実行パス**：GPU パスは CPU + WebGPU（GPT-SoVITS / Ming-TTS）、CPU + Vulkan（Qwen3-TTS）、CPU + OpenCL（VoxCPM 1.5 / CosyVoice3-0.5B）、または CPU + QNN GPU（OmniVoice）の協調動作、GPU + NPU パスは Qualcomm QNN または Hexagon HTP による NPU ハイブリッド加速を併用します。
+- **実行パス** は CPU と WebGPU（GPT-SoVITS / Ming-TTS）、Vulkan（Qwen3-TTS）、OpenCL（VoxCPM 1.5 / CosyVoice3-0.5B / IndexTTS-2.5）、QNN GPU（OmniVoice）のいずれかを組み合わせます。対応端末で GPU + NPU を選ぶと Qualcomm QNN または Hexagon HTP による加速を利用できます。
 
 <details>
 <summary><strong>GPT-SoVITS 詳細ベンチマーク</strong></summary>
@@ -272,6 +279,25 @@ VoiceBag 1.2.6（`faa7c0f`）・OmniVoice ランタイム v6・公式 `FP16` 重
 
 </details>
 
+<details>
+<summary><strong>IndexTTS-2.5 詳細ベンチマーク</strong></summary>
+
+VoiceBag 1.3.0（バージョンコード 19）をベースにした検証用ビルドと IndexTTS-2.5 v2 のブリッジと重みを使用しました。ローカル API に共通の参照音声（4.325 秒）を渡し、書き起こしなしで声をクローンしました。`25` ステップ、長さ係数 `1.0`、CFG `0.7`、ビーム数 `1`、サンプリング無効、シード `42` です。長文は 1 リクエストで送信し、内部で 2 区間に分割しました。出力は 22.05 kHz モノラル PCM16 WAV です。
+
+| 実行パス | テキスト | 音声長（秒） | リクエスト時間（秒） | 推論時間（秒） | 推論 RTF | ASR 一致率 |
+|---|---|---:|---:|---:|---:|---:|
+| GPU（`CPU + OpenCL`） | 短文 | 3.913 ± 0.000 | 26.266 ± 0.013 | 26.250 ± 0.014 | 6.709 ± 0.004 | 100.00% |
+| GPU（`CPU + OpenCL`） | 長文 | 19.716 ± 0.000 | 113.670 ± 1.184 | 113.649 ± 1.186 | 5.764 ± 0.060 | 100.00% |
+| GPU + NPU（`CPU + Hexagon HTP`） | 短文 | 3.913 ± 0.000 | 10.616 ± 0.042 | 10.594 ± 0.048 | 2.708 ± 0.012 | 100.00% |
+| GPU + NPU（`CPU + Hexagon HTP`） | 長文 | 19.716 ± 0.000 | 54.006 ± 0.911 | 53.980 ± 0.911 | 2.738 ± 0.046 | 100.00% |
+
+- **初回の所要時間** は GPU で短文 41.177 秒、長文 117.130 秒、NPU 有効時は短文 88.541 秒、長文 217.477 秒でした。端末はコンパイル結果を再利用します。新しい長さの区間では再度コンパイルすることがあります。
+- **NPU を有効にすると**、ウォームアップ後の RTF が短文で **59.6%**、長文で **52.5%** 下がりました。各区間の音響モデルの全 25 ステップを HTP で実行しました。長文の測定値には音響モデルとボコーダーを別々に読み込み直す時間も含みます。測定後、成功した読み込み方法を再利用するように変更しました。
+- **計測方法** はアプリの `generationDurationMs` をリクエスト時間とし、推論時間を `inferenceRtf × WAV の長さ` で算出しました。表の各行はキャッシュ準備後の 4 回分です。
+- **全 20 リクエスト**（各設定 10 回）が完了しました。オフラインの SenseVoice による書き起こしは 1,060 文字で編集距離 0、クリッピングは 0 サンプルでした。Android の熱状態は常に 0、端末の表面温度は 26.5〜45.4 °C でした。
+
+</details>
+
 ## ソースからビルド
 
 JDK 21、Android SDK 37（NDK・CMake を含む）、Python 3.12 以降が必要です。
@@ -293,6 +319,7 @@ cd VoiceBag/Android
 以下のオープンソースプロジェクトと開発者の皆様に感謝します。
 
 - モデル・推論基盤：[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)、[Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts)、[Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS)、[VoxCPM](https://github.com/OpenBMB/VoxCPM)、[VoxCPM.cpp](https://github.com/bluryar/VoxCPM.cpp)、[CosyVoice](https://github.com/FunAudioLLM/CosyVoice)、[cosyvoice.cpp](https://github.com/Lourdle/cosyvoice.cpp)、[OmniVoice](https://github.com/k2-fsa/OmniVoice)、[ggml](https://github.com/ggml-org/ggml)、[MNN](https://github.com/alibaba/MNN)、[Genie-TTS](https://github.com/High-Logic/Genie-TTS)、[RinStel Android](https://github.com/RinStel/Genie-TTS-Android)、[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)
+- [IndexTTS-2.5](https://github.com/index-tts/index-tts) には [bilibili モデル使用許諾契約](https://github.com/Renakoni/VoiceBag/releases/download/indextts-models-v2/IndexTTS-LICENSE.txt) が適用されます。ブリッジは [audio.cpp](https://github.com/0xShug0/audio.cpp) と[モバイル向けモデル](https://github.com/Renakoni/VoiceBag/releases/download/indextts-models-v2/model-sources.json)を使用しています。
 - UI・コンポーネント参考：[Microsoft Fluent UI Android](https://github.com/microsoft/fluentui-android)、[NextVol](licenses/NextVol-Apache-2.0.txt)
 - デモ動画のロキシーの声には、[Shinowing](https://github.com/Shinowing) 氏による [Shinowing_AI_model](https://github.com/Shinowing/Shinowing_AI_model) を使用しました。モデルの公開に感謝します。
 

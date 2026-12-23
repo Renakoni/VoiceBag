@@ -158,25 +158,39 @@ private fun AuxiliaryReferences(vm: StudioViewModel) {
     val resources = LocalResources.current
     val colors = MaterialTheme.colorScheme
     var choosing by remember { mutableStateOf(false) }
-    val enabled = !vm.busy && vm.auxiliaryChoices.isNotEmpty()
+    val choices = vm.auxiliaryChoices
+    val enabled = !vm.busy && choices.isNotEmpty()
+    val emotion = vm.creationSettings.model == IndexCreation
+    val selected = vm.auxiliaryPaths
     Box {
         Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { choosing = true }
             .heightIn(min = 52.dp).padding(start = 16.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(resources.getString(R.string.aux_references_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            Text(resources.getString(if (emotion) R.string.indextts_emotion_reference else R.string.aux_references_title),
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant)
-            Text("${vm.auxiliaryPaths.size} / ${vm.auxiliaryLimit}", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = if (vm.auxiliaryPaths.isNotEmpty()) colors.onSurface else colors.onSurfaceVariant,
-                modifier = Modifier.semantics { contentDescription = resources.getString(R.string.aux_references, vm.auxiliaryPaths.size, vm.auxiliaryLimit) })
+            if (emotion) {
+                val reference = choices.firstOrNull { it.audioPath in selected }
+                Text(reference?.let { vm.voiceName(it, resources) } ?: resources.getString(R.string.indextts_follow_speaker),
+                    modifier = Modifier.weight(1.5f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium, color = if (reference != null) colors.onSurface else colors.onSurfaceVariant)
+            } else {
+                Text("${selected.size} / ${vm.auxiliaryLimit}", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (selected.isNotEmpty()) colors.onSurface else colors.onSurfaceVariant,
+                    modifier = Modifier.semantics { contentDescription = resources.getString(R.string.aux_references, selected.size, vm.auxiliaryLimit) })
+            }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
         }
         DropdownMenu(choosing, onDismissRequest = { choosing = false }, shape = RoundedCornerShape(14.dp)) {
-            vm.auxiliaryChoices.forEach { voice ->
-                val checked = voice.audioPath in vm.auxiliaryPaths
+            choices.forEach { voice ->
+                val checked = voice.audioPath in selected
                 DropdownMenuItem(text = { Text(vm.voiceName(voice, resources)) },
                     leadingIcon = { Checkbox(checked, onCheckedChange = null) },
-                    enabled = checked || vm.auxiliaryPaths.size < vm.auxiliaryLimit,
-                    onClick = { vm.toggleAuxiliary(voice.audioPath) })
+                    enabled = emotion || checked || selected.size < vm.auxiliaryLimit,
+                    onClick = {
+                        vm.toggleAuxiliary(voice.audioPath)
+                        if (emotion) choosing = false
+                    })
             }
         }
     }
@@ -219,6 +233,8 @@ private fun Composer(vm: StudioViewModel, settings: CreationSettings) {
             StudioButton(onClick = { vm.updateText(resources.getString(when (settings.sampleLanguage) {
                 "ja" -> R.string.speech_sample_ja
                 "en" -> R.string.speech_sample_en
+                "es" -> R.string.speech_sample_es
+                "ar" -> R.string.speech_sample_ar
                 else -> R.string.speech_sample_zh
             })) }, enabled = !vm.busy, style = StudioButtonStyle.Quiet) {
                 Text(resources.getString(R.string.sample_text))
@@ -254,7 +270,7 @@ private fun GenerateDock(vm: StudioViewModel, settings: CreationSettings) {
                             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (!vm.importing && !vm.cancelling) progress.detail?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (!vm.importing) StudioButton(onClick = vm::cancel, enabled = !vm.cancelling,
