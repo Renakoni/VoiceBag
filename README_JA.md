@@ -60,7 +60,7 @@ VoiceBag はプラグイン式の推論バックエンド設計を採用して�
 | [VoxCPM 1.5](https://github.com/OpenBMB/VoxCPM) | ✅ 対応済み | 公式 `Q8_0` 重み、中国語・英語対応、ゼロショットクローンとデフォルトボイス、44.1 kHz 出力、ストリーミング再生、CFG・サンプリングステップ制御 |
 | [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | ✅ 対応済み | 公式 `0.5B` Q4 重み、9 言語対応、ゼロショットクローンと公式ボイス、読み上げ指示、ストリーミング再生 |
 | [OmniVoice](https://github.com/k2-fsa/OmniVoice) | ✅ 対応済み | 公式 `FP16` 重み、9 言語対応、ゼロショットクローン、声質属性・アクセント・方言指示、話速・長さ制御 |
-| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ ソース版で対応 | 5 言語に対応。録音だけで声をクローンし、別の録音の口調を使うか 8 種類の感情を混ぜられます。25〜40 ステップの設定とストリーミング再生に対応 |
+| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ 対応済み | 5 言語に対応。録音だけで声をクローンし、別の録音の口調を使うか 8 種類の感情を混ぜられます。25〜40 ステップの設定とストリーミング再生に対応 |
 | [Fish Audio S1-mini](https://github.com/fishaudio/fish-speech) | 🗺️ 対応予定 | 対応を計画中 |
 
 ## 主な機能
@@ -79,11 +79,11 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 ## 使い方
 
-[GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) または [CNB ミラー](https://cnb.cool/Renakoni/VoiceBag/-/releases) から **VoiceBag 1.3.0** をダウンロードします。Android 11 以降の ARM64 端末が必要です。VoxCPM 1.5・CosyVoice3-0.5B・OmniVoice には Android 12 以降が必要で、OmniVoice には Snapdragon QNN GPU も必要です。
+[GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) または [CNB ミラー](https://cnb.cool/Renakoni/VoiceBag/-/releases) から **VoiceBag 1.3.1** をダウンロードします。Android 11 以降の ARM64 端末が必要です。VoxCPM 1.5・CosyVoice3-0.5B・OmniVoice には Android 12 以降が必要で、OmniVoice には Snapdragon QNN GPU も必要です。
 
-CosyVoice3-0.5B・OmniVoice およびアプリ内ガイド、ストレージ管理、アプリ内 CNB ミラーは [1.3.0 正式版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) に含まれています。現在のアプリ画面は英語と中国語表示に対応しているため、以下の画面名・ボタン名は英語 UI 基準で記載しています。
+現在のアプリ画面は英語と中国語表示に対応しているため、以下の画面名・ボタン名は英語 UI 基準で記載しています。
 
-**IndexTTS-2.5** を使うには、現在のソースからアプリをビルドしてください。公開済みの 1.3.0 APK には含まれていません。**Models** の **Download all** で[ブリッジ](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2)と声のクローン用エンコーダーをインストールし、**Voices** で[重み](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2)をダウンロードします。プリセット音声はありません。録音を追加するだけで声をクローンでき、書き起こしは不要です。
+[正式版 1.3.1](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.1) で **IndexTTS-2.5** に対応しました。**Models** の **Download all** で[ブリッジ](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2)と声のクローン用エンコーダーをインストールし、**Voices** で[重み](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2)をダウンロードします。プリセット音声はありません。録音を追加するだけで声をクローンでき、書き起こしは不要です。
 
 > [!IMPORTANT]
 > ダウンロードに約 3.7 GB、さらにキャッシュ用の空き容量が必要です。まずは 25 ステップで短文を試してください。NPU の初回利用時や新しい長さの区間を処理するときは、コンパイルに数分かかることがあります。
