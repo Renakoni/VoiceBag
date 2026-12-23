@@ -60,7 +60,7 @@ VoiceBag 采用插件化后端架构，各模型的运行库与资源包均在�
 | [VoxCPM 1.5](https://github.com/OpenBMB/VoxCPM) | ✅ 已支持 | 官方 `Q8_0` 权重，支持中英双语、零样本克隆与默认音色、44.1 kHz 高保真输出、流式播放及 CFG / 采样步数控制 |
 | [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | ✅ 已支持 | 官方 `0.5B` Q4 权重，支持 9 种语言、零样本克隆与官方音色、朗读指令及流式播放 |
 | [OmniVoice](https://github.com/k2-fsa/OmniVoice) | ✅ 已支持 | 官方 `FP16` 权重，支持 9 种语言、零样本克隆、音色属性 / 口音 / 方言指令，以及语速与时长控制 |
-| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ 源码已支持 | 支持 5 种语言，凭录音克隆音色，可另选情感参考或混合 8 种情感，支持 25–40 步采样与流式播放 |
+| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ 已支持 | 支持 5 种语言，凭录音克隆音色，可另选情感参考或混合 8 种情感，支持 25–40 步采样与流式播放 |
 | [Fish Audio S1-mini](https://github.com/fishaudio/fish-speech) | 🗺️ 计划接入 | 适配规划中 |
 
 ## 核心特性
@@ -79,11 +79,9 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 ## 快速上手
 
-从 [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) 或 [CNB 镜像](https://cnb.cool/Renakoni/VoiceBag/-/releases) 下载 **VoiceBag 1.3.0**，需要 Android 11 及以上 ARM64 设备。VoxCPM 1.5、CosyVoice3-0.5B 与 OmniVoice 需要 Android 12 及以上，其中 OmniVoice 需高通骁龙 QNN GPU。
+从 [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) 或 [CNB 镜像](https://cnb.cool/Renakoni/VoiceBag/-/releases) 下载 **VoiceBag 1.3.1**，需要 Android 11 及以上 ARM64 设备。VoxCPM 1.5、CosyVoice3-0.5B 与 OmniVoice 需要 Android 12 及以上，其中 OmniVoice 需高通骁龙 QNN GPU。
 
-CosyVoice3-0.5B、OmniVoice 以及应用内指南、存储管理与 CNB 镜像源已包含在 [1.3.0 正式版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0) 中。
-
-**IndexTTS-2.5** 需要使用当前源码构建，已发布的 1.3.0 APK 尚未收录。先在 **模型** 页点 **下载全部**，安装[推理桥接](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2)和音色克隆编码器，再去 **音色** 页下载[权重](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2)。模型没有预设音色，添加一段录音即可克隆，无需原文。
+[1.3.1 正式版](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.1) 新增 **IndexTTS-2.5**。先在 **模型** 页点 **下载全部**，安装[推理桥接](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2)和音色克隆编码器，再去 **音色** 页下载[权重](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2)。模型没有预设音色，添加一段录音即可克隆，无需原文。
 
 > [!IMPORTANT]
 > 下载量约 3.7 GB，还需预留缓存空间。建议先用 25 步试读。首次启用 NPU 或遇到新的分段长度时，编译可能需要几分钟。

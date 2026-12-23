@@ -60,7 +60,7 @@ VoiceBag uses a modular backend architecture. Each model runtime and resource pa
 | [VoxCPM 1.5](https://github.com/OpenBMB/VoxCPM) | ✅ Supported | Official `Q8_0` weights, Chinese and English, zero-shot cloning and default voice, 44.1 kHz output, streaming playback, and CFG / sampling-step controls |
 | [CosyVoice3-0.5B-2512](https://github.com/FunAudioLLM/CosyVoice) | ✅ Supported | Official `0.5B` Q4 weights, 9 languages, zero-shot cloning and official voice, reading instructions, and streaming playback |
 | [OmniVoice](https://github.com/k2-fsa/OmniVoice) | ✅ Supported | Official `FP16` weights, 9 languages, zero-shot cloning, voice-attribute / accent / dialect instructions, and speed / duration controls |
-| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ Supported in source | 5 languages, cloning from audio alone, a separate emotion reference or an eight-emotion mix, 25–40 sampling steps, and streaming playback |
+| [IndexTTS-2.5](https://github.com/index-tts/index-tts) | ✅ Supported | 5 languages, cloning from audio alone, a separate emotion reference or an eight-emotion mix, 25–40 sampling steps, and streaming playback |
 | [Fish Audio S1-mini](https://github.com/fishaudio/fish-speech) | 🗺️ Planned | Planned for mobile support |
 
 ## Features
@@ -79,11 +79,9 @@ https://github.com/user-attachments/assets/67a03ecb-e05f-4551-a5f9-5caa80f1a1ae
 
 ## Getting Started
 
-Download **VoiceBag 1.3.0** from [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) or the [CNB mirror](https://cnb.cool/Renakoni/VoiceBag/-/releases) for ARM64 devices running Android 11 or later. VoxCPM 1.5, CosyVoice3-0.5B, and OmniVoice require Android 12+, and OmniVoice also requires Snapdragon QNN GPU.
+Download **VoiceBag 1.3.1** from [GitHub Releases](https://github.com/Renakoni/VoiceBag/releases/latest) or the [CNB mirror](https://cnb.cool/Renakoni/VoiceBag/-/releases) for ARM64 devices running Android 11 or later. VoxCPM 1.5, CosyVoice3-0.5B, and OmniVoice require Android 12+, and OmniVoice also requires Snapdragon QNN GPU.
 
-CosyVoice3-0.5B, OmniVoice, in-app guides, storage management, and in-app CNB mirrors are included in [1.3.0](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.0).
-
-**IndexTTS-2.5** requires a build from this source tree. The published 1.3.0 APK does not include its catalog. Select **Download all** in **Models** to install the [bridge](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2) and cloning encoders, then get the [weights](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2) in **Voices**. Add a recording to clone a voice. There are no bundled speakers.
+[VoiceBag 1.3.1](https://github.com/Renakoni/VoiceBag/releases/tag/v1.3.1) adds **IndexTTS-2.5**. Select **Download all** in **Models** to install the [bridge](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-runtime-v2) and cloning encoders, then get the [weights](https://github.com/Renakoni/VoiceBag/releases/tag/indextts-models-v2) in **Voices**. Add a recording to clone a voice. There are no bundled speakers.
 
 > [!IMPORTANT]
 > Allow about 3.7 GB for downloads plus space for the cache. Start with 25 steps. The first NPU request for a new segment length can take several minutes while the device compiles the graphs.
